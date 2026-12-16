@@ -1,9 +1,16 @@
 # 작업 현황
 
 > /clear 이후 이 파일부터 읽고 이어서 진행한다.
+> 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**설계 문서 승인됨(2026-12-17).** git 저장소·GitHub 원격(nowgnoejeel/pitch-live, Public) 구성, main 최초 커밋, develop 생성(2026-12-17). 다음: superpowers:writing-plans 로 구현 계획 작성. → superpowers:writing-plans 로 구현 계획 작성.
+**계획 1 foundation 구현 완료(2026-12-17, 브랜치 `feature/foundation`).** Gradle 골격·앱 5개 골격·compose 인프라(Kafka/Redis/PostgreSQL, 토픽 4개). 커밋·PR 승인 대기. 다음: develop 병합 후 계획 2(hudl) 작성.
+
+## 구현 계획 (2026-12-17)
+- 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
+- 2026-12-17 결정: 페이크 쪽 이름은 **"hudl"** (fake 표현 쓰지 않음)
+- 2026-12-17 결정: Java **25**, 나머지는 최신 안정판 — Gradle 9.9.4(Groovy DSL), Spring Boot 4.2.0, Kafka 4.4.0, Redis 8.12.2, PostgreSQL 19, Hasura **v2**(v2.51.10, 설계 6.2가 v2 전제), Next.js 16.5.2, Testcontainers 2.0.5
+- 확인 필요(계획 2): Hasura v2.51.10이 PostgreSQL 19를 지원하는지. 안 되면 Hudl 쪽 Postgres만 낮춤
 
 ## 확정된 결정 (사용자 승인)
 - 2026-12-16: 사용자 범위 = **웹 화면까지 포함** (FotMob 레퍼런스). 화면의 핵심 = "실시간으로 스코어와 통계가 갱신되는 모습"

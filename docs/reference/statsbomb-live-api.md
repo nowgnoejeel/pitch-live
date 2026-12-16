@@ -1,11 +1,11 @@
-# Hudl StatsBomb Live Data API 요약 (페이크 서비스 기준 자료)
+# Hudl StatsBomb Live Data API 요약 (Hudl 구현 기준 자료)
 
 출처: https://live-data-api-guide.statsbomb.com/ (2026-12-16 조사). 문서 문장 인용은 영어 원문, 나머지는 요약.
 타입 이름(`smallint`, `jsonb`, `*_bool_exp`)으로 볼 때 실제 서비스도 Hasura 기반으로 보인다.
 
 ## 접속
 - 엔드포인트 하나: `https://live-api.statsbomb.com/v1/graphql` (쿼리·구독 공용)
-- 인증: `Authorization: Bearer <access_token>` (토큰 24시간 만료). 페이크에서는 고정 토큰 사용
+- 인증: `Authorization: Bearer <access_token>` (토큰 24시간 만료). Hudl 구현에서는 고정 토큰 사용
 - 루트 필드 인자: Hasura 표준 `where`, `order_by`, `limit`, `offset`, `distinct_on`
 - 조회 한도: "limited to 4,200 events for queries"
 
@@ -50,4 +50,4 @@ own-goal-for, pass, player-off, player-on, referee-ball-drop, shot, starting-xi,
 
 ## 기타
 - 재생 구독: `live_simulate_match(args:{match_id, kickoff, speed})`
-- 집계 구독: `live_team_match_aggregated_stat` (stat_name, value) — 페이크에서는 제공하지 않음
+- 집계 구독: `live_team_match_aggregated_stat` (stat_name, value) — Hudl 구현에서는 제공하지 않음
