@@ -4,13 +4,17 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 1 foundation 구현 완료(2026-12-17, 브랜치 `feature/foundation`).** Gradle 골격·앱 5개 골격·compose 인프라(Kafka/Redis/PostgreSQL, 토픽 4개). 커밋·PR 승인 대기. 다음: develop 병합 후 계획 2(hudl) 작성.
+**계획 2 hudl 구현 완료(2026-12-17, 브랜치 `feature/hudl`).** 계획 1 foundation은 PR #1로 develop 병합 완료. 커밋·PR 승인 대기. 다음: develop 병합 후 계획 3(event-collector) 작성 — 작성 전 `docs/backlog.md` 확인.
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
 - 2026-12-17 결정: 페이크 쪽 이름은 **"hudl"** (fake 표현 쓰지 않음)
 - 2026-12-17 결정: Java **25**, 나머지는 최신 안정판 — Gradle 9.9.4(Groovy DSL), Spring Boot 4.2.0, Kafka 4.4.0, Redis 8.12.2, PostgreSQL 19, Hasura **v2**(v2.51.10, 설계 6.2가 v2 전제), Next.js 16.5.2, Testcontainers 2.0.5
-- 확인 필요(계획 2): Hasura v2.51.10이 PostgreSQL 19를 지원하는지. 안 되면 Hudl 쪽 Postgres만 낮춤
+- 2026-12-17 확인: Hasura v2.51.10은 PostgreSQL 19에서 정상 동작 → Hudl Postgres도 19 (호스트 5433), Hasura 호스트 8090
+- 2026-12-17 결정(추천 수용): JDK 25 툴체인 자동 다운로드는 보류(필요 시 README/compose 빌드로 해결)
+- 계획 2 실측: 64경기 변환 성공(개막전 2,298개), 64경기 모두 goal_for 합계 = 공식 스코어. 개막전 60배속 재생 → Hasura 구독(최신 100개 창)으로 2,298개 모두 수신, 업데이트당 최대 17개
+- 2026-12-17 결정: 미룬 문제는 `docs/backlog.md`에 모으고, 구현 계획 작성 시 확인해 계획에 넣거나 보류 사유를 남긴다 (계획 1의 미룬 항목이 임시 기록과 함께 사라진 것을 계기로)
+- 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
 ## 확정된 결정 (사용자 승인)
 - 2026-12-16: 사용자 범위 = **웹 화면까지 포함** (FotMob 레퍼런스). 화면의 핵심 = "실시간으로 스코어와 통계가 갱신되는 모습"

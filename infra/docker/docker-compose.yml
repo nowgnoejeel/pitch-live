@@ -63,5 +63,49 @@ services:
       timeout: 3s
       retries: 10
 
+  # ── Hudl (자체 구현 Hudl StatsBomb) ──
+  hudl-postgres:
+    image: postgres:19-alpine
+    ports:
+      - "5433:5432"   # 본 서비스 Postgres(5432)와 분리
+    environment:
+      POSTGRES_DB: hudl
+      POSTGRES_USER: hudl
+      POSTGRES_PASSWORD: hudl
+    volumes:
+      - hudl-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hudl -d hudl"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  hasura:
+    image: hasura/graphql-engine:v2.51.10.cli-migrations-v3
+    ports:
+      - "8090:8080"
+    depends_on:
+      hudl-postgres:
+        condition: service_healthy
+    volumes:
+      - ../hudl/hasura/migrations:/hasura-migrations:ro
+      - ../hudl/hasura/metadata:/hasura-metadata:ro
+    environment:
+      HASURA_GRAPHQL_METADATA_DATABASE_URL: postgres://hudl:hudl@hudl-postgres:5432/hudl
+      HUDL_DATABASE_URL: postgres://hudl:hudl@hudl-postgres:5432/hudl
+      HASURA_GRAPHQL_ADMIN_SECRET: hudl-admin-secret
+      # 로컬 전용 고정 키. infra/hudl/hasura/make-token.py와 같아야 한다
+      HASURA_GRAPHQL_JWT_SECRET: '{"type":"HS256","key":"pitch-live-hudl-local-hs256-signing-key-0001"}'
+      # 라이브 쿼리 폴링 주기(ms). 기본 1000 → 200 (지연 하한 축소)
+      HASURA_GRAPHQL_LIVE_QUERIES_MULTIPLEXED_REFETCH_INTERVAL: "200"
+      HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
 volumes:
   pitchlive-postgres-data:
+  hudl-postgres-data:

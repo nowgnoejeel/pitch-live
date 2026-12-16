@@ -1,0 +1,3 @@
+- "!include public_live_lineup.yaml"
+- "!include public_live_match.yaml"
+- "!include public_live_match_event.yaml"

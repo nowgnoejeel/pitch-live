@@ -2,16 +2,15 @@ package com.pitchlive.consoleapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.pitchlive.consoleapi.support.ConsoleApiIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@SpringBootTest
 @AutoConfigureMockMvc
-class ConsoleApiApplicationTests {
+class ConsoleApiApplicationTests extends ConsoleApiIntegrationTest {
 
     @Autowired
     MockMvcTester mvc;
