@@ -1,3 +1,13 @@
 plugins {
     id 'pitchlive.spring-boot-app'
 }
+
+// Hudl 쪽 앱: 본 서비스 :common에 의존하지 않는다
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+}
