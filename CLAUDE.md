@@ -1,7 +1,7 @@
 # pitch-live
 
 FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 서비스.
-페이크 Hudl StatsBomb(2022 월드컵 Open Data 재생, Hasura GraphQL)를 구독해
+자체 구현 Hudl StatsBomb(2022 월드컵 Open Data 재생, Hasura GraphQL)를 구독해
 중요 이벤트는 빠른 경로로, 전체 이벤트는 집계 경로로 처리해 웹 화면에 실시간 갱신한다.
 
 ## 세션 시작 시 반드시
@@ -19,22 +19,30 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 ## 문서 지도
 - `docs/status.md` — 작업 현황, 확정된 결정 이력, 다음 할 일
 - `docs/superpowers/specs/2026-12-16-pitch-live-design.md` — 전체 설계 문서
-- `docs/reference/statsbomb-live-api.md` — 실제 Live API 스키마·동작 요약(페이크 구현 기준)
+- `docs/reference/statsbomb-live-api.md` — 실제 Live API 스키마·동작 요약(Hudl 구현 기준)
 - `docs/conventions/git.md` — 브랜치·커밋 메시지 규칙
+- `docs/superpowers/plans/` — 구현 계획 (계획 1~7)
 
 ## 핵심 결정 요약 (상세는 설계 문서)
 - 스택: Java + Spring Boot, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
-- 페이크 Hudl: 실제 Hasura + Postgres. console-api(재생기+콘솔 API)가 변환 파일(infra/hudl/event)을 직접 읽어 시각·배속에 맞춰 이벤트 행 삽입
+- Hudl: 실제 Hasura + Postgres. console-api(재생기+콘솔 API)가 변환 파일(infra/hudl/event)을 직접 읽어 시각·배속에 맞춰 이벤트 행 삽입
 - 변환기: Python (infra/hudl/event-converter). 변환 파일·원본은 git 제외(StatsBomb 약관)
 - 이벤트 정정(수정·삭제, VAR 번복) 없음. 장애 상황 없음 가정
 - 실행: 로컬 docker compose (공개 배포는 추후 Cloudflare Tunnel, 범위 밖)
 - 화면: 경기 목록 스코어보드(LIVE/예정/종료) + 탭형 상세(타임라인/통계/라인업)
 
 ## 저장소 구조 (상세는 설계 문서 10.2)
-- `client/web` Next.js / `infra/docker` compose·초기화 스크립트 / `infra/hudl/{hasura,event-converter,event}` 페이크 Hudl
+- `client/web` Next.js / `infra/docker` compose·초기화 스크립트 / `infra/hudl/{hasura,event-converter,event}` Hudl
 - `service/app/{console-api, event-collector, event-feed, event-aggregator, api}` Java 앱, `service/{common,build-logic,platform}`
-- 규칙: console-api(페이크)는 service/common을 쓰지 않는다
+- 규칙: console-api(Hudl 쪽)는 service/common을 쓰지 않는다
 - 용어: "관리자" 대신 "콘솔"로 통일 (콘솔 API, 경로 `/console/*`)
+
+## 빌드·실행
+- 버전: Java 25, Gradle 9.9.4(Groovy DSL), Spring Boot 4.2.0. 버전 번호는 `service/gradle/libs.versions.toml` 한곳에서 관리
+- 빌드·테스트: `cd service && ./gradlew build`
+- 인프라: `docker compose -f infra/docker/docker-compose.yml up -d` (Kafka 호스트 접속 `localhost:9094`, 내부 `kafka:9092`)
+- 앱 포트: api 8080, console-api 8081, event-collector 8082, event-feed 8083, event-aggregator 8084
+- 구현 계획: `docs/superpowers/plans/` (계획 1~7, 진행 상황은 status.md)
 
 ## 기타
 - 브레인스토밍 목업: `.superpowers/brainstorm/` (git 제외 대상)

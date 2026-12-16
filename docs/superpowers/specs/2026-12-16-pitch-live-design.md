@@ -10,12 +10,12 @@ FotMob을 레퍼런스로 한 **라이브 스코어 서비스**를 백엔드 직
 보여주려는 것은 "실시간 이벤트를 구독해 **중요 이벤트는 최소 지연으로**, **전체 이벤트는 집계해 통계로** 사용자 화면에 갱신하는 파이프라인"을 설계·구현하는 백엔드 역량이다.
 면접관에게 보여줄 장면은 "**실시간으로 스코어와 통계가 갱신되는 모습**"이다. [결정]
 
-Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2022 FIFA 월드컵, VAR 도입 이후 대회)를 Live API 형식으로 바꿔 재생하는 **페이크 Hudl StatsBomb**를 함께 만든다. [결정]
+Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2022 FIFA 월드컵, VAR 도입 이후 대회)를 Live API 형식으로 바꿔 재생하는 자체 구현 **Hudl StatsBomb**(이하 Hudl. 실제 서비스는 "실제 Live API"로 구분)를 함께 만든다. [결정]
 
 ## 2. 목표 / 비목표 / 실패 기준
 
 ### 목표
-- 페이크 Hudl: 경기 일정 조회 + 라이브 매치 이벤트 구독을 Hasura 스타일 GraphQL로 제공 [결정]
+- Hudl: 경기 일정 조회 + 라이브 매치 이벤트 구독을 Hasura 스타일 GraphQL로 제공 [결정]
 - 수집기: 일정을 주기적으로 확인해 킥오프 1분 전에 이벤트 구독 시작 [결정]
 - 빠른 경로: 골·경고·퇴장·교체 등 중요 이벤트를 빠르게 정제해 화면에 전달 [결정]
 - 집계 경로: 모든 이벤트를 집계해 경기 통계를 화면에 전달 [결정]
@@ -31,7 +31,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 
 ### 실패 기준 (기술적으로 돌아가도 실패로 보는 것) [결정]
 - 중요 이벤트가 통계 갱신을 기다리느라 늦게 나오는 등, 두 경로가 실제로는 분리되지 않은 경우
-- 페이크 Hudl 쪽 구현이 본 서비스보다 커져서 포트폴리오의 초점이 흐려지는 경우
+- Hudl 쪽 구현이 본 서비스보다 커져서 포트폴리오의 초점이 흐려지는 경우
 - 지연을 숨기는 일괄 처리(예: 몇 초씩 모아 보내기)로 "실시간"처럼만 보이는 경우
 
 ## 3. 제약
@@ -49,7 +49,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 | B | Spring Boot + Redis Streams (브로커 없음) | 가볍고 빠름 | 파티션 순서 보장·상태 저장 집계 등 이야깃거리 감소 | 기각 |
 | C | Go + NATS | 저지연·저자원 | 국내 시장 적합도 낮음 | 기각 |
 
-페이크 Hudl 구현 방식
+Hudl 구현 방식
 
 | 안 | 장점 | 단점 | 결과 |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
                                                ▼
                          live_match / live_match_event / live_lineup 테이블
                                                │
-                                        [Hasura GraphQL]  ← 페이크 Hudl StatsBomb 끝
+                                        [Hasura GraphQL]  ← Hudl StatsBomb 끝
 ─────────────────────────────────────────────────────────────────────────── 본 서비스
                                                │ 일정 쿼리(주기적) + 이벤트 구독(킥오프 1분 전~)
                                           [수집기]
@@ -83,7 +83,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
                                         [Next.js 웹]
 ```
 
-## 6. 페이크 Hudl StatsBomb
+## 6. Hudl StatsBomb
 
 ### 6.1 변환기 converter (Open Data → Live 형식)
 - **실행 후 종료되는 CLI**(상시 앱 아님). **Python** [결정]. 백엔드 관리 대상이 아닌 데이터 준비 도구이므로 서비스 모듈과 분리
@@ -132,14 +132,14 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 ### 6.3 재생기 + 콘솔 API (`service/app/console-api`)
 - Java Spring Boot 앱 하나 [결정]
 - `infra/hudl/event`를 읽기 전용으로 마운트해, 경기 목록 파일과 등록한 경기의 변환 파일을 읽는다. 등록 시 경기 하나(이벤트 약 2,300개)를 메모리에 올리고 시각에 맞춰 꺼내 쓴다 [결정]
-- 본 서비스 공통 모듈(`service/common`)을 쓰지 않는다 — 페이크와 본 서비스 사이 코드 의존 없음 [제안]
+- 본 서비스 공통 모듈(`service/common`)을 쓰지 않는다 — Hudl과 본 서비스 사이 코드 의존 없음 [제안]
 - 콘솔 API [결정: 데모 방식 B + 배속] — 경로 접두사 `/console/*` [결정]
   - `POST /console/replays` `{ matchId, kickoffAt, speed(최대 60) [결정] }` → 경기 등록 (kickoffAt 생략 시 "지금+2분" [제안 — 수집기 폴링 주기 10초를 감안해 1분 전 구독이 지켜지도록])
   - `GET /console/replays` → 등록된 재생 목록과 진행 상태
   - `GET /console/matches` → 사용 가능한 경기 목록(64경기) 조회 [제안]
   - 인증 없음(로컬 전용) [제안]
 - 등록 시 `live_match` 행 삽입: 킥오프 시각 = kickoffAt, 점수 0-0, `match_play_status` = 예정 [결정: 등록 경기만 일정에 노출]
-- 시간대: 실제 스키마는 `match_date` + `match_local_kick_off`(시간대 없음)뿐이므로, 페이크는 **UTC 기준**으로 채우고 수집기도 UTC로 해석한다. 스키마에 시각 컬럼을 추가하지 않는다 [제안]
+- 시간대: 실제 스키마는 `match_date` + `match_local_kick_off`(시간대 없음)뿐이므로, Hudl은 **UTC 기준**으로 채우고 수집기도 UTC로 해석한다. 스키마에 시각 컬럼을 추가하지 않는다 [제안]
 - 이벤트 송출 시각 [결정: 경기 시각을 배속으로 나눈 시점, 하프타임도 배속 압축]
   - 송출 시각 = kickoffAt + (앞선 기간들의 길이 + 기간 사이 휴식 + 이 이벤트의 timestamp) ÷ speed
   - 기간 길이 = 그 기간 마지막 이벤트(Half End)의 timestamp
@@ -207,7 +207,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 경기 목록 정보(팀·킥오프)는 수집기가 반영한 일정 테이블 사용
 
 ### 7.6 저장소 역할 [제안]
-- PostgreSQL(본 서비스용, 페이크와 별도 DB): 경기 일정, 최종 결과·통계
+- PostgreSQL(본 서비스용, Hudl과 별도 DB): 경기 일정, 최종 결과·통계
 - Redis: 진행 중 경기의 상태·통계 스냅샷(화면 첫 로딩용)
 
 ## 8. 웹 화면 (Next.js) [결정: 구성 / 시각 디자인은 빌더]
@@ -231,15 +231,15 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 화면과 README에 데이터 출처 "StatsBomb"와 로고 표기 (약관 1.4) [제안]
 
 ## 9. 지연 측정 [제안 — 포트폴리오에서 "저지연"을 수치로 말하기 위함]
-- 각 이벤트에 단계별 시각을 남김: 페이크 삽입(created_at) → 수집기 수신 → Kafka 발행 → 라이브 피드 처리 → SSE 송신
+- 각 이벤트에 단계별 시각을 남김: Hudl 삽입(created_at) → 수집기 수신 → Kafka 발행 → 라이브 피드 처리 → SSE 송신
 - 앱별 Micrometer 타이머로 구간 지연을 기록하고 로그/액추에이터로 확인. Prometheus·Grafana는 넣지 않음(로컬 인프라 최소화)
-- 목표치(로컬): 중요 이벤트 페이크 삽입→SSE 송신 p95 1초 이내, 통계 2초 이내 [결정]
+- 목표치(로컬): 중요 이벤트 Hudl 삽입→SSE 송신 p95 1초 이내, 통계 2초 이내 [결정]
 
 ## 10. 실행 환경
-- docker compose 하나로: 페이크 Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
+- docker compose 하나로: Hudl Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
 ### 10.1 초기화 스크립트 [결정]
 - 실행 한 번으로, 잠깐 기다리면(수십 초 목표) 깨끗한 상태가 된다
-- 하는 일: 재생기 정지 → 페이크 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
+- 하는 일: 재생기 정지 → Hudl 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
 - 열려 있던 브라우저 화면은 새로고침해야 한다 [제안]
 
 ### 10.2 저장소 구조 [결정 — 사용자 설계]
@@ -251,8 +251,8 @@ pitch-live/
     web/                     Next.js 웹 화면
   infra/
     docker/                  docker-compose.yml, 초기화 스크립트
-    hudl/                    페이크 Hudl StatsBomb
-      hasura/                Hasura metadata·migrations (페이크 Hudl API, 테이블 형식의 기준)
+    hudl/                    Hudl StatsBomb
+      hasura/                Hasura metadata·migrations (Hudl API, 테이블 형식의 기준)
       event-converter/       변환기 (Python)
       event/                 변환된 이벤트 파일 (git 제외)
   service/
@@ -260,7 +260,7 @@ pitch-live/
     platform/                의존성 버전 관리
     common/                  본 서비스 공통 (이벤트 모델 등) — console-api는 사용하지 않음
     app/
-      console-api/           재생기 + 콘솔 API (페이크 쪽)
+      console-api/           재생기 + 콘솔 API (Hudl 쪽)
       event-collector/       수집기
       event-feed/            라이브 피드 (빠른 경로)
       event-aggregator/      통계 (집계 경로)

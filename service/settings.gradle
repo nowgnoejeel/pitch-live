@@ -1,0 +1,14 @@
+pluginManagement {
+    includeBuild('build-logic')
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'service'
+
+include 'platform', 'common'
+include 'app:console-api', 'app:event-collector', 'app:event-feed', 'app:event-aggregator', 'app:api'

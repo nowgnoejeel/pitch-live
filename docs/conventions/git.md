@@ -10,7 +10,7 @@
 | `release/<버전>` | 릴리스 준비(버전 표기, 마무리 수정) | `develop` | `main` + `develop` |
 | `hotfix/<버전>` | 릴리스 후 긴급 수정 | `main` | `main` + `develop` |
 
-- 브랜치 이름: 소문자 케밥. 예) `feature/fake-hudl-hasura`, `feature/event-feed-goal-detection`
+- 브랜치 이름: 소문자 케밥. 예) `feature/hudl-hasura`, `feature/event-feed-goal-detection`
 - 병합: `feature/*` → `develop`은 **GitHub PR로 올리고 사용자 승인 후 병합**. 병합 방식은 merge commit(`--no-ff`)
 - `release/*`, `hotfix/*`를 `main`에 병합하면 태그 `v<버전>`을 단다 (예: `v0.1.0`)
 - 예외: 저장소 최초 커밋은 `main`에 한 번 하고, 거기서 `develop`을 만든다

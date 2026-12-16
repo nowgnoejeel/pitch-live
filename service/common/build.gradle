@@ -1,0 +1,4 @@
+plugins {
+    id 'pitchlive.java-conventions'
+    id 'java-library'
+}
