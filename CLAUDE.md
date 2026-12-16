@@ -1,0 +1,40 @@
+# pitch-live
+
+FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 서비스.
+페이크 Hudl StatsBomb(2022 월드컵 Open Data 재생, Hasura GraphQL)를 구독해
+중요 이벤트는 빠른 경로로, 전체 이벤트는 집계 경로로 처리해 웹 화면에 실시간 갱신한다.
+
+## 세션 시작 시 반드시
+1. `docs/status.md`를 읽고 현재 단계와 다음 할 일을 확인한다 (/clear가 잦음).
+2. 설계 관련 작업이면 아래 문서 지도에서 필요한 문서만 읽는다.
+
+## 작업 규칙 (사용자 지정)
+- 모든 결정 권한은 사용자에게 있다. 혼자 판단하지 말고 제안 → 승인 후 진행한다.
+- 모든 설계는 문서로 남긴다 (`docs/`).
+- 작업 현황은 `docs/status.md`에 상시 기록한다: 결정(날짜·내용), 진행 단계, 다음 할 일.
+- 이 파일은 200라인 이내로 유지한다. 길어지면 세부 문서로 분리하고 여기서는 링크만 둔다.
+- 답변은 한국어. 커밋 전 제목·메시지를 보여주고 승인을 받는다.
+- Git: Git Flow(main/develop/feature·release·hotfix), Conventional Commits(설명 한국어), feature→develop은 PR 후 사용자 승인 병합. 상세 `docs/conventions/git.md`
+
+## 문서 지도
+- `docs/status.md` — 작업 현황, 확정된 결정 이력, 다음 할 일
+- `docs/superpowers/specs/2026-12-16-pitch-live-design.md` — 전체 설계 문서
+- `docs/reference/statsbomb-live-api.md` — 실제 Live API 스키마·동작 요약(페이크 구현 기준)
+- `docs/conventions/git.md` — 브랜치·커밋 메시지 규칙
+
+## 핵심 결정 요약 (상세는 설계 문서)
+- 스택: Java + Spring Boot, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
+- 페이크 Hudl: 실제 Hasura + Postgres. console-api(재생기+콘솔 API)가 변환 파일(infra/hudl/event)을 직접 읽어 시각·배속에 맞춰 이벤트 행 삽입
+- 변환기: Python (infra/hudl/event-converter). 변환 파일·원본은 git 제외(StatsBomb 약관)
+- 이벤트 정정(수정·삭제, VAR 번복) 없음. 장애 상황 없음 가정
+- 실행: 로컬 docker compose (공개 배포는 추후 Cloudflare Tunnel, 범위 밖)
+- 화면: 경기 목록 스코어보드(LIVE/예정/종료) + 탭형 상세(타임라인/통계/라인업)
+
+## 저장소 구조 (상세는 설계 문서 10.2)
+- `client/web` Next.js / `infra/docker` compose·초기화 스크립트 / `infra/hudl/{hasura,event-converter,event}` 페이크 Hudl
+- `service/app/{console-api, event-collector, event-feed, event-aggregator, api}` Java 앱, `service/{common,build-logic,platform}`
+- 규칙: console-api(페이크)는 service/common을 쓰지 않는다
+- 용어: "관리자" 대신 "콘솔"로 통일 (콘솔 API, 경로 `/console/*`)
+
+## 기타
+- 브레인스토밍 목업: `.superpowers/brainstorm/` (git 제외 대상)

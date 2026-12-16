@@ -1,0 +1,8 @@
+# 브레인스토밍 목업
+.superpowers/
+
+# StatsBomb 약관: 변환 파일·원본 데이터는 저장소에 올리지 않음
+infra/hudl/event/
+
+# IDE
+.idea/

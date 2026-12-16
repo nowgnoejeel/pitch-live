@@ -1,0 +1,88 @@
+# 작업 현황
+
+> /clear 이후 이 파일부터 읽고 이어서 진행한다.
+
+## 현재 단계
+**설계 문서 승인됨(2026-12-17).** git 저장소·GitHub 원격(nowgnoejeel/pitch-live, Public) 구성, main 최초 커밋, develop 생성(2026-12-17). 다음: superpowers:writing-plans 로 구현 계획 작성. → superpowers:writing-plans 로 구현 계획 작성.
+
+## 확정된 결정 (사용자 승인)
+- 2026-12-16: 사용자 범위 = **웹 화면까지 포함** (FotMob 레퍼런스). 화면의 핵심 = "실시간으로 스코어와 통계가 갱신되는 모습"
+- 2026-12-16: 페이크 서비스 세부 4항목(배속 송출+하프타임 압축 / 결과집합 재전송 구독 / 등록 경기만 일정 노출 / 고정 Bearer 토큰) — 제시 후 이의 없음. 설계 문서 승인 시 최종 확정
+- 2026-12-16: 정정 범위 = **A. 정정 없음** (사용자: 무리라고 판단). 이벤트는 처음부터 완성본으로 1회 송출, 수정·삭제 없음
+- 2026-12-16: 데모 방식 = **B + 배속** — 관리자 API로 "N번 경기를 T시각(예: 1분 뒤)에 시작"을 등록하고, 재생 배속(speed) 옵션을 둔다.
+
+## 요청 원문 요지
+- FotMob 레퍼런스, 포트폴리오용 라이브 스코어 서비스
+- 페이크 Hudi Statsbomb: Hasura 스타일 GraphQL, 경기 일정 조회 + 라이브 매치 이벤트 스트리밍, 장애 없음 가정
+- 데이터: StatsBomb Open Data 2022 월드컵 → 변환기로 Live Match Event 스키마 형식으로 미리 변환
+- 구조: 수집기(일정 폴링, 킥오프 1분 전 구독) → 중요 이벤트 빠른 정제·전달 / 전체 이벤트 집계 서비스 → 통계 제공
+- 규칙: 설계는 문서로, CLAUDE.md는 200라인 이내(세부는 분리 문서 참조), 모든 결정은 사용자 승인 필수, 작업 현황 상시 기록
+
+## 리서치 메모 (공식 Live API 가이드)
+- 엔드포인트 하나(`/v1/graphql`), Bearer 토큰, Hasura식 where/order_by/limit/offset
+- 일정: `live_match` (match_id, match_date, match_local_kick_off, 팀 id/name, round 등)
+- 이벤트: `live_match_event(where:{match_id}, order_by:{period:desc,index:desc})` 구독 — 결과 집합 재전송 방식으로 추정 → 수신측 id 기준 중복 제거 필요
+- 골은 goal_for/goal_against, 카드는 card 필드로 판별 (별도 goal 이벤트 없음)
+- 공식 재생 구독: `live_simulate_match(args:{match_id,kickoff,speed})`
+- 실제 API는 이벤트 수정/삭제 있음(updated_at, status, finished) — 이번 범위에서는 정정 없음으로 단순화 예정(미확정)
+
+## 조사: 이벤트 정정 ↔ 골 취소/VAR (2026-12-16)
+- Open Data 2022 WC = competition 43 / season 106, 64경기
+- 개막전 카타르-에콰도르(match_id 3857286): 3분 발렌시아 골(VAR 오프사이드 취소)은 Shot 이벤트로 없음. 2:38 `Offside`(Estrada) 이벤트 1건만 존재
+- Open Data에는 VAR 이벤트 타입 없음 → 최종 확정본만 있음. "골 인정 후 취소" 흐름은 데이터에 없으므로 재현하려면 합성 필요
+- 실제 Live API: 삭제 플래그 문서화 안 됨(결과 집합에서 사라지는 방식으로 추정)
+- `status` 필드: 문서상 "event processing status, either null or \"COMPLETE\"" — 처리(수집 완성도) 상태. 취소/무효 값은 문서에 없음
+- `updated_at`: "e.g. ... if a pass had the key_pass attribute modified" (속성 보완 예시)
+- `finished`: 스키마에만 있고 설명 없음
+- 삭제: simulate 설명에 "in some cases an event will be deleted and replaced by another one" 한 줄뿐, 삭제 표식 없음
+- 사용자 관찰(2026-12-16): status가 정정 장치 같다 → 답변: 미완성→COMPLETE 보완 장치는 맞지만 골 취소 표현 수단은 아님
+- 추가 조사(2026-12-16): StatsBomb 공개 자료 어디에도 골 취소/VAR 전달 방식 명시 없음. 용어집(Google Doc)은 401로 열람 불가. 집계 구독은 "stat 업데이트 시 응답 갱신"만 언급
+- 타사 방식 참고: Stats Perform=골 이벤트 제거(+VAR 속성), Sportradar=Goal Disallowed/Deleted/Updated 별도 액션, Enetpulse=골 incident 유지하고 값 갱신
+- **근거 확인(common-queries.html "Tracking Event Status")**: "events such as shots are available before all their accompanying data is available" / "The event's status will be set to "COMPLETE" once an event contains all the accompanying data." / "When an event has status "COMPLETE" and all previous events in that match period are complete, then the event field finished is marked true" → 최신 finished=true 이벤트가 "모든 정보가 수집된 지점"
+  - 결론: status는 경기 중(라이브)에 COMPLETE로 바뀜. "스트리밍 중 전부 null" 가정은 문서와 맞지 않음. 경기 후 검수는 별도 사후 데이터 이야기로 봄
+- (결정됨) 정정 범위 = A. 정정 없음
+
+## 다음 할 일
+- 웹 화면: 비주얼 컴패니언 수락. 서버 시작 스크립트: superpowers brainstorming `scripts/start-server.sh --project-dir <repo> --open` (목업은 `.superpowers/brainstorm/`에 보존, .gitignore 필요)
+- 목업 1 `match-layout.html` 결과(2026-12-16 결정): **C 경기 목록 스코어보드 + 상세는 A 탭형(타임라인/통계/라인업)**
+- 화면 구성 승인(2026-12-16):
+  - 목록: LIVE/예정/종료 3구역, 행=팀·스코어·경기시간 (빠른 경로만으로 갱신)
+  - 타임라인 탭: 골·경고·퇴장·교체 + 전후반 시작/종료 (빠른 경로)
+  - 통계 탭: 점유율, xG, 슈팅(유효), 패스(성공률), 코너킥, 파울, 오프사이드, 경고/퇴장 (집계 경로)
+  - 라인업 탭: starting-xi 기반 포메이션·선발, 교체 반영
+  - 페이크 서비스는 집계 구독(live_team_match_aggregated_stat) 미제공, 원본 이벤트만
+- 사용자 답(2026-12-16): 백엔드 직무 지원, 백엔드 역량 중심. 기술 스택은 추천 요청
+- 아키텍처 결정(2026-12-16): **A안** — Java(Kotlin 제외: 사용자 가독성 이유) + Spring Boot + Kafka(raw-events, key=match_id, 빠른 경로/집계 별도 컨슈머 그룹, 집계는 Kafka Streams) + Redis + SSE + PostgreSQL
+  - 프론트엔드: **Next.js** (사용자 지정)
+  - 페이크 Hudl: **실제 Hasura + Postgres**, 재생기가 시각에 맞춰 이벤트 행 삽입 → Hasura live query 구독
+  - 기각: B Spring+Redis Streams(이야깃거리 적음), C Go+NATS(국내 시장 적합도 낮음), 페이크 Hudl 직접 구현(작업량)
+- 실행 환경 결정(2026-12-16): **로컬 docker compose 기본**. 공개 배포는 추후 Cloudflare Tunnel 예정(이번 범위 밖)
+- 설계 문서 초안: docs/superpowers/specs/2026-12-16-pitch-live-design.md ([결정]/[제안]/[빌더] 표기). 참고: docs/reference/statsbomb-live-api.md. CLAUDE.md 작성됨
+- git 저장소 아님 — git init/커밋은 사용자 승인 필요
+- 빌더 체크 완료(2026-12-16). 작성자 판단으로 문서 반영: 시간대 UTC, 기본 킥오프 now+2분, 1분 이내면 즉시 구독, index 빈틈없이 재번호, 최종 결과 저장 주체, 통계 테스트 정답값=원본 JSON 자체 계산
+- 2026-12-16 승인: ② 최대 배속 60배, 보충 조회 로직 제외 ③ 지연 목표(중요 이벤트 p95 1초, 통계 2초)·통계 경기당 초당 1회 묶음·실패 기준 확정
+- 2026-12-16 결정: ① 재생 시 match_id = **B + 초기화 스크립트** (경기당 1회 재생, StatsBomb 원래 id 유지, 재시연은 reset 스크립트로 수십 초 내 초기화). A(새 id)·C(서비스 내 초기화 로직) 기각
+- 사용자 검토 중 질문: replayer 정체(→ 재생기, 문서에 이름 병기·10.2 분리) / converter도 앱인가(→ 1회성 CLI)
+- 사용자 의견(2026-12-16): 데이터 양을 보면 변환 결과물로 관리하는 게 맞다
+  - 실측: 개막전 원본 2.8MB/3,299 이벤트 → Live 이름 목록 기준 2,298개 유지, 축약 JSON 약 0.5MB(gzip 90KB). 64경기 원본 약 180MB
+  - StatsBomb Public Data User Agreement(2023-09-08판) 확인: 1.2.1 "edit, distort, distribute, reproduce, sell or in any way provide the data to any external or third party" 금지, 7조 modify/translate/transfer/distribute 금지(서면 동의 없이), 1.2.2 상업적 이용 금지, 1.4 분석 공개 시 StatsBomb 로고 표기
+  - → 변환 결과물을 공개 저장소에 커밋하면 1.2.1/7조 위반 소지. 제안: 변환 결과물을 파일로 관리하되 git 제외(로컬 생성·보관). 추후 공개 배포(Cloudflare Tunnel)도 제3자 제공 조항과 충돌 소지 있음을 알림
+- 2026-12-16 결정: 변환 결과물은 로컬 파일(`fake-hudl/data/`, 압축 JSONL)로 관리, **git 제외**. 변환기는 1회성 CLI, compose 1회성 컨테이너가 fixture 비었을 때 적재(제안). 설계 문서 6.1·8·2 반영
+- 저장소 구조 그림 요청 → 목업 `repo-structure.html` 게시(실행 흐름/Gradle 의존/폴더↔실행 단위). 새 제안: `fake-hudl:schema` 모듈, fake-hudl↔services 코드 의존 없음, reset 스크립트는 infra/ — 응답 대기
+- 2026-12-16 결정: 화면 알림 통로 = **A안 유지**(live-feed/stats → Redis 스냅샷 + Kafka 갱신 토픽 → api 구독 → SSE). B(Redis Pub/Sub)·A+B 검토 후 기각
+  - 함께 확정: api는 계산 없이 중계만, 알림에 변경 내용 포함, 스냅샷 용도(중도 접속·새로고침·재연결·목록 첫 로딩), 푸시 알림은 별도 서비스가 match-updates 소비(확장 메모 7.7)
+- 2026-12-16: 사용자 요청으로 설계 문서의 A안 보충 내용(변경 내용 포함 알림·api 중계 전용·스냅샷 용도·버전 이어붙이기·7.7 확장 메모)을 되돌림 → 문서는 원래 A안 서술 상태. (위 '함께 확정' 항목은 문서에 미반영)
+- 사용자가 저장소 폴더 생성(빈 폴더): client/web, infra/docker, service/{app/*, build-logic, platform, common}
+  - 매핑 확인: pitch-live-event-collector=수집기, -event-feed=라이브 피드, -event-aggregator=통계, pitch-live-api=API 서버, client/web=Next.js, infra/docker=compose
+  - **hudl-api = Hasura** (Java 코드 없음, metadata/migrations만, Gradle 제외, 공식 이미지에 마운트)
+  - **console-api = 재생기 + 관리자 API** (사용자 확인)
+  - 2026-12-16 결정: **변환기 = Python** (백엔드 관리 대상 아님). 설계 문서 3·6.1 반영. 위치(infra/tools 제안)는 저장소 구조와 함께 추후 설계
+  - 저장소 구조(10.2)는 사용자가 더 설계 예정 — 문서 미수정. 제안 메모: data/(git 제외), infra/tools/hudl-converter(convert/load), hudl-common 불필요, 테이블 형식 기준 = hudl-api migrations
+  - 2026-12-17 저장소 구조 확정(사용자 재생성): client/web, infra/docker, infra/hudl/{hasura, event-converter, event(변환 파일, git 제외)}, service/{build-logic, platform, common, app/{console-api, event-collector, event-feed, event-aggregator, api}} → 설계 문서 10.2·CLAUDE.md 반영
+  - 2026-12-17 결정: console-api가 변환 파일을 **직접 읽음**(fixture 테이블·load 단계 제거). 6.1·6.3·5·10.1 반영
+  - 2026-12-17 결정: 관리자 API 경로 접두사 `/console/*` (POST·GET /console/replays, GET /console/matches)
+  - 2026-12-17 결정: 용어 "관리자" → **"콘솔"로 통일** (설계 문서·CLAUDE.md 반영. 이 파일의 이전 기록에 남은 '관리자'는 같은 대상)
+  - 2026-12-17 결정(Git): 원격 = gh로 nowgnoejeel/pitch-live **Public** 새로 생성 / Conventional Commits + 한국어(scope=모듈명) / Git Flow는 git 명령으로 직접 / feature→develop은 PR 후 승인 병합. 규칙 문서 docs/conventions/git.md 작성·승인
+  - (이전 메모, 해결됨) 미정: 변환기 위치·이름, 변환 파일(git 제외) 위치, 페이크 전용 공통 코드 vs common 경계, build-logic/platform 의미 확인
+- 다음: 설계 문서 전체 승인 → (git init·커밋 승인) → writing-plans
+- 이후: 기술 스택, 빠른 경로/집계 경로 설계, 화면 목업(비주얼 컴패니언 제안 예정)
