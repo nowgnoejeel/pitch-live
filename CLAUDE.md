@@ -7,17 +7,20 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 ## 세션 시작 시 반드시
 1. `docs/status.md`를 읽고 현재 단계와 다음 할 일을 확인한다 (/clear가 잦음).
 2. 설계 관련 작업이면 아래 문서 지도에서 필요한 문서만 읽는다.
+3. 구현 계획을 작성할 때는 `docs/backlog.md`를 확인해 관련 항목을 계획에 넣거나 보류 사유를 남긴다.
 
 ## 작업 규칙 (사용자 지정)
 - 모든 결정 권한은 사용자에게 있다. 혼자 판단하지 말고 제안 → 승인 후 진행한다.
 - 모든 설계는 문서로 남긴다 (`docs/`).
 - 작업 현황은 `docs/status.md`에 상시 기록한다: 결정(날짜·내용), 진행 단계, 다음 할 일.
+- 리뷰·구현 중 미룬 문제는 PR 전에 `docs/backlog.md`에 기록한다 (임시 작업 공간 기록에만 두지 않는다).
 - 이 파일은 200라인 이내로 유지한다. 길어지면 세부 문서로 분리하고 여기서는 링크만 둔다.
 - 답변은 한국어. 커밋 전 제목·메시지를 보여주고 승인을 받는다.
 - Git: Git Flow(main/develop/feature·release·hotfix), Conventional Commits(설명 한국어), feature→develop은 PR 후 사용자 승인 병합. 상세 `docs/conventions/git.md`
 
 ## 문서 지도
 - `docs/status.md` — 작업 현황, 확정된 결정 이력, 다음 할 일
+- `docs/backlog.md` — 미뤄 둔 문제 (계획 작성 시 확인)
 - `docs/superpowers/specs/2026-12-16-pitch-live-design.md` — 전체 설계 문서
 - `docs/reference/statsbomb-live-api.md` — 실제 Live API 스키마·동작 요약(Hudl 구현 기준)
 - `docs/conventions/git.md` — 브랜치·커밋 메시지 규칙
@@ -42,6 +45,9 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 빌드·테스트: `cd service && ./gradlew build`
 - 인프라: `docker compose -f infra/docker/docker-compose.yml up -d` (Kafka 호스트 접속 `localhost:9094`, 내부 `kafka:9092`)
 - 앱 포트: api 8080, console-api 8081, event-collector 8082, event-feed 8083, event-aggregator 8084
+- Hudl 변환(최초 1회): `cd infra/hudl/event-converter && python3 convert.py` (표준 라이브러리만, 테스트 `python3 -m unittest discover -s tests -t .`)
+- Hudl: Hasura `localhost:8090/v1/graphql`, 토큰 `infra/hudl/hasura/token.txt`, Hudl Postgres 5433. console-api는 `./gradlew :app:console-api:bootRun` 후 `POST /console/replays`
+- 구독 확인: `node infra/hudl/hasura/watch-events.mjs <matchId> [초]`
 - 구현 계획: `docs/superpowers/plans/` (계획 1~7, 진행 상황은 status.md)
 
 ## 기타
