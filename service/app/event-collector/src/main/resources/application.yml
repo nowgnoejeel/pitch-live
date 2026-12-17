@@ -8,6 +8,9 @@ spring:
   flyway:
     # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
     table: flyway_history_event_collector
+    # 다른 앱이 만든 테이블이 있는 비어 있지 않은 스키마에서도 V1부터 적용한다 (기본 baseline 1이면 V1이 건너뛰어진다)
+    baseline-on-migrate: true
+    baseline-version: 0
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     producer:
@@ -37,3 +40,8 @@ management:
     web:
       exposure:
         include: health,info,metrics
+  metrics:
+    distribution:
+      percentiles:
+        # 수신 지연 p95 (Micrometer 클라이언트 측 백분위)
+        pitchlive.collector.receive.lag: 0.95

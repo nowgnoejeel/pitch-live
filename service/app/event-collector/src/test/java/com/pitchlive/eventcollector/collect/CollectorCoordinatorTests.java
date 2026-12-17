@@ -9,6 +9,7 @@ import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.support.FakeHudlClient;
 import com.pitchlive.eventcollector.support.PitchlivePostgres;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -102,6 +103,9 @@ class CollectorCoordinatorTests {
     @Autowired
     JsonMapper json;
 
+    @Autowired
+    MeterRegistry meters;
+
     private final Instant now = Instant.now();
 
     /** 테스트 시작 시점의 토픽 끝 위치. 이전 테스트가 남긴 레코드는 읽지 않는다. */
@@ -156,6 +160,10 @@ class CollectorCoordinatorTests {
             long collectedAt = Long.parseLong(new String(header.value(), StandardCharsets.UTF_8));
             assertThat(collectedAt).isBetween(now.toEpochMilli(), Instant.now().toEpochMilli());
         });
+        assertThat(meters.find("pitchlive.collector.receive.lag").timer()).isNotNull()
+                .satisfies(t -> assertThat(t.count()).isPositive());
+        // p95 백분위 게이지가 설정대로 등록됐는지 확인
+        assertThat(meters.find("pitchlive.collector.receive.lag.percentile").tag("phi", "0.95").gauge()).isNotNull();
     }
 
     @Test
