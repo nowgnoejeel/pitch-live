@@ -109,6 +109,19 @@ class TransformTests(unittest.TestCase):
         for key in ("start_x", "player_id", "position"):
             self.assertNotIn(key, r)
 
+    def test_half_end_next_period_points_to_following_period(self):
+        events = [ev(1, "Half Start"), ev(1, "Half End"), ev(1, "Half End", team=AWAY),
+                  ev(2, "Half Start"), ev(2, "Half End"), ev(2, "Half End", team=AWAY)]
+        rows = convert_events(events, MATCH)
+        ends = [r for r in rows if r["name"] == "half-end"]
+        self.assertEqual([r.get("next_period") for r in ends], [2, 2, None, None])
+        self.assertTrue(all("next_period" not in r for r in rows if r["name"] != "half-end"))
+
+    def test_next_period_skips_to_shootout(self):
+        events = [ev(p, "Half End") for p in (1, 2, 3, 4, 5)]
+        rows = convert_events(events, MATCH)
+        self.assertEqual([r.get("next_period") for r in rows], [2, 3, 4, 5, None])
+
     def test_convert_match_and_lineups(self):
         m = convert_match(RAW_MATCH)
         self.assertEqual(m["match_name"], "Home FC vs Away FC")
