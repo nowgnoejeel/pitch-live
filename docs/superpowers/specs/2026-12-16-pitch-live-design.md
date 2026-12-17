@@ -163,7 +163,7 @@ Hudl 구현 방식
   - 결과 집합 재전송 방식이므로 **이벤트 id로 중복 제거**(메모리 Set, 경기 종료 시 해제) [결정: id 중복 제거]
   - 새 이벤트는 (period, index) 오름차순으로 정렬해 Kafka에 발행
   - 최대 배속 60배로 제한하므로 한 폴링 주기에 N개를 넘지 않는다 → 보충 조회 로직은 만들지 않는다 [결정]
-- 구독 종료: 마지막 기간의 `half-end` 수신 또는 `match_play_status`가 종료로 바뀌면 [제안]
+- 구독 종료: 일정에서 `Played`를 확인하고 유예 3초 뒤 구독 해제 [결정 2026-12-17: 계획 3 P4]. 경기 종료 판단은 수집기가 아니라 라이브 피드가 한다(7.3)
 - 프로토콜: Hasura의 WebSocket 구독 프로토콜(graphql-transport-ws 등 지원 버전은 구현 시 확인) [빌더]
 
 ### 7.2 Kafka 토픽 [제안]
@@ -185,6 +185,11 @@ Hudl 구현 방식
 - 경기 상태(스코어, 진행 기간, 경기 시간, 타임라인, 라인업)를 Redis에 스냅샷으로 저장하고 변경분을 `pitchlive.match-updates`에 발행
 - 경기 시간 표시는 마지막 이벤트의 minute 기준 [제안]. 이벤트 사이에 시계를 화면에서 흘릴지는 [빌더]
 - 라인업: starting-xi로 포메이션·선발 구성, substitution으로 교체 반영, 이름은 lineup 데이터로 매핑
+- **경기 종료 판단** [결정 2026-12-17]: `half-end`이면서 `next_period`가 null. Hudl 규약상 half-end의 `next_period`는 다음 기간 id이고 마지막 기간이면 null(실제 API 값은 문서에 없어 추론). Hudl `next_period`를 integer로 고치고 변환기가 채운다. 수집기 종료 마커는 만들지 않는다
+- **판별 규칙 요약** [결정 2026-12-17]: 첫 이벤트로 `teams`(team_id·opposition_id) 0-0 초기화, 점수는 team_id 기준. 기간 첫 `half-start`→`LIVE`·PERIOD_START, 첫 `half-end`→`BREAK`(종료 조건이면 `FINISHED`)·PERIOD_END. `goal_for`(period≠5)→점수 +1, shot이면 GOAL(penalty 여부 포함). `own-goal-against`→OWN_GOAL(득점 인정 팀, 자책한 선수 id). period 5 shot→승부차기 점수·SHOOTOUT_KICK. `card`→YELLOW_CARD/SECOND_YELLOW/RED_CARD, substitution→SUBSTITUTION(나가는 선수·들어오는 선수). `tactical-shift`는 무시. FINISHED 뒤에는 상태 불변. 중복은 경기별 (period, index) 워터마크로 걸러 재시작 재전송에도 점수·version이 변하지 않는다
+- **갱신 메시지** [결정 2026-12-17]: `pitchlive.match-updates` 값 `MatchUpdate{match_id, version, kind, summary, timeline_entry?, lineups?, players?, event_created_at?}`. summary는 항상 포함, kind는 `SUMMARY`/`TIMELINE`/`LINEUP`. version은 경기별 1부터 1씩 증가하며, 한 이벤트가 여러 변화를 만들면 kind별로 나눈다(교체=TIMELINE 다음 LINEUP). 점수·타임라인·상태·라인업 변화나 minute 변경 때만 발행(경기당 약 130~190건). 소비자는 스냅샷 version 뒤로 이어 붙이고 빈 번호가 있으면 스냅샷을 다시 받는다
+- 갱신 메시지 보충: `summary`는 해당 이벤트를 적용한 뒤의 상태이고, PERIOD_START/PERIOD_END 항목에는 팀·선수 정보가 없다(null)
+- **Redis·결과 저장** [결정 2026-12-17]: 키 `pitchlive:feed:match:{id}`에 스냅샷 JSON(만료 없음, 타임라인은 선수 id만, 이름은 `players`). 종료 시 PostgreSQL `match_result`(match_id, finished_at, snapshot jsonb)와 `match_result_team`(match_id, team_id, score, penalty_score) 저장(Flyway, history `flyway_history_event_feed`)
 
 ### 7.4 통계 — 집계 경로 (stats)
 - Kafka Streams 앱. raw 이벤트를 match_id별 상태 저장소로 누적 [결정: 집계 서비스가 전체 이벤트 수집]

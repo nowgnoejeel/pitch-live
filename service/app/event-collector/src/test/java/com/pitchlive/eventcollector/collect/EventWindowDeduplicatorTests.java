@@ -23,7 +23,7 @@ class EventWindowDeduplicatorTests {
     /** (period, index)로 고정 UUID를 만들어 같은 이벤트를 다시 만든다. */
     private static LiveMatchEvent e(int period, int index) {
         return new LiveMatchEvent(new UUID(0, period * 1000L + index), 1, period, index,
-                null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null);
     }

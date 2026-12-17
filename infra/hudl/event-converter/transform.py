@@ -149,15 +149,21 @@ def _convert_event(e: dict, name: str, index: int, raw_match: dict) -> dict:
 
 def convert_events(raw_events: list[dict], raw_match: dict) -> list[dict]:
     ordered = sorted(raw_events, key=lambda e: (e["period"], e["index"]))
+    kept = [(e, name) for e in ordered if (name := live_event_name(e["type"]["name"])) is not None]
+    # 남는 이벤트에 나온 기간들. half-end의 next_period 계산에 쓴다
+    periods = sorted({e["period"] for e, _ in kept})
     rows: list[dict] = []
     next_index: dict[int, int] = {}
-    for e in ordered:
-        name = live_event_name(e["type"]["name"])
-        if name is None:
-            continue
+    for e, name in kept:
         period = e["period"]
         next_index[period] = next_index.get(period, 0) + 1
-        rows.append(_convert_event(e, name, next_index[period], raw_match))
+        row = _convert_event(e, name, next_index[period], raw_match)
+        if name == "half-end":
+            # 다음 기간 id. 마지막 기간이면 키를 넣지 않는다(null = 경기 종료)
+            following = [p for p in periods if p > period]
+            if following:
+                row["next_period"] = following[0]
+        rows.append(row)
     return rows
 
 

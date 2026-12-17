@@ -16,14 +16,21 @@
 | B-5 | 계획 2 리뷰 | console-api: 형식이 잘못된 본문(잘못된 JSON, 시간대 없는 kickoffAt, `speed:"abc"`)은 Spring 기본 400 — ProblemDetail·이유 없음 (`spring.mvc.problemdetails.enabled` 또는 `HttpMessageNotReadableException` 처리) | 미정 |
 | B-6 | 계획 2 리뷰 | `infra/hudl/hasura/watch-events.mjs`가 `next` 응답의 `payload.errors`를 무시 → 권한·쿼리 오류 시 `total=0`만 출력 | 미정 |
 | B-7 | 계획 2 리뷰 | `ConsoleControllerTests`: 고정 Clock은 등록 검사에만 쓰이고 스케줄러는 실제 시계 → 테스트 중 백그라운드 삽입이 섞일 수 있음 (2020년 날짜로 재현 시도했으나 실패 재현 안 됨) | 미정 |
-| B-8 | 계획 3 결정 P5 | 수집기 재시작 시 진행 중 경기의 최근 창(최대 100개)이 다시 발행될 수 있음 → 소비자(계획 4·5)는 이벤트 id로 멱등 처리 | 계획 4·5 (소비자 멱등) |
-| B-9 | 계획 3 최종 리뷰 | **경기 종료 신호가 raw 토픽에 없음.** `Played`는 수집기만 알고 `match.play_status`에만 반영되며, DB 반영이 마지막 창 발행보다 앞설 수 있음. 선택지: (a) half-end 판정(마지막 기간 판별 불가로 P4에서 기각) (b) `match` 테이블 폴링(최대 10초 지연, 앱 결합, 순서 역전 위험) (c) 수집기가 구독 해제 시 같은 키로 종료 마커 발행(순서 보장) — 리뷰 추천 (c) | **계획 4 작성 전 사용자 결정** |
-| B-10 | 계획 3 최종 리뷰 | 발행·소비 JSON 계약 테스트: `LiveMatchEvent` 전체(LocalTime·OffsetDateTime 포함) 직렬화→역직렬화 왕복. 라인업·이벤트는 다른 토픽이라 서로 순서 보장 없음, `collected-at`은 epoch ms 문자열, 발행 실패 이벤트는 재발행 안 됨(장애 없음 가정) | 계획 4 첫 작업 |
 | B-11 | 계획 3 리뷰 | 수집기: Kafka 토픽이 없으면(kafka-init 미실행) Netty 루프에서 `send`가 메타데이터 대기로 최대 60초 블로킹 → 기동 시 `KafkaAdmin`으로 두 raw 토픽 존재 확인 후 fail-fast | 미정 |
 | B-12 | 계획 3 리뷰 | 수집기: 일정 한 행의 null(`match_date`, 팀 id 등)이 `fetchMatches` 전체를 실패시킴(변환기가 항상 채우므로 현재 무해) / 동기 HTTP 클라이언트 읽기 타임아웃 없음(스케줄러 스레드 1개를 해제 작업과 공유) / 종료 시 구독 dispose 없음 | 미정 |
 | B-13 | 계획 3 리뷰 | 수집기 정리: `match` upsert가 변경 없어도 `updated_at` 갱신 / `ScheduledMatch`가 `collect` 패키지라 `hudl`·`schedule`과 순환 / `pollInterval`은 record에 있으나 `poll-initial-delay`는 없음 / `activeSubscriptions`에 해제 예약 포함 | 미정 (잡무) |
 | B-14 | 계획 3 리뷰 | 수집기 테스트 보강: grace 테스트 `Thread.sleep`→await(부하 시 flake 가능), `AckFirstWebSocketClient` 단위 테스트, poll 예외 후 다음 주기 계속 테스트, upsert 다른 컬럼 갱신·기본 flyway history 부재, 다른 기간 섞인 창 정렬, import 순서 | 미정 |
 | B-15 | 계획 3 리뷰 | 수집기 잡음: bootRun 시 JDK native-access 경고(test 태스크에만 `--enable-native-access`), ack 전 ping에 pong 미응답(Hasura는 요구 안 함, 주석 필요), `HudlHasura` 테스트의 JWT 키·admin secret이 compose와 중복 | 미정 |
+| B-16 | 계획 4 타입 대조 | Hudl 컬럼 타입이 공식 스키마와 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 공식에 없는 `finished`, Hudl에 없는 `in_/inside_/into_*` 구역 플래그도 참고 (docs/reference/statsbomb-live-api.md 타입 대조 절). 피드 계약 영향: `TeamLineup.formation`(Integer)을 String으로 바꾸면 :common 피드 계약도 변경되므로 계획 6 전에 결정 | 미정 |
+| B-17 | 계획 4 리뷰 | Gradle test 입력에 `infra/hudl/hasura/migrations`가 없어 마이그레이션만 바뀌면 console-api·event-collector 테스트가 UP-TO-DATE로 건너뜀 (`--rerun` 필요) | 미정 |
+| B-18 | 계획 4 리뷰 | event-feed `MatchFeedState`: FINISHED 뒤 처음 보는 기간의 half-start/half-end가 오면 상태는 막지만 PERIOD_START/END 항목은 여전히 발행 (64경기 실측상 발생 안 함) | 미정 |
+| B-19 | 계획 4 리뷰 | event-feed 테스트 보강: own-goal-for 같은 minute의 SUMMARY 경로, event_created_at 값 비교, 승부차기 테스트 kind 단언·period 2 half-end(next_period 3)→BREAK 경로, `MatchResultRepository` 롤백 테스트, 복원 후 같은 minute에 SUMMARY가 다시 나오지 않음(emittedMinute 복원), BREAK 스냅샷 복원 뒤 두 번째 half-end 무시(endedPeriods 복원), 테스트 스냅샷 픽스처 중복, p95 percentile 설정 단언, TDD RED 기록 없음(계획 4 전 작업) | 미정 |
+| B-20 | 계획 4 리뷰 | event-feed 정리: `EventClassifier`의 half-start/half-end case가 상태 쪽에서 쓰이지 않음, `EventFeedApplicationTests` import 순서, `FeedService.forget`(테스트 전용)이 리스너 스레드 소유 HashMap을 테스트 스레드에서 수정(전제 주석 필요) | 미정 (잡무) |
+| B-21 | 계획 4 리뷰 | event-feed `FeedService`: `results.save`뿐 아니라 상태 변경 뒤 `snapshots.save`·발행에서 예외가 나면 그 갱신들이 사라진다(version 빈틈): 재시도 시 상태가 이미 반영돼 갱신 목록이 비기 때문. results.save 실패도 상태가 메모리에 남고 재시도하지 않음 (장애 없음 가정) | 미정 |
+| B-22 | 계획 4 리뷰 | `:common` 피드 JSON 테스트는 기본 JsonMapper 사용 → api에서 앱 설정 매퍼로 `event_created_at` 형식 확인 | 계획 6 |
+| B-23 | 계획 4 실측 | `pitchlive.feed.lag` 지표 한계: p95 게이지는 기본 만료 창(약 2분)이 지나면 0이 되고, actuator 평균은 과거 경기 재소비분이 섞이면 오염됨 — 측정은 실행 중에 보거나 과거 메시지를 제외해야 함 | 미정 |
+| B-24 | 계획 4 테스트 누수 | 로컬 환경 오염 정리 필요(계획 4 테스트 누수): Redis `pitchlive:feed:match:3857254` 삭제, pitchlive DB `match_result`/`match_result_team`의 3857254 행 삭제, `pitchlive.match-updates`의 오염 기록(3857254 version 1 재시작)·`event-feed` 그룹 오프셋 처리 — 초기화 스크립트(계획 7) 또는 사용자 승인 후 수동 | 계획 7 (2026-12-17 결정: 수동 정리 없이 초기화 스크립트로. 토픽 오염·오프셋은 토픽 재생성이 필요하고 B-25 예전 레코드도 함께 사라짐) |
+| B-25 | 계획 4 리뷰 | Task 3 이전에 발행된 raw 레코드(계획 3 실측의 3857254 등)에는 `next_period` 키가 없어, 다시 소비하면 period 1 half-end에서 FINISHED로 오판되고 전반 점수로 결과를 저장함(되돌릴 수 없음). 실제 API의 마지막 half-end 값도 미확인(추론) | 미정 |
 
 ## 완료
 
@@ -31,3 +38,6 @@
 |---|---|---|---|
 | - | 계획 1 리뷰 (PR #1) | 호스트 포트 5432/6379가 로컬 설치 DB와 충돌 가능 → Hudl Postgres 포트 결정 시 고려 | 계획 2: Hudl Postgres 5433, Hasura 8090 |
 | - | 계획 2 리뷰 | 계획 2 문서가 pytest·pyproject·.venv를 설명 (실행 중 unittest로 변경) | 계획 2: 문서 맨 위 실행 메모 |
+| B-8 | 계획 3 결정 P5 | 수집기 재시작 시 최근 창(최대 100개) 재발행 → 소비자 멱등 | 계획 4: 경기별 (period, index) 워터마크 |
+| B-9 | 계획 3 최종 리뷰 | 경기 종료 신호가 raw 토픽에 없음 | 계획 4: `half-end` + `next_period` null로 판단(Hudl 컬럼 integer화, 변환기가 채움) |
+| B-10 | 계획 3 최종 리뷰 | 발행·소비 JSON 계약 테스트 | 계획 4: `LiveMatchEvent`·`MatchLineup` 전체 필드 왕복 테스트 |

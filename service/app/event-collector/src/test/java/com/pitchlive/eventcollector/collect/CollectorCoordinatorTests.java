@@ -234,7 +234,7 @@ class CollectorCoordinatorTests {
 
     /** period 1의 index번 이벤트. id는 index로만 정해진다(경기 무관). */
     private static LiveMatchEvent e(int matchId, int index) {
-        return new LiveMatchEvent(new UUID(0, index), matchId, 1, index, 0, index, null, "Pass", null, null,
+        return new LiveMatchEvent(new UUID(0, index), matchId, 1, index, 0, index, null, null, "Pass", null, null,
                 10, 20, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null,
                 OffsetDateTime.now(ZoneOffset.UTC));

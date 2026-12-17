@@ -1,0 +1,70 @@
+package com.pitchlive.eventfeed.feed;
+
+import com.pitchlive.common.feed.MatchUpdate;
+import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.common.hudl.MatchLineup;
+import com.pitchlive.eventfeed.state.MatchFeedState;
+import com.pitchlive.eventfeed.store.MatchResultRepository;
+import com.pitchlive.eventfeed.store.SnapshotStore;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.springframework.stereotype.Service;
+
+/**
+ * 이벤트·라인업을 경기별 상태에 적용하고, 변화가 있으면 스냅샷을 Redis에 쓴 뒤 갱신을 발행한다.
+ * 리스너 스레드 하나에서만 호출되므로 잠금이 없다.
+ */
+@Service
+public class FeedService {
+
+    private final SnapshotStore snapshots;
+    private final MatchResultRepository results;
+    private final MatchUpdatePublisher publisher;
+
+    /** 진행 중인 경기의 메모리 상태. 없으면 Redis 스냅샷에서 복원한다. */
+    private final Map<Integer, MatchFeedState> states = new HashMap<>();
+
+    public FeedService(SnapshotStore snapshots, MatchResultRepository results, MatchUpdatePublisher publisher) {
+        this.snapshots = snapshots;
+        this.results = results;
+        this.publisher = publisher;
+    }
+
+    public void onEvent(LiveMatchEvent event) {
+        handle(event.matchId(), state -> state.apply(event));
+    }
+
+    public void onLineup(MatchLineup lineup) {
+        handle(lineup.matchId(), state -> state.applyLineup(lineup));
+    }
+
+    private void handle(int matchId, Function<MatchFeedState, List<MatchUpdate>> action) {
+        MatchFeedState state = states.computeIfAbsent(matchId,
+                id -> snapshots.load(id).map(MatchFeedState::from).orElseGet(() -> MatchFeedState.start(id)));
+        boolean wasFinished = state.finished();
+        List<MatchUpdate> updates = action.apply(state);
+        // 갱신 없는 이벤트는 다시 적용해도 상태가 같으므로 저장하지 않는다
+        if (!updates.isEmpty()) {
+            // 스냅샷을 먼저 저장해야 갱신을 받은 소비자가 스냅샷 version 이후로 이어 붙일 수 있다
+            snapshots.save(state.snapshot());
+            updates.forEach(publisher::publish);
+            // 종료 저장은 진행 중 → 종료 전이 시점에만 한다
+            if (!wasFinished && state.finished()) {
+                results.save(state.snapshot(), Instant.now());
+            }
+        }
+        // 종료된 경기의 뒤늦은 중복 이벤트는 매번 Redis GET 한 번을 쓴다(의도된 동작).
+        // 메모리 상태는 비우고 워터마크는 Redis 스냅샷에서 복원하므로 해롭지 않다.
+        if (state.finished()) {
+            states.remove(matchId);
+        }
+    }
+
+    /** 메모리 상태만 버린다 (재시작 흉내, 테스트용). */
+    void forget(int matchId) {
+        states.remove(matchId);
+    }
+}

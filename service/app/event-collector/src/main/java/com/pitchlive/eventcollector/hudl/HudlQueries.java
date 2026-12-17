@@ -49,6 +49,7 @@ final class HudlQueries {
                 minute
                 second
                 timestamp
+                next_period
                 name
                 type
                 outcome
