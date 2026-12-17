@@ -25,6 +25,7 @@ public record LiveMatchEvent(
         Integer minute,
         Integer second,
         LocalTime timestamp,
+        Integer nextPeriod,
         String name,
         String type,
         String outcome,
