@@ -9,6 +9,16 @@ spring:
     # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
     table: flyway_history_event_collector
 
+hudl:
+  graphql-url: ${HUDL_GRAPHQL_URL:http://localhost:8090/v1/graphql}
+  graphql-ws-url: ${HUDL_GRAPHQL_WS_URL:ws://localhost:8090/v1/graphql}
+  # bootRun 작업 폴더(service/app/event-collector) 기준 상대 경로
+  token-file: ${HUDL_TOKEN_FILE:../../../infra/hudl/hasura/token.txt}
+  poll-interval: 10s
+  subscribe-lead: 1m
+  event-window: 100
+  close-grace: 3s
+
 server:
   port: 8082
 
