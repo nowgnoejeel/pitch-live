@@ -2,3 +2,7 @@ plugins {
     id 'pitchlive.java-conventions'
     id 'java-library'
 }
+
+dependencies {
+    api 'tools.jackson.core:jackson-databind'
+}
