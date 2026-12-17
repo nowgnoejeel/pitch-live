@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 3 event-collector 구현 완료(2026-12-17, 브랜치 `feature/event-collector`).** 계획 1·2는 PR #1·#2로 develop 병합 완료. 문서 커밋·PR 승인 대기. 다음: develop 병합 후 **B-9(경기 종료 신호) 결정** → 계획 4(event-feed) 작성 — 작성 전 `docs/backlog.md` 확인.
+**계획 3 event-collector 완료 — PR #3으로 develop 병합(2026-12-17).** 계획 1·2·3 병합 완료. 다음: 계획 4(event-feed) 작성 — 작성 전 `docs/backlog.md` 확인, B-9 결정(half-end + next_period null로 종료 판단, Hudl 스키마·변환기 수정)을 계획 4에 반영. 제안 P2~P9·타입 전수 대조 승인(2026-12-17), 계획 문서 `docs/superpowers/plans/2026-12-17-event-feed.md` 작성 — 검토·실행 방식 선택 대기.
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -19,6 +19,9 @@
 - 계획 3 실측(2026-12-17): 개막전(3857286)은 계획 2 확인 때 이미 재생(Played)이라 3857254 Denmark vs Tunisia를 60배속으로 확인. 구독 시작 킥오프 57초 전, `Played` 확인+유예 3초 뒤 종료. `hudl.match-events.raw` 2,547/2,547 발행, 고유 id 2,547, (period, index) 순서 일치, 라인업 1건. 수신 지연(Hudl created_at→수집기) 평균 0.12초, 최대 0.229초. 구독한 적 없는 Played 경기는 무시됨
 - 계획 3 구현 중 발견·조치: Hasura v2.51은 `connection_ack`보다 `ping`을 먼저 보내고 Spring for GraphQL 2.1.0은 이를 오류로 끊음 → ack 전 ping만 버리는 `AckFirstWebSocketClient` 추가. 설정 `hudl.poll-initial-delay`(운영 0s, 테스트 1h) 추가
 - 계획 3 최종 리뷰 반영: 공유 DB Flyway `baseline-on-migrate`+`baseline-version 0`(다른 앱 테이블이 있어도 기동), 수신 지연 p95 지표, `:common` 헤더 상수 `KafkaHeaders`→`PitchliveHeaders`(Spring Kafka와 이름 충돌). 경기 종료 신호(B-9) 등은 백로그
+- 2026-12-17 결정(B-9 경기 종료 신호): **(c) 수집기가 구독 해제 시(Played 확인 + 유예 뒤) 같은 토픽·같은 키(match_id)로 종료 마커를 발행**. 경기 내 순서가 보장돼 마지막 이벤트 뒤에 도착. (a) half-end 판정·(b) `match` 테이블 폴링 기각. 마커 형식·수집기 수정은 계획 4에서 설계
+- 2026-12-17 조사(공식 가이드 live-match-event-graph-schema): `next_period: Int` "# id of the next period in the match", 어떤 이벤트에 채우는지·마지막 기간 값은 문서 없음. 경기 종료 판단 방법·`match_play_status` 값 목록도 문서 없음. Hudl 테이블은 `next_period boolean`으로 공식과 불일치(계획 2에서 참고 문서에 타입이 없어 옆 필드 `match_clock_paused`와 묶어 boolean으로 추정한 것이 원인)
+- 2026-12-17 결정(B-9 변경, (c) 대체): **경기 종료 = `half-end`이면서 `next_period`가 null.** Hudl 규약: half-end의 next_period = 다음 기간 id, 마지막 기간이면 null(실제 API 동작은 추론·미확인으로 참고 문서에 표기). Hudl `next_period`를 integer로 고치고 변환기가 채운다. 수집기 종료 마커는 만들지 않는다. 계획 4에 반영
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
 ## 확정된 결정 (사용자 승인)
