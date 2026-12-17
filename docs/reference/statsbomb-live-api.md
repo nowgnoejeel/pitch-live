@@ -68,3 +68,26 @@ customer-token/using-the-token.html, scripts-services/python.html, scripts-servi
 ## 기타
 - 재생 구독: `live_simulate_match(args:{match_id, kickoff, speed})`
 - 집계 구독: `live_team_match_aggregated_stat` (stat_name, value) — Hudl 구현에서는 제공하지 않음
+
+## Hudl 타입 대조 (2026-12-17)
+Hudl Postgres 컬럼 타입(`infra/hudl/hasura/migrations/default/*/up.sql`, next_period 수정 반영)을 공식 GraphQL 스키마(`live-data-api-schema.html`의 `live_match`·`live_lineup`, `live-match-event-graph-schema.html`의 `live_match_event`)와 전수 대조했다.
+대응 기준: `Int`=integer/smallint, `Float`=double precision, `String`=text, `Boolean`=boolean, `date`/`time`/`Timestamp`=date/time/timestamptz, JSON 배열=jsonb.
+읽지 못한 부분: 두 페이지는 요약 모델을 거쳐 필드명·타입만 읽었다(원문 그대로의 정의 블록은 인용 한도 때문에 받지 못함). 필드 주석은 `next_period`·`status`·`match_clock_paused`만 확인했고 나머지는 못 읽었다. `event_status`는 scalar로만 선언되고 값 목록은 페이지에 없다.
+
+### 불일치 컬럼
+| 테이블.컬럼 | Hudl | 공식 | 조치 |
+|---|---|---|---|
+| live_match_event.next_period | boolean → **integer로 수정 완료** (1797552000000_next_period_integer) | `Int` "id of the next period in the match" | 계획 4 Task 1에서 수정 |
+| live_match_event.formation | integer | `String` | 백로그 B-16 |
+| live_lineup.player_nationality | text | `Int` | 백로그 B-16 |
+| live_lineup.player_country_of_birth | text | `Int` | 백로그 B-16 |
+
+- `live_match`: 불일치 없음 (`match_week`는 Hudl integer, 공식 smallint로 같은 Int 계열).
+- 호환으로 본 차이: `period` smallint↔Int, `created_at`/`updated_at` timestamptz↔Timestamp, `status` text↔`event_status` scalar(공식 주석: null 또는 complete).
+
+### 필드 집합 차이
+- 공식에 없는 Hudl 컬럼: `live_match_event.finished` (이 스키마 페이지의 `live_match_event`에는 없으나, common-queries 문서가 `finished`를 설명함 — 위 "처리 상태" 참고)
+- Hudl에 없는 공식 필드: `live_match_event`의 `in_/inside_/into_` 구역 플래그 전부(final_third, penalty_box, six_yard_box, attacking_half, defensive_half, defensive_third 각 3종, 18개), 구독에서 못 쓰는 `match`/`player`/`team` JSON 객체. `live_match`·`live_lineup`은 공식과 컬럼이 동일.
+
+### next_period의 Hudl 규약
+Hudl 규약: `half-end` 이벤트에 다음 기간 id를 넣고, 마지막 기간이면 null. 경기 종료 = `half-end`이면서 `next_period`가 null. 실제 API의 마지막 half-end 값은 문서에 없어 추론이며 미확인이다.

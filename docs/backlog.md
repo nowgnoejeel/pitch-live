@@ -24,6 +24,7 @@
 | B-13 | 계획 3 리뷰 | 수집기 정리: `match` upsert가 변경 없어도 `updated_at` 갱신 / `ScheduledMatch`가 `collect` 패키지라 `hudl`·`schedule`과 순환 / `pollInterval`은 record에 있으나 `poll-initial-delay`는 없음 / `activeSubscriptions`에 해제 예약 포함 | 미정 (잡무) |
 | B-14 | 계획 3 리뷰 | 수집기 테스트 보강: grace 테스트 `Thread.sleep`→await(부하 시 flake 가능), `AckFirstWebSocketClient` 단위 테스트, poll 예외 후 다음 주기 계속 테스트, upsert 다른 컬럼 갱신·기본 flyway history 부재, 다른 기간 섞인 창 정렬, import 순서 | 미정 |
 | B-15 | 계획 3 리뷰 | 수집기 잡음: bootRun 시 JDK native-access 경고(test 태스크에만 `--enable-native-access`), ack 전 ping에 pong 미응답(Hasura는 요구 안 함, 주석 필요), `HudlHasura` 테스트의 JWT 키·admin secret이 compose와 중복 | 미정 |
+| B-16 | 계획 4 타입 대조 | Hudl 컬럼 타입이 공식 스키마와 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 공식에 없는 `finished`, Hudl에 없는 `in_/inside_/into_*` 구역 플래그도 참고 (docs/reference/statsbomb-live-api.md 타입 대조 절) | 미정 |
 
 ## 완료
 
