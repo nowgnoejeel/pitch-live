@@ -239,6 +239,9 @@ public final class MatchFeedState {
 
     private TimelineEntry entry(LiveMatchEvent e, TimelineKind kind) {
         return switch (kind) {
+            // 기간 경계는 팀·선수 정보가 없다(계약).
+            case PERIOD_START, PERIOD_END -> new TimelineEntry(e.id(), kind, e.period(), e.minute(), e.second(),
+                    null, null, null, null, null);
             case OWN_GOAL -> new TimelineEntry(e.id(), kind, e.period(), e.minute(), e.second(),
                     e.oppositionId(), e.playerId(), null, null, null);
             case SUBSTITUTION -> new TimelineEntry(e.id(), kind, e.period(), e.minute(), e.second(),

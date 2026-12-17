@@ -6,24 +6,13 @@ import com.pitchlive.common.feed.MatchSnapshot;
 import com.pitchlive.common.feed.MatchStatus;
 import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.TeamScore;
-import com.pitchlive.eventfeed.support.FeedContainers;
 import java.util.List;
+import com.pitchlive.eventfeed.support.FeedIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest
-class SnapshotStoreTests {
-
-    @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = FeedContainers.POSTGRES;
-
-    @ServiceConnection(name = "redis")
-    static final GenericContainer<?> REDIS = FeedContainers.REDIS;
+class SnapshotStoreTests extends FeedIntegrationTest {
 
     @Autowired
     SnapshotStore store;

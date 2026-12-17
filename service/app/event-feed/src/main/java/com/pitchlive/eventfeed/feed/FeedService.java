@@ -56,6 +56,8 @@ public class FeedService {
                 results.save(state.snapshot(), Instant.now());
             }
         }
+        // 종료된 경기의 뒤늦은 중복 이벤트는 매번 Redis GET 한 번을 쓴다(의도된 동작).
+        // 메모리 상태는 비우고 워터마크는 Redis 스냅샷에서 복원하므로 해롭지 않다.
         if (state.finished()) {
             states.remove(matchId);
         }

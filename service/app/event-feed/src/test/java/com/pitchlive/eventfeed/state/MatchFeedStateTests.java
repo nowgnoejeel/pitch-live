@@ -79,6 +79,11 @@ class MatchFeedStateTests {
         assertThat(s.snapshot().timeline()).extracting(TimelineEntry::kind).containsExactly(
                 TimelineKind.PERIOD_START, TimelineKind.PERIOD_END, TimelineKind.PERIOD_START,
                 TimelineKind.PERIOD_END);
+        assertThat(s.snapshot().timeline()).allSatisfy(t -> {
+            assertThat(t.teamId()).isNull();
+            assertThat(t.playerId()).isNull();
+            assertThat(t.relatedPlayerId()).isNull();
+        });
     }
 
     @Test

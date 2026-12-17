@@ -26,7 +26,7 @@ public class MatchUpdatePublisher {
 
     private final JsonMapper json;
 
-    /** 피드 지연: 갱신 발행 시각 − 이벤트 created_at (설계 9). */
+    /** 피드 지연: 갱신 발행 시각 − 이벤트 created_at (설계 9). 발행 시각은 send 호출 시점이라 브로커 ack 전이다. */
     private final Timer feedLag;
 
     public MatchUpdatePublisher(KafkaTemplate<String, String> kafka, JsonMapper json, MeterRegistry meters) {
