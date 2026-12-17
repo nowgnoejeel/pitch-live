@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
-import com.pitchlive.common.kafka.KafkaHeaders;
+import com.pitchlive.common.kafka.PitchliveHeaders;
 import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.support.FakeHudlClient;
@@ -155,7 +155,7 @@ class CollectorCoordinatorTests {
         assertThat(events).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
         assertThat(events).extracting(ConsumerRecord::key).containsOnly("1");
         assertThat(events).allSatisfy(r -> {
-            var header = r.headers().lastHeader(KafkaHeaders.COLLECTED_AT);
+            var header = r.headers().lastHeader(PitchliveHeaders.COLLECTED_AT);
             assertThat(header).isNotNull();
             long collectedAt = Long.parseLong(new String(header.value(), StandardCharsets.UTF_8));
             assertThat(collectedAt).isBetween(now.toEpochMilli(), Instant.now().toEpochMilli());

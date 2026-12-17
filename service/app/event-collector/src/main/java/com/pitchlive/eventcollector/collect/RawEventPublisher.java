@@ -2,7 +2,7 @@ package com.pitchlive.eventcollector.collect;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
-import com.pitchlive.common.kafka.KafkaHeaders;
+import com.pitchlive.common.kafka.PitchliveHeaders;
 import com.pitchlive.common.kafka.Topics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -50,7 +50,7 @@ public class RawEventPublisher {
             }
             ProducerRecord<String, String> record =
                     new ProducerRecord<>(Topics.MATCH_EVENTS_RAW, String.valueOf(matchId), json.writeValueAsString(event));
-            record.headers().add(KafkaHeaders.COLLECTED_AT, collectedAtHeader);
+            record.headers().add(PitchliveHeaders.COLLECTED_AT, collectedAtHeader);
             send(record);
         }
     }
