@@ -1,6 +1,20 @@
 spring:
   application:
     name: event-feed
+  datasource:
+    url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
+    username: pitchlive
+    password: pitchlive
+  flyway:
+    # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
+    table: flyway_history_event_feed
+    # 다른 앱이 만든 테이블이 있는 비어 있지 않은 스키마에서도 V1부터 적용한다 (기본 baseline 1이면 V1이 건너뛰어진다)
+    baseline-on-migrate: true
+    baseline-version: 0
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
 
 server:
   port: 8083
