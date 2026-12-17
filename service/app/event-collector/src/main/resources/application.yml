@@ -1,6 +1,13 @@
 spring:
   application:
     name: event-collector
+  datasource:
+    url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
+    username: pitchlive
+    password: pitchlive
+  flyway:
+    # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
+    table: flyway_history_event_collector
 
 server:
   port: 8082
