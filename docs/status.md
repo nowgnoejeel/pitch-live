@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 3 event-collector 구현 중(2026-12-17, 브랜치 `feature/event-collector`, subagent-driven).** 계획 1·2는 PR #1·#2로 develop 병합 완료. 계획 문서 `docs/superpowers/plans/2026-12-17-event-collector.md`.
+**계획 3 event-collector 구현 완료(2026-12-17, 브랜치 `feature/event-collector`).** 계획 1·2는 PR #1·#2로 develop 병합 완료. 문서 커밋·PR 승인 대기. 다음: develop 병합 후 **B-9(경기 종료 신호) 결정** → 계획 4(event-feed) 작성 — 작성 전 `docs/backlog.md` 확인.
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -16,6 +16,9 @@
 - 2026-12-17 결정: 미룬 문제는 `docs/backlog.md`에 모으고, 구현 계획 작성 시 확인해 계획에 넣거나 보류 사유를 남긴다 (계획 1의 미룬 항목이 임시 기록과 함께 사라진 것을 계기로)
 - 2026-12-17 결정(계획 3): 제안 P1~P6 승인 — P1 Spring for GraphQL 클라이언트(HTTP 조회 + WebSocket 구독), P2 Flyway·앱별 테이블 소유(수집기 `match`, 점수 제외), P3 `:common` record snake_case JSON·키 match_id·헤더 `collected-at`, P4 `Played` 확인 후 유예 3초 뒤 구독 종료, P5 재시작 시 최대 100개 중복 발행 허용(백로그), P6 `linger.ms=0`. 실행 방식 subagent-driven
 - 2026-12-17 조사·결정: 공식 Live API 구독은 GraphQL Subscription(WebSocket). 서브프로토콜은 문서에 없고 예제 도구로 보아 Apollo `graphql-ws`일 가능성(추정). 수집기는 기존대로 `graphql-transport-ws` 유지(사용자 확인: Hudl 대상이라 문제없음, 실제 API 연결은 범위 밖). 참고 문서에 '구독 상세' 추가
+- 계획 3 실측(2026-12-17): 개막전(3857286)은 계획 2 확인 때 이미 재생(Played)이라 3857254 Denmark vs Tunisia를 60배속으로 확인. 구독 시작 킥오프 57초 전, `Played` 확인+유예 3초 뒤 종료. `hudl.match-events.raw` 2,547/2,547 발행, 고유 id 2,547, (period, index) 순서 일치, 라인업 1건. 수신 지연(Hudl created_at→수집기) 평균 0.12초, 최대 0.229초. 구독한 적 없는 Played 경기는 무시됨
+- 계획 3 구현 중 발견·조치: Hasura v2.51은 `connection_ack`보다 `ping`을 먼저 보내고 Spring for GraphQL 2.1.0은 이를 오류로 끊음 → ack 전 ping만 버리는 `AckFirstWebSocketClient` 추가. 설정 `hudl.poll-initial-delay`(운영 0s, 테스트 1h) 추가
+- 계획 3 최종 리뷰 반영: 공유 DB Flyway `baseline-on-migrate`+`baseline-version 0`(다른 앱 테이블이 있어도 기동), 수신 지연 p95 지표, `:common` 헤더 상수 `KafkaHeaders`→`PitchliveHeaders`(Spring Kafka와 이름 충돌). 경기 종료 신호(B-9) 등은 백로그
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
 ## 확정된 결정 (사용자 승인)
