@@ -48,6 +48,23 @@ own-goal-for, pass, player-off, player-on, referee-ball-drop, shot, starting-xi,
 - 이벤트 삭제: "in some cases an event will be deleted and replaced by another one" (삭제 표식 필드 없음)
 - 골 취소/VAR 전달 방식은 공개 문서에 없음. 필드 용어집(Google Doc)은 비공개(401)
 
+## 구독 상세 (2026-12-17 추가 조사)
+출처: subscription-queries/, subscription-queries/live-match-events.html, designing-queries/common-queries.html,
+customer-token/using-the-token.html, scripts-services/python.html, scripts-services/javascript.html
+- 전달 방식: GraphQL Subscription over WebSocket, `wss://live-api.statsbomb.com/v1/graphql`
+  - "A subscription is a GraphQL query that also listens for updates to the data and continues to return results as new data is added."
+- 재전송 방식: 갱신마다 최신 limit개 창 전체 → 수신측 id 중복 제거 필요
+  - "When a subscription receives new data it may contain new and existing events if the new data is smaller than the limit set on the subscription."
+  - "A subscription returns 50 events by default." (limit으로 변경)
+- 정렬: `order_by:{period:desc, index:desc}` 권장 예시. `updated_at:desc`는 갱신 추적용이며 "may not return events in sequence"
+- 서브프로토콜: **문서에 명시 없음**. 공식 예제 도구(Python `gql` 3.0.0a5 `WebsocketsTransport`, JS 권장 `subscriptions-transport-ws`)로 보아
+  실제 API는 예전 Apollo 규약(서브프로토콜 `graphql-ws`)일 가능성 있음(추정)
+  - Hudl(Hasura v2)은 `graphql-transport-ws`·Apollo `graphql-ws` 모두 지원. 수집기는 `graphql-transport-ws` 사용(2026-12-17 결정, 계획 2 watch-events.mjs로 검증)
+- 인증: 모든 요청에 `Authorization: Bearer <access_token>`. Python 예제는 WebSocket 연결 요청 헤더로 전달(`WebsocketsTransport(headers=...)`). `connection_init` payload 방식은 문서에 없음 (Hudl은 payload의 headers로 전달)
+- 경기 종료 신호: 문서에 없음. 가장 가까운 것은 `finished=true` ("marks the point in the match where all information about the match events has been captured")
+- 구독 시작 시점, 재연결 지침: 문서에 없음
+- 스트리밍 구독(`live_match_event_stream`, cursor): 문서에 없음
+
 ## 기타
 - 재생 구독: `live_simulate_match(args:{match_id, kickoff, speed})`
 - 집계 구독: `live_team_match_aggregated_stat` (stat_name, value) — Hudl 구현에서는 제공하지 않음
