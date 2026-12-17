@@ -188,6 +188,7 @@ Hudl 구현 방식
 - **경기 종료 판단** [결정 2026-12-17]: `half-end`이면서 `next_period`가 null. Hudl 규약상 half-end의 `next_period`는 다음 기간 id이고 마지막 기간이면 null(실제 API 값은 문서에 없어 추론). Hudl `next_period`를 integer로 고치고 변환기가 채운다. 수집기 종료 마커는 만들지 않는다
 - **판별 규칙 요약** [결정 2026-12-17]: 첫 이벤트로 `teams`(team_id·opposition_id) 0-0 초기화, 점수는 team_id 기준. 기간 첫 `half-start`→`LIVE`·PERIOD_START, 첫 `half-end`→`BREAK`(종료 조건이면 `FINISHED`)·PERIOD_END. `goal_for`(period≠5)→점수 +1, shot이면 GOAL(penalty 여부 포함). `own-goal-against`→OWN_GOAL(득점 인정 팀, 자책한 선수 id). period 5 shot→승부차기 점수·SHOOTOUT_KICK. `card`→YELLOW_CARD/SECOND_YELLOW/RED_CARD, substitution→SUBSTITUTION(나가는 선수·들어오는 선수). `tactical-shift`는 무시. FINISHED 뒤에는 상태 불변. 중복은 경기별 (period, index) 워터마크로 걸러 재시작 재전송에도 점수·version이 변하지 않는다
 - **갱신 메시지** [결정 2026-12-17]: `pitchlive.match-updates` 값 `MatchUpdate{match_id, version, kind, summary, timeline_entry?, lineups?, players?, event_created_at?}`. summary는 항상 포함, kind는 `SUMMARY`/`TIMELINE`/`LINEUP`. version은 경기별 1부터 1씩 증가하며, 한 이벤트가 여러 변화를 만들면 kind별로 나눈다(교체=TIMELINE 다음 LINEUP). 점수·타임라인·상태·라인업 변화나 minute 변경 때만 발행(경기당 약 130~190건). 소비자는 스냅샷 version 뒤로 이어 붙이고 빈 번호가 있으면 스냅샷을 다시 받는다
+- 갱신 메시지 보충: `summary`는 해당 이벤트를 적용한 뒤의 상태이고, PERIOD_START/PERIOD_END 항목에는 팀·선수 정보가 없다(null)
 - **Redis·결과 저장** [결정 2026-12-17]: 키 `pitchlive:feed:match:{id}`에 스냅샷 JSON(만료 없음, 타임라인은 선수 id만, 이름은 `players`). 종료 시 PostgreSQL `match_result`(match_id, finished_at, snapshot jsonb)와 `match_result_team`(match_id, team_id, score, penalty_score) 저장(Flyway, history `flyway_history_event_feed`)
 
 ### 7.4 통계 — 집계 경로 (stats)
