@@ -12,10 +12,12 @@ dependencies {
     implementation 'org.springframework.graphql:spring-graphql'
     implementation 'org.springframework:spring-webflux'
     implementation 'io.projectreactor.netty:reactor-netty-http'
+    implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
 }
 
 // Reactor Netty(Netty)가 네이티브 전송(epoll)을 읽을 때 나는 JDK 경고를 끈다
