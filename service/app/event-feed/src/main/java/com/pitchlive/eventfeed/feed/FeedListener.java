@@ -29,14 +29,30 @@ public class FeedListener {
 
     @KafkaListener(topics = {Topics.MATCH_EVENTS_RAW, Topics.LINEUPS_RAW}, concurrency = "1")
     public void onRecord(ConsumerRecord<String, String> record) {
-        try {
-            if (Topics.MATCH_EVENTS_RAW.equals(record.topic())) {
-                service.onEvent(json.readValue(record.value(), LiveMatchEvent.class));
-            } else if (Topics.LINEUPS_RAW.equals(record.topic())) {
-                service.onLineup(json.readValue(record.value(), MatchLineup.class));
+        if (record.value() == null) {
+            log.warn("값이 없는 레코드를 건너뜀 (topic={}, key={})", record.topic(), record.key());
+            return;
+        }
+        if (Topics.MATCH_EVENTS_RAW.equals(record.topic())) {
+            LiveMatchEvent event = parse(record, LiveMatchEvent.class);
+            if (event != null) {
+                service.onEvent(event);
             }
+        } else if (Topics.LINEUPS_RAW.equals(record.topic())) {
+            MatchLineup lineup = parse(record, MatchLineup.class);
+            if (lineup != null) {
+                service.onLineup(lineup);
+            }
+        }
+    }
+
+    /** 역직렬화만 보호한다. 실패하면 로그 후 null. */
+    private <T> T parse(ConsumerRecord<String, String> record, Class<T> type) {
+        try {
+            return json.readValue(record.value(), type);
         } catch (tools.jackson.core.JacksonException e) {
             log.error("레코드를 읽을 수 없어 건너뜀 (topic={}, key={}): {}", record.topic(), record.key(), e.toString());
+            return null;
         }
     }
 }

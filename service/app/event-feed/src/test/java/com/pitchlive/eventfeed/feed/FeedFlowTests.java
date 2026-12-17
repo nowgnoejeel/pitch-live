@@ -17,6 +17,7 @@ import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.eventfeed.support.Events;
 import com.pitchlive.eventfeed.support.FeedContainers;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -159,9 +160,9 @@ class FeedFlowTests {
     private void produceThroughFirstGoal(int m) {
         produceLineup(m);
         produce(ev(m, 1, 1, "starting-xi").minute(0).build());
-        produce(event(1, 1, "starting-xi").match(m).team(20, 10).minute(0).build());
-        produce(ev(m, 1, 2, "half-start").minute(0).build());
+        produce(event(1, 2, "starting-xi").match(m).team(20, 10).minute(0).build());
         produce(ev(m, 1, 3, "half-start").minute(0).build());
+        produce(ev(m, 1, 4, "half-start").minute(0).build());
         produce(ev(m, 1, 30, "shot").goal(10, 20).player(7).minute(12).build());
     }
 
@@ -218,8 +219,13 @@ class FeedFlowTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc
                 .sql("SELECT count(*) FROM match_result WHERE match_id = :m").param("m", m)
                 .query(Integer.class).single() == 1);
-        // 두 번째 half-end가 처리될 시간을 준 뒤에도 한 번만 반영돼야 한다
-        await().pollDelay(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> true);
+        Timestamp finishedAt = jdbc.sql("SELECT finished_at FROM match_result WHERE match_id = :m").param("m", m)
+                .query(Timestamp.class).single();
+        // 같은 키(같은 파티션)로 다른 경기의 신호 이벤트를 보내, 앞선 중복 half-end가 처리된 뒤임을 확인한다
+        int sentinel = NEXT_MATCH_ID.incrementAndGet();
+        kafka.send(Topics.MATCH_EVENTS_RAW, String.valueOf(m),
+                json.writeValueAsString(ev(sentinel, 1, 1, "half-start").minute(0).build()));
+        awaitUpdate(sentinel, u -> u.summary().status() == MatchStatus.LIVE);
         List<MatchUpdate> ups = updates(m);
 
         assertThat(ups.stream().filter(u -> u.summary().status() == MatchStatus.FINISHED)).hasSize(1);
@@ -227,6 +233,8 @@ class FeedFlowTests {
                 && u.timelineEntry().kind() == TimelineKind.PERIOD_END)).hasSize(1);
         assertThat(jdbc.sql("SELECT count(*) FROM match_result WHERE match_id = :m").param("m", m)
                 .query(Integer.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT finished_at FROM match_result WHERE match_id = :m").param("m", m)
+                .query(Timestamp.class).single()).isEqualTo(finishedAt);
         assertThat(jdbc.sql("SELECT count(*) FROM match_result_team WHERE match_id = :m").param("m", m)
                 .query(Integer.class).single()).isEqualTo(2);
     }
