@@ -29,7 +29,7 @@
 | B-21 | 계획 4 리뷰 | event-feed `FeedService`: `results.save`뿐 아니라 상태 변경 뒤 `snapshots.save`·발행에서 예외가 나면 그 갱신들이 사라진다(version 빈틈): 재시도 시 상태가 이미 반영돼 갱신 목록이 비기 때문. results.save 실패도 상태가 메모리에 남고 재시도하지 않음 (장애 없음 가정) | 미정 |
 | B-22 | 계획 4 리뷰 | `:common` 피드 JSON 테스트는 기본 JsonMapper 사용 → api에서 앱 설정 매퍼로 `event_created_at` 형식 확인 | 계획 6 |
 | B-23 | 계획 4 실측 | `pitchlive.feed.lag` 지표 한계: p95 게이지는 기본 만료 창(약 2분)이 지나면 0이 되고, actuator 평균은 과거 경기 재소비분이 섞이면 오염됨 — 측정은 실행 중에 보거나 과거 메시지를 제외해야 함 | 미정 |
-| B-24 | 계획 4 테스트 누수 | 로컬 환경 오염 정리 필요(계획 4 테스트 누수): Redis `pitchlive:feed:match:3857254` 삭제, pitchlive DB `match_result`/`match_result_team`의 3857254 행 삭제, `pitchlive.match-updates`의 오염 기록(3857254 version 1 재시작)·`event-feed` 그룹 오프셋 처리 — 초기화 스크립트(계획 7) 또는 사용자 승인 후 수동 | 사용자 결정 |
+| B-24 | 계획 4 테스트 누수 | 로컬 환경 오염 정리 필요(계획 4 테스트 누수): Redis `pitchlive:feed:match:3857254` 삭제, pitchlive DB `match_result`/`match_result_team`의 3857254 행 삭제, `pitchlive.match-updates`의 오염 기록(3857254 version 1 재시작)·`event-feed` 그룹 오프셋 처리 — 초기화 스크립트(계획 7) 또는 사용자 승인 후 수동 | 계획 7 (2026-12-17 결정: 수동 정리 없이 초기화 스크립트로. 토픽 오염·오프셋은 토픽 재생성이 필요하고 B-25 예전 레코드도 함께 사라짐) |
 | B-25 | 계획 4 리뷰 | Task 3 이전에 발행된 raw 레코드(계획 3 실측의 3857254 등)에는 `next_period` 키가 없어, 다시 소비하면 period 1 half-end에서 FINISHED로 오판되고 전반 점수로 결과를 저장함(되돌릴 수 없음). 실제 API의 마지막 half-end 값도 미확인(추론) | 미정 |
 
 ## 완료
