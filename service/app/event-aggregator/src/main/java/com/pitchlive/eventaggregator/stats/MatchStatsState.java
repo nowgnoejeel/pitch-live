@@ -1,0 +1,79 @@
+package com.pitchlive.eventaggregator.stats;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.common.stats.MatchStats;
+import com.pitchlive.common.stats.TeamStats;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
+
+/**
+ * 한 경기의 통계 집계 상태(Streams 상태 저장소 값, JSON). 불변이며 apply가 새 값을 돌려준다.
+ * (period, index) 워터마크 이하의 이벤트는 건너뛰고, 종료 뒤에는 바뀌지 않는다.
+ * changed는 직전 apply로 발행할 만한 변화가 있었는지를 나타낸다.
+ */
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record MatchStatsState(
+        int matchId,
+        long version,
+        boolean finished,
+        int appliedPeriod,
+        int appliedIndex,
+        List<TeamTally> teams,
+        OffsetDateTime eventCreatedAt,
+        boolean changed) {
+
+    public static MatchStatsState empty() {
+        return new MatchStatsState(0, 0, false, 0, 0, List.of(), null, false);
+    }
+
+    public MatchStatsState apply(LiveMatchEvent e) {
+        if (finished || e.period() < appliedPeriod || (e.period() == appliedPeriod && e.index() <= appliedIndex)) {
+            return withChanged(false);
+        }
+        List<TeamTally> base = new ArrayList<>(teams);
+        if (base.isEmpty() && e.teamId() != null && e.oppositionId() != null) {
+            base.add(TeamTally.zero(e.teamId()));
+            base.add(TeamTally.zero(e.oppositionId()));
+        }
+        List<TeamTally> next = new ArrayList<>(base);
+        if (e.teamId() != null) {
+            for (int i = 0; i < next.size(); i++) {
+                if (next.get(i).teamId() == e.teamId()) {
+                    next.set(i, next.get(i).count(e));
+                    break;
+                }
+            }
+        }
+        boolean nowFinished = "half-end".equals(e.name()) && e.nextPeriod() == null;
+        boolean changedNow = nowFinished || !next.equals(base);
+        return new MatchStatsState(matchId == 0 ? e.matchId() : matchId, changedNow ? version + 1 : version,
+                nowFinished, e.period(), e.index(), List.copyOf(next),
+                changedNow ? e.createdAt() : eventCreatedAt, changedNow);
+    }
+
+    public MatchStats toMessage() {
+        int totalPasses = teams.stream().mapToInt(TeamTally::passes).sum();
+        List<TeamStats> out = teams.stream().map(t -> new TeamStats(t.teamId(),
+                totalPasses == 0 ? null : percent(t.passes(), totalPasses), t.xg(), t.shots(), t.shotsOnTarget(),
+                t.passes(), t.passesCompleted(),
+                t.passes() == 0 ? null : percent(t.passesCompleted(), t.passes()), t.corners(), t.fouls(),
+                t.offsides(), t.yellowCards(), t.redCards())).toList();
+        return new MatchStats(matchId, version, finished, out, eventCreatedAt);
+    }
+
+    private MatchStatsState withChanged(boolean value) {
+        return new MatchStatsState(matchId, version, finished, appliedPeriod, appliedIndex, teams, eventCreatedAt,
+                value);
+    }
+
+    private static int percent(int part, int whole) {
+        return (int) Math.rint(100.0 * part / whole);
+    }
+}
