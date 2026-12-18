@@ -51,6 +51,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 수집기: 토픽 생성 `docker compose -f infra/docker/docker-compose.yml run --rm kafka-init` 후 `./gradlew :app:event-collector:bootRun` (Hudl 일정 10초 폴링, 킥오프 1분 전 구독 → `hudl.match-events.raw`/`hudl.lineups.raw`)
 - 라이브 피드: `./gradlew :app:event-feed:bootRun` (raw 토픽 소비 → Redis `pitchlive:feed:match:{id}` 스냅샷 + `pitchlive.match-updates` 발행, 종료 시 `match_result` 저장)
 - 본 서비스 DB 스키마: 앱마다 Flyway로 자기 테이블 소유(history 테이블 `flyway_history_<앱>`, 공유 DB라 baseline-on-migrate·baseline-version 0)
+- 통계: `./gradlew :app:event-aggregator:bootRun` (Kafka Streams, raw 이벤트 → 저장소 `match-stats-store` → `pitchlive.match-stats` 발행 + Redis `pitchlive:stats:match:{id}`, 종료 시 `match_stats` 저장. 정답값 `infra/hudl/event-converter/stats_oracle.py`)
 - 구현 계획: `docs/superpowers/plans/` (계획 1~7, 진행 상황은 status.md)
 
 ## 기타

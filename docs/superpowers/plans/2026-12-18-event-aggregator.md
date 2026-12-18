@@ -166,7 +166,7 @@
 - Consumes: raw 캐시 `infra/hudl/event/raw/events/<id>.json`·`raw/matches/43/106.json`(convert.py가 만든 것), Task 2 `MatchStatsState`
 - Produces:
   - `stats_oracle.py`: `compute_stats(raw_events: list[dict], home_id: int, away_id: int) -> dict` (`{"teams": [{"team_id", "possession", "xg", ...}]}`, 키는 `TeamStats` JSON과 같음), CLI `python3 stats_oracle.py [--out PATH]` → 경기마다 `<id>.stats.json`
-  - 원본 이름 대응: `Pass`(outcome 없으면 성공, `Pass Offside`, type `Corner`), `Shot`(period ≠ 5, outcome `Goal`/`Saved`/`Saved To Post`, `statsbomb_xg`), `Foul Committed`, 카드 `foul_committed.card`·`bad_behaviour.card`(`Yellow Card` / `Second Yellow`·`Red Card`). 퍼센트는 Python `round`(반올림 짝수 = Java `rint`)
+  - 원본 이름 대응: `Pass`(outcome 없으면 성공, `Pass Offside`, type `Corner`), `Shot`(period ≠ 5, outcome `Goal`/`Saved`/`Saved to Post`(원본 표기, 실행 중 정정), `statsbomb_xg`), `Foul Committed`, 카드 `foul_committed.card`·`bad_behaviour.card`(`Yellow Card` / `Second Yellow`·`Red Card`). 퍼센트는 Python `round`(반올림 짝수 = Java `rint`)
   - xG 합은 (period, index) 오름차순으로 더한다(Java와 같은 순서 → 같은 double)
 
 - [ ] **Step 1: 실패하는 테스트** (`test_stats_oracle.py`, 손으로 만든 원본 형식 이벤트)

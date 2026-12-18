@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 5 event-aggregator 실행 중 (`feature/event-aggregator`, subagent-driven).** 계획 1~4 병합 완료(PR #4 병합). 계획 문서 `docs/superpowers/plans/2026-12-18-event-aggregator.md`.
+**계획 5 event-aggregator 구현 완료 — 최종 리뷰·PR 대기(feature/event-aggregator → develop, 사용자 승인 후 병합).** 계획 1~4 병합 완료. 실제 환경 확인 통과(아래 계획 5 실측). 다음: PR 승인·병합 후 계획 6(api) 작성 — 작성 전 `docs/backlog.md` 확인.
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -27,6 +27,8 @@
 - 계획 4 데이터 위생: raw 토픽을 다시 소비하기 전에 토픽을 재생성하거나 그룹 오프셋을 latest로 옮길 것(옛 레코드에는 `next_period`가 없음, B-25)
 - 계획 4 발견: Hudl 컬럼 타입 전수 대조에서 `next_period` 외 불일치(formation·player_nationality·player_country_of_birth 등)를 찾았고 백로그 B-16에 기록. 리뷰에서 미룬 항목은 B-17~B-25
 - 2026-12-18 결정(계획 5): 결정 A1~A9 승인 — A1 Kafka Streams `groupByKey().aggregate()`·저장소 `match-stats-store`(이름 유지, 사용자 확인), A2 통계·종료가 바뀐 이벤트마다 발행·캐시 0·linger 0, A3 (period, index) 워터마크, A4 종료 = half-end+next_period null(1회 발행·저장), A5 `:common` `MatchStats`/`TeamStats` 전체 발행, A6 통계 규칙(퍼센트 `rint`, period 5 슛·xG 제외·카드 포함), A7 Redis `pitchlive:stats:match:{id}`·PostgreSQL `match_stats`(jsonb), A8 `pitchlive.stats.lag` p95(출력 레코드 시각은 입력 시각을 물려받아 지연 측정에 쓰지 않음), A9 원본 JSON 정답 계산기 `stats_oracle.py`와 64경기 비교. 실행 방식 subagent-driven
+- 계획 5 실측(2026-12-18, 60배속, 3869321 네덜란드 vs 아르헨티나 승부차기·3857263 스페인 vs 독일): 두 경기 모두 `pitchlive.match-stats` 마지막 메시지·Redis `pitchlive:stats:match:{id}`·`match_stats`가 원본 JSON 정답값과 전 항목 일치. 메시지 수 3869321 1,424건·3857263 1,082건, version 1부터 빈틈없음, `finished` 메시지 각 1건. 3869321은 승부차기 중 두 번째 경고 포함 퇴장 1(941). 통계 지연 `pitchlive.stats.lag` p95(재생 중 10초 간격) 0.206~0.234초, 최대 0.26초(목표 2초는 SSE까지, 계획 6). 내부 토픽 `event-aggregator-match-stats-store-changelog` 생성 확인. 이전에 재생된 3857276·3869685도 정답 일치, 3857254는 B-25대로 부분 통계(version 550)
+- 계획 5 구현 중 발견: 원본 슛 outcome 표기는 `Saved to Post`(계획 문서의 `Saved To Post` 정정, 정답 계산기에서 3857263 유효 슈팅 불일치로 발견). 테스트 JVM에 `--enable-native-access=ALL-UNNAMED`(RocksDB 경고), 흐름 테스트만 `session.timeout.ms=6000`(B-26)
 - 2026-12-17 결정(B-24): 계획 4 테스트 누수로 남은 로컬 오염 데이터는 지금 수동 정리하지 않고 계획 7 초기화 스크립트로 정리(토픽 재생성 필요, B-25 예전 레코드도 함께 제거)
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
