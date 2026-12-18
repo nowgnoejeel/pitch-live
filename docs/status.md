@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 4 event-feed 구현 완료 — PR #4 리뷰 대기(feature/event-feed → develop, 사용자 승인 후 병합).** 계획 1·2·3 병합 완료. 실제 환경 확인 통과(아래 계획 4 실측). 다음: PR 승인·병합 후 계획 5(event-aggregator) 작성 — 작성 전 `docs/backlog.md` 확인.
+**계획 5 event-aggregator 실행 중 (`feature/event-aggregator`, subagent-driven).** 계획 1~4 병합 완료(PR #4 병합). 계획 문서 `docs/superpowers/plans/2026-12-18-event-aggregator.md`.
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -26,6 +26,7 @@
 - 계획 4 실측 주의(원인 정정): 3857254의 version 1 재시작(19:37·19:40 KST 두 번)과 `pitchlive.feed.lag` 오염은 Kafka 컨테이너를 연결하지 않은 event-feed 테스트 컨텍스트가 개발자 compose Kafka에 붙어 raw 토픽을 그룹 `event-feed`로 소비·오프셋 커밋하고 실제 `pitchlive.match-updates`에 발행한 탓이다. 이후 bootRun이 그 오프셋부터 3857254를 경기 중간에서 이어 받아 부분 `match_result`(3857254, 0:0, 70분 무렵 스냅샷)와 Redis `pitchlive:feed:match:3857254`를 저장했다. 테스트 격리는 수정함(FeedIntegrationTest). 위 지연 수치는 Kafka 레코드 시각−event_created_at으로 직접 계산(백로그 B-23은 지표 자체의 한계만 다룸). 로컬 환경 정리는 B-24
 - 계획 4 데이터 위생: raw 토픽을 다시 소비하기 전에 토픽을 재생성하거나 그룹 오프셋을 latest로 옮길 것(옛 레코드에는 `next_period`가 없음, B-25)
 - 계획 4 발견: Hudl 컬럼 타입 전수 대조에서 `next_period` 외 불일치(formation·player_nationality·player_country_of_birth 등)를 찾았고 백로그 B-16에 기록. 리뷰에서 미룬 항목은 B-17~B-25
+- 2026-12-18 결정(계획 5): 결정 A1~A9 승인 — A1 Kafka Streams `groupByKey().aggregate()`·저장소 `match-stats-store`(이름 유지, 사용자 확인), A2 통계·종료가 바뀐 이벤트마다 발행·캐시 0·linger 0, A3 (period, index) 워터마크, A4 종료 = half-end+next_period null(1회 발행·저장), A5 `:common` `MatchStats`/`TeamStats` 전체 발행, A6 통계 규칙(퍼센트 `rint`, period 5 슛·xG 제외·카드 포함), A7 Redis `pitchlive:stats:match:{id}`·PostgreSQL `match_stats`(jsonb), A8 `pitchlive.stats.lag` p95(출력 레코드 시각은 입력 시각을 물려받아 지연 측정에 쓰지 않음), A9 원본 JSON 정답 계산기 `stats_oracle.py`와 64경기 비교. 실행 방식 subagent-driven
 - 2026-12-17 결정(B-24): 계획 4 테스트 누수로 남은 로컬 오염 데이터는 지금 수동 정리하지 않고 계획 7 초기화 스크립트로 정리(토픽 재생성 필요, B-25 예전 레코드도 함께 제거)
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
