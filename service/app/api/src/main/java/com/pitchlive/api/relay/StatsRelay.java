@@ -31,7 +31,7 @@ public class StatsRelay extends AbstractConsumerSeekAware {
         callback.seekToEnd(assignments.keySet());
     }
 
-    @KafkaListener(id = "api-stats", topics = Topics.MATCH_STATS)
+    @KafkaListener(id = "api-stats", idIsGroup = false, topics = Topics.MATCH_STATS)
     public void onMessage(String value) {
         MatchStats stats;
         try {

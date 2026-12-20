@@ -40,7 +40,7 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
         callback.seekToEnd(assignments.keySet());
     }
 
-    @KafkaListener(id = "api-updates", topics = Topics.MATCH_UPDATES)
+    @KafkaListener(id = "api-updates", idIsGroup = false, topics = Topics.MATCH_UPDATES)
     public void onMessage(String value) {
         MatchUpdate update;
         try {

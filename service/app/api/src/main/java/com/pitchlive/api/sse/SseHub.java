@@ -101,6 +101,11 @@ public class SseHub {
             } catch (RuntimeException e) {
                 log.warn("SSE 송신 실패", e);
                 emitters.remove(emitter);
+                try {
+                    emitter.completeWithError(e);
+                } catch (RuntimeException ignored) {
+                    // 이미 끝난 emitter
+                }
             }
         }
     }

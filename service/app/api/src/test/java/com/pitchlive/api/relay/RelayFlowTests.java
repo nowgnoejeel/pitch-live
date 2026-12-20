@@ -140,6 +140,12 @@ class RelayFlowTests extends ApiIntegrationTest {
     }
 
     @Test
+    void 두_리스너의_컨슈머_그룹은_api다() {
+        assertThat(registry.getListenerContainer("api-updates").getGroupId()).isEqualTo("api");
+        assertThat(registry.getListenerContainer("api-stats").getGroupId()).isEqualTo("api");
+    }
+
+    @Test
     void updateFlowsToMatchAndListStreams() {
         var detail = connect("/matches/" + id + "/stream");
         var list = connect("/matches/stream");
