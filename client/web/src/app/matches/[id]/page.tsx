@@ -127,12 +127,8 @@ function MatchDetail({ matchId }: { matchId: number }) {
     [commit],
   );
 
-  // SSE를 먼저 열고(이 effect가 먼저 실행된다) 스냅샷을 받는다
+  // SSE가 열린 뒤(처음·재연결 모두) 스냅샷을 받는다. 열리기 전 오류(없는 경기 등)에도 한 번 받는다
   useEventStream(matchStreamUrl(matchId), { update: onUpdate, stats: onStats }, load);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   if (notFound) return <NotFound />;
 

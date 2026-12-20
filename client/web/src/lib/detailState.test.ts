@@ -156,6 +156,36 @@ describe("detailState", () => {
     expect(s.needsResync).toBe(false);
   });
 
+  test("staleResnapshotDoesNotRollBack", () => {
+    // 재연결 뒤 다시 받은 스냅샷이 조회 중 적용된 갱신보다 오래됐다
+    let s = applySnapshot(initialDetail(), detail(8));
+    s = applyUpdate(s, upd(9));
+    s = applyUpdate(s, upd(10));
+    const timeline = s.feed?.timeline;
+    expect(s.feed?.version).toBe(10);
+    s = applySnapshot(s, detail(8, 3));
+    expect(s.feed?.version).toBe(10);
+    expect(s.feed?.timeline).toBe(timeline);
+    expect(s.stats?.version).toBe(3);
+    expect(s.loaded).toBe(true);
+    expect(s.needsResync).toBe(false);
+  });
+
+  test("gapWhileResyncingKeepsBufferingAndResyncsAgain", () => {
+    let s = applySnapshot(initialDetail(), detail(5));
+    s = applyUpdate(s, upd(7)); // 빈 번호 6 → needsResync
+    s = applyUpdate(s, upd(10)); // 다시 빈 번호(8·9)
+    expect(s.needsResync).toBe(true);
+    expect(s.buffer.map((u) => u.version)).toEqual([7, 10]);
+    s = applySnapshot(s, detail(6));
+    expect(s.feed?.version).toBe(7);
+    expect(s.needsResync).toBe(true);
+    expect(s.buffer.map((u) => u.version)).toEqual([10]);
+    s = applySnapshot(s, detail(9));
+    expect(s.feed?.version).toBe(10);
+    expect(s.needsResync).toBe(false);
+  });
+
   test("statsKeepNewestVersion", () => {
     let s = applyStats(initialDetail(), stats(10));
     s = applyStats(s, stats(9));

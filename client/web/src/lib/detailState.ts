@@ -68,9 +68,13 @@ function newerStats(
  * REST 스냅샷을 반영한다. 버퍼에서 스냅샷보다 version이 큰 갱신을
  * version 순(중복 제외)으로 적용하고, 빈 번호를 만나면 거기서 멈춰
  * needsResync를 켜고 남은 갱신을 버퍼에 둔다.
+ * 이미 적용 중인 feed가 스냅샷과 같거나 더 새로우면(재연결 뒤 다시 받는 동안
+ * 갱신이 먼저 적용된 경우) feed를 그대로 두어 되돌아가지 않게 한다.
  */
 export function applySnapshot(s: DetailState, d: MatchDetail): DetailState {
-  let feed: MatchSnapshot | null = d.feed ?? null;
+  const keepCurrent =
+    s.loaded && s.feed !== null && s.feed.version >= baseVersion(d.feed ?? null);
+  let feed: MatchSnapshot | null = keepCurrent ? s.feed : (d.feed ?? null);
   const sorted = [...s.buffer].sort((a, b) => a.version - b.version);
   let rest: MatchUpdate[] = [];
   let needsResync = false;

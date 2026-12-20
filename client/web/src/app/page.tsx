@@ -68,11 +68,10 @@ export default function MatchListPage() {
     [commit, reload],
   );
 
-  // SSE를 먼저 열고(이 effect가 먼저 실행된다) 목록을 받는다
+  // SSE가 열린 뒤(처음·재연결 모두) 목록을 받는다. 열리기 전 오류에도 한 번 받는다
   useEventStream(listStreamUrl(), { summary: onSummary }, reload);
 
   useEffect(() => {
-    reload();
     const timer = setInterval(reload, REFRESH_MS);
     return () => clearInterval(timer);
   }, [reload]);
