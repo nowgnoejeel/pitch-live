@@ -2,19 +2,23 @@ package com.pitchlive.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.pitchlive.api.support.ApiIntegrationTest;
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@SpringBootTest
 @AutoConfigureMockMvc
-class ApiApplicationTests {
+class ApiApplicationTests extends ApiIntegrationTest {
 
     @Autowired
     MockMvcTester mvc;
+
+    @Autowired
+    ApiProperties props;
 
     @Value("${server.port}")
     int port;
@@ -33,5 +37,8 @@ class ApiApplicationTests {
     void configuredPortAndName() {
         assertThat(port).isEqualTo(8080);
         assertThat(name).isEqualTo("api");
+        assertThat(props.sse().heartbeat()).isEqualTo(Duration.ofSeconds(15));
+        assertThat(props.sse().statsInterval()).isEqualTo(Duration.ofSeconds(1));
+        assertThat(props.web().allowedOrigins()).isEqualTo(List.of("http://localhost:3000"));
     }
 }
