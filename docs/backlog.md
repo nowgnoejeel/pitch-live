@@ -38,7 +38,7 @@
 | B-37 | 계획 7 Task 7 리뷰 | 웹 화면 정리: 대기 중 summary 재적용이 순간 되돌려 보일 수 있음(summary에 version 없음), 목록에서 `known:false` 중 재조회가 최대 5초 지연, 탭 접근성(`aria-controls`·`tabpanel`·방향키), 벤치 이름 표기가 `playerName`과 중복, 파울·카드 통계에도 "우세" 표시, `useEventStream`의 `JSON.parse` 예외 미처리 | 미정 |
 | B-38 | 계획 7 Task 9 실측 | 웹 화면의 시각 확인(화면 모양·갱신 강조·스크린샷)과 브라우저 자동화(E2E)는 하지 못했다: 호스트에 헤드리스 브라우저가 없고 Playwright는 승인된 의존성이 아님. 실측은 REST·SSE·Redis로 대신했고 화면 확인은 사용자에게 남김. 실제 브라우저에서 새로고침 이어 붙이기·연장 시간 표시·갱신 강조를 확인하면 이 항목을 닫는다 | 사용자 확인 후 닫음 |
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
-| B-40 | 계획 7 최종 리뷰 | 웹 상세 화면 정리: 첫 스냅샷 조회가 실패하면 다시 시도하지 않음(`matches/[id]/page.tsx` `load`의 `catch` — 다음 갱신·재연결 때만 다시 부르므로 종료된 경기는 계속 오류 화면. 재시도 버튼이나 타이머 검토), 없는 경기(NotFound)를 표시한 뒤에도 SSE 연결을 닫지 않음(404면 EventSource가 스스로 닫히지만 그 밖의 경우 명시적으로 닫는 처리 없음) | 미정 |
+| B-40 | 계획 7 최종 리뷰 | 웹 상세 화면 정리: 첫 스냅샷 조회가 실패하면 다시 시도하지 않음(`matches/[id]/page.tsx` `load`의 `catch` — 다음 갱신·재연결 때만 다시 부르므로 종료된 경기는 계속 오류 화면. 재시도 버튼이나 타이머 검토), 없는 경기(NotFound)를 표시한 뒤에도 SSE 연결을 닫지 않음(404면 EventSource가 스스로 닫히지만 그 밖의 경우 명시적으로 닫는 처리 없음). 재검토 추가: `applySnapshot`의 "현재 feed 유지"가 `loaded`일 때만 적용돼, 재조회 중 빈 번호 갱신으로 `loaded:false`가 된 뒤 오래된 스냅샷이 오면 feed가 잠시 되돌아감(다음 재조회로 회복, `s.loaded &&` 조건 제거 검토). SSE가 open도 error도 내지 않고 멈추면 첫 조회가 일어나지 않음(상세는 "불러오는 중…" 유지, 목록은 30초 주기 조회까지 대기) | 미정 |
 
 ## 완료
 
