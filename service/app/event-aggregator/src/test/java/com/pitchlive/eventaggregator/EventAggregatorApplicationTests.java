@@ -6,6 +6,8 @@ import com.pitchlive.eventaggregator.support.AggregatorIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.config.StreamsBuilderFactoryBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
@@ -14,6 +16,9 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
 
     @Autowired
     MockMvcTester mvc;
+
+    @Autowired
+    StreamsBuilderFactoryBean streamsFactory;
 
     @Value("${server.port}")
     int port;
@@ -32,5 +37,11 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
     void configuredPortAndName() {
         assertThat(port).isEqualTo(8084);
         assertThat(name).isEqualTo("event-aggregator");
+    }
+
+    @Test
+    void leavesGroupOnClose() {
+        // 정상 종료 때 그룹을 떠나야 재시작 직후 바로 파티션이 배정된다
+        assertThat(ReflectionTestUtils.getField(streamsFactory, "leaveGroupOnClose")).isEqualTo(true);
     }
 }
