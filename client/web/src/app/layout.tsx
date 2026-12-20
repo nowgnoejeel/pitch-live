@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Attribution } from "@/components/Attribution";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,7 +11,18 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        <header className="topbar">
+          <div className="topbarInner">
+            <Link href="/" className="brand">
+              pitch<span className="brandDot">·</span>live
+            </Link>
+            <span className="brandSub">2022 FIFA 월드컵 실시간 재생</span>
+          </div>
+        </header>
+        <div className="container">{children}</div>
+        <Attribution />
+      </body>
     </html>
   );
 }

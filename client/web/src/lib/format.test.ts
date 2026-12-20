@@ -6,6 +6,7 @@ import {
   minuteLabel,
   periodName,
   playerName,
+  scorePair,
   scoreText,
   scorers,
   statusLabel,
@@ -74,6 +75,28 @@ describe("format", () => {
     const t = { team_id: 1, score: 3, penalty_score: 4 };
     expect(scoreText(t, true)).toBe("3 (4)");
     expect(scoreText(t, false)).toBe("3");
+  });
+
+  test("scorePairFindsTeamsAndShowsShootout", () => {
+    expect(scorePair(undefined, 1, 2)).toBeNull();
+    const regular: MatchSummary = {
+      ...sum("LIVE", 2, 60),
+      teams: [
+        { team_id: 2, score: 2, penalty_score: 0 },
+        { team_id: 1, score: 0, penalty_score: 0 },
+      ],
+    };
+    expect(scorePair(regular, 1, 2)).toEqual({ home: "0", away: "2" });
+    const shootout: MatchSummary = {
+      ...sum("FINISHED", 5),
+      teams: [
+        { team_id: 1, score: 3, penalty_score: 4 },
+        { team_id: 2, score: 3, penalty_score: 2 },
+      ],
+    };
+    expect(scorePair(shootout, 1, 2)).toEqual({ home: "3 (4)", away: "3 (2)" });
+    const startOfShootout: MatchSummary = { ...sum("LIVE", 5), teams: [] };
+    expect(scorePair(startOfShootout, 1, 2)).toEqual({ home: "0 (0)", away: "0 (0)" });
   });
 
   test("formationText", () => {

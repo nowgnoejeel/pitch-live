@@ -79,6 +79,30 @@ export function scoreText(t: TeamScore, showPenalty: boolean): string {
   return showPenalty ? `${t.score} (${t.penalty_score})` : `${t.score}`;
 }
 
+/**
+ * 홈·원정 점수 문자열. summary가 없으면 null(킥오프 전 `vs` 표시용).
+ * 승부차기(period 5)에 들어갔거나 승부차기 점수가 있으면 괄호로 함께 쓴다.
+ * summary.teams에 그 팀이 없으면 0으로 본다.
+ */
+export function scorePair(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { home: string; away: string } | null {
+  if (!summary) return null;
+  const find = (id: number): TeamScore =>
+    summary.teams.find((t) => t.team_id === id) ?? {
+      team_id: id,
+      score: 0,
+      penalty_score: 0,
+    };
+  const home = find(homeId);
+  const away = find(awayId);
+  const shootout =
+    summary.period === 5 || home.penalty_score > 0 || away.penalty_score > 0;
+  return { home: scoreText(home, shootout), away: scoreText(away, shootout) };
+}
+
 /** 352 → `3-5-2`, 없으면 빈 문자열 */
 export function formationText(f: number | undefined): string {
   return f === undefined ? "" : String(f).split("").join("-");
