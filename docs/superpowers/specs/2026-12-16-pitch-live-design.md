@@ -203,6 +203,15 @@ Hudl 구현 방식
   - 오프사이드: outcome=pass-offside인 pass 수 (Open Data의 단독 `Offside` 이벤트는 Live 이름 목록에 없어 변환 시 버려지므로 누락될 수 있음)
   - 경고 / 퇴장: card 값별 수 (second-yellow는 퇴장으로 셈)
 - 출력: 이벤트마다 갱신된 통계를 `pitchlive.match-stats`에 발행 + Redis 스냅샷. 경기 종료 시 PostgreSQL에 최종 통계 저장 [제안]
+- **구현 결정** [결정 2026-12-18, 계획 5]
+  - 처리: Streams DSL `groupByKey().aggregate()`, 저장소 `match-stats-store`(RocksDB + changelog `event-aggregator-match-stats-store-changelog`로 재시작 복원), application-id `event-aggregator`. 키가 match_id라 리파티션 없음
+  - 발행: 통계나 종료 여부가 바뀐 이벤트마다 1건(경기당 약 1,000~1,400건). Streams 기본 버퍼링 해제: `statestore.cache.max.bytes=0`, `producer.linger.ms=0`. 초당 1회 묶음은 api 몫
+  - 멱등·종료: 경기별 (period, index) 워터마크. 종료는 7.3과 같은 규칙(half-end + next_period null), 종료 메시지 1건 뒤 상태 불변
+  - 메시지: `MatchStats{match_id, version, finished, teams[], event_created_at}`, `TeamStats{team_id, possession, xg, shots, shots_on_target, passes, passes_completed, pass_accuracy, corners, fouls, offsides, yellow_cards, red_cards}`. 매번 전체 통계, version은 경기별 1부터. 퍼센트는 반올림 짝수(`rint`)로 두 팀 점유율 합 100
+  - 승부차기(period 5): 슈팅·xG 제외, 카드는 포함(64경기 중 period 5 경고 3·두 번째 경고 1)
+  - 저장: Redis `pitchlive:stats:match:{id}` = 마지막 `MatchStats`(만료 없음), PostgreSQL `match_stats(match_id, finished_at, stats jsonb)`(history `flyway_history_event_aggregator`)
+  - 지연: `pitchlive.stats.lag` = 싱크 처리 시각 − created_at, p95. Streams 출력 레코드 시각은 입력 레코드 시각을 물려받으므로 지연 측정에 쓰지 않는다
+  - 정답값: `infra/hudl/event-converter/stats_oracle.py`가 원본 Open Data JSON에서 같은 정의로 계산 → 64경기 모두 Java 계산과 정확히 일치(유효 슈팅 원본 표기는 `Saved to Post`)
 - 최종 스코어·타임라인은 라이브 피드가, 최종 통계는 통계 앱이 경기 종료 시 각각 PostgreSQL에 저장 [제안]
 
 ### 7.5 API 서버 (api)
