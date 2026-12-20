@@ -1,0 +1,148 @@
+.header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 16px 18px;
+  text-align: center;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  margin-top: 10px;
+  min-height: 20px;
+  font-size: 13px;
+}
+
+.live {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--live);
+  font-weight: 800;
+}
+
+.liveMark {
+  animation: blink 1.6s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.plain {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.board {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.team {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.homeTeam {
+  align-items: flex-end;
+}
+
+.awayTeam {
+  align-items: flex-start;
+}
+
+.teamName {
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.stripe {
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.homeStripe {
+  background: var(--home);
+}
+
+.awayStripe {
+  background: var(--away);
+}
+
+.score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.dash {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.vs {
+  font-size: 18px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.scorers {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.scorers ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.homeScorers {
+  text-align: right;
+}
+
+.awayScorers {
+  text-align: left;
+}
+
+.ball {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+@media (max-width: 520px) {
+  .teamName {
+    font-size: 15px;
+  }
+  .score {
+    font-size: 28px;
+  }
+}

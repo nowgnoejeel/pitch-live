@@ -11,6 +11,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -53,6 +55,14 @@ public class SseHub {
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
         emitter.onError(e -> remove.run());
+        // SseEmitter는 첫 데이터를 쓸 때까지 응답 헤더를 보내지 않는다. 웹은 EventSource open 뒤 스냅샷을 받으므로
+        // 연결 직후 주석 한 줄로 헤더를 바로 내보낸다(없으면 첫 하트비트까지 화면이 기다린다)
+        try {
+            emitter.send(SseEmitter.event().comment("connected"));
+        } catch (IOException | IllegalStateException e) {
+            remove.run();
+            emitter.completeWithError(e);
+        }
     }
 
     public void sendSummary(MatchSummary s) {
@@ -80,6 +90,22 @@ public class SseHub {
         Supplier<SseEmitter.SseEventBuilder> ping = () -> SseEmitter.event().comment("ping");
         broadcast(listEmitters, ping);
         matchEmitters.values().forEach(list -> broadcast(list, ping));
+    }
+
+    /** 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다. */
+    @EventListener(ContextClosedEvent.class)
+    public void closeAll() {
+        var all = new java.util.ArrayList<>(listEmitters);
+        matchEmitters.values().forEach(all::addAll);
+        listEmitters.clear();
+        matchEmitters.clear();
+        for (var emitter : all) {
+            try {
+                emitter.complete();
+            } catch (RuntimeException ignored) {
+                // 이미 끝난 emitter
+            }
+        }
     }
 
     public int connectionCount() {

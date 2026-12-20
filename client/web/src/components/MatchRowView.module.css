@@ -1,0 +1,87 @@
+.row {
+  display: grid;
+  /* 점수 칸은 내용(승부차기 `3 (4) - 3 (2)`)만큼 넓히고, 팀 이름이 줄며 말줄임된다 */
+  grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  transition: background 0.15s;
+}
+
+.row:first-child {
+  border-top: none;
+}
+
+.row:hover {
+  background: var(--surface-2);
+}
+
+.team {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home {
+  text-align: right;
+}
+
+.away {
+  text-align: left;
+}
+
+.score {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.vs {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.status {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.statusLive {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.statusDone {
+  color: var(--muted);
+}
+
+.kickoff {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.kickoffTime {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(0, 1fr) 72px;
+    padding: 12px 10px;
+    font-size: 13px;
+  }
+
+  .score {
+    font-size: 15px;
+  }
+}

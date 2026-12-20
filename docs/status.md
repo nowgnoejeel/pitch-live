@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 6 api 구현 완료 — 최종 리뷰·PR 대기(feature/api → develop, 사용자 승인 후 병합).** 계획 1~5 병합 완료. 실제 환경 확인 통과(아래 계획 6 실측). 다음: PR 승인·병합 후 계획 7(web-and-demo) 작성 — 작성 전 `docs/backlog.md` 확인(B-2·B-24·B-30이 계획 7)
+**계획 7(web-and-demo) 구현·브라우저 확인 완료 — PR 대기.** 계획 1~6 병합 완료(PR #6 api 병합 2026-12-20). 계획 문서 `docs/superpowers/plans/2026-12-20-web-and-demo.md`. 브랜치 `feature/web-and-demo`. 다음: PR(`feature/web-and-demo` → `develop`)
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -32,6 +32,13 @@
 - 2026-12-20 결정(계획 6): 결정 C1~C11 승인 — C1 REST `GET /matches`(live/scheduled/finished)·`GET /matches/{id}`(match·feed·stats, 없는 id 404), C2 Redis 우선·없으면 `match_result`/`match_stats`(목록은 MGET 1회), C3 구역 = feed 상태 기준(스냅샷 없고 Played면 종료), C4 `SseEmitter` 시간 제한 없음·하트비트 15초·이벤트 `summary`(바뀔 때만)/`update`(id=version)/`stats`, C5 api는 중계만·이어 붙이기는 웹, C6 통계 경기당 1초 앞·뒤 전송(최신 값만), C7 두 토픽 별도 리스너·통계 지연 전송은 별도 스케줄러·그룹 `api` seekToEnd, C8 `pitchlive.sse.lag`(stream=update/stats) p95, C9 응답 xG 소수 둘째 자리 HALF_UP(B-28), C10 api는 Flyway 없음·테스트는 세 앱 V1 SQL 실행, C11 CORS `http://localhost:3000` GET. B-22 처리, **B-16 보류**(formation은 Integer 유지, 화면에서 `4-4-2`로 표시)
 - 계획 6 실측(2026-12-20, 60배속, 3857259 카메룬 vs 세르비아): 킥오프 전 상세·목록 SSE 연결. 상세 `update` 132건 id 1..132 빈틈없음(`pitchlive.match-updates`의 3857259 메시지 132건과 같음), 마지막 summary FINISHED 3:3(공식 스코어). `stats` 105건, 간격 최소 0.976초(1초 묶음 동작), version 증가만, 마지막 `finished:true` version 987 = Redis·정답 파일(xG 2.07/1.74 반올림 표시). 목록 `summary` 120건, 연속 중복 0. REST 목록에서 finished 구역, 상세에 match·feed·stats. 지연 서버 지표 `pitchlive.sse.lag` p95: update 0.225초(최대 0.231), stats 1.07초(묶음 대기 포함, 최대 1.15) — 목표 1초·2초 충족. 클라이언트 쪽(curl 수신 시각−event_created_at) p95 update 0.80초·stats 0.89초(줄마다 `date` 실행하는 측정 셸 지연 포함)
 - 계획 6 구현 중 발견: Spring `SseEventBuilder`는 `build()`마다 내부 상태가 바뀌어 emitter 간 공유 시 빈 줄이 누적됨 → emitter마다 새로 생성. `ThreadPoolTaskScheduler`를 빈으로 등록하면 Boot 기본 스케줄러가 생기지 않아 `@Scheduled` 하트비트가 그 스레드를 같이 씀 → 통계 스케줄러는 빈으로 노출하지 않음. 리뷰에서 미룬 항목 B-29~B-32
+- 2026-12-20 결정(계획 7): 결정 D1~D16 승인 — D1 브라우저가 api에 REST·SSE 직접 연결, D2 CSS Modules, D3 Vitest로 순수 로직만, D4·D5 상세 version 이어 붙이기, D6 목록 summary 구역 이동·30초 재조회, D7 EventSource 재연결 후 재조회, D8 표시 규칙(minute+1·추가시간, KST, 포메이션 3-5-2), D9 라인업 반 코트, D10 갱신 강조 1.4초, D11 StatsBomb 출처·로고, D12 compose 프로필 `app` 컨테이너, D13 reset.sh, D14 종료 정리(B-30·B-26 일부), D15 demo.sh 3경기 20배속, D16 웹 버전 고정. 실행 방식 subagent-driven
+- 계획 7 구현 중 결정(컨트롤러 판단, 비용 작음): TypeScript 6.0.3(typescript-eslint 호환)·@types/node 26·`type: module`·`cacheComponents` 제외(D16 "동작하는 최신 안정판"), 웹 상태 리듀서는 버퍼를 version 정렬·중복 제거 후 첫 빈 번호에서 멈춤, 호스트에 헤드리스 브라우저가 없어 화면 확인은 REST·SSE·Redis 실측으로 대신(아래). 웹 버전: next 16.5.2, react 19.3.1, vitest 5.1.2, eslint 10.17.0
+- 계획 7 실측(2026-12-20, 20배속, `reset.sh`→`up --build`→`demo.sh` 3경기, 킥오프 지금+2분, 전부 컨테이너): **최종 점수가 공식 스코어와 일치** — 카타르 0:2 에콰도르, 카메룬 3:3 세르비아, 아르헨티나 3:3 프랑스(승부차기 4:2). 재생 약 8분 35초(킥오프 18:35:44 → 마지막 경기 종료 18:44:19 KST). 결승 상세 REST: version 188, 타임라인 45개(GOAL 6·SHOOTOUT_KICK 8·SUBSTITUTION 13·YELLOW_CARD 8·PERIOD_START 5·PERIOD_END 5), 골 시각 (period,minute) = (1,22)(1,35)(2,79)(2,80)(4,107)(4,117), summary period 5 FINISHED. 종료 뒤 REST `stats`와 Redis `pitchlive:stats:match:3869685`는 xG만 다름(Redis 2.7583…/2.2726… ↔ REST 2.76/2.27, api가 소수 둘째 자리로 반올림), 나머지 항목 일치. 상세 SSE `update` 172건 version 17..188 빈틈·중복 없음, 그중 TIMELINE 44건 모두 최종 타임라인에 한 번씩 있음(처음 1개는 SSE 연결 전). 경기 중 새로고침 확인: 스냅샷 2쌍(version 49→52·85→88)에서 SSE로 받은 갱신이 version 증가분과 정확히 같고 이어 붙이기 규칙(version 초과분만)대로 빈틈·중복이 없음(이 구간에 타임라인 추가는 없어 항목 수 변화 검증은 못 함, 위 전체 대조로 보완)
+- 계획 7 지연 실측(재생 중 `pitchlive.sse.lag`, B-23 때문에 재생 중 읽음): **update p95 0.22~0.25초(목표 ≤1초), stats p95 0.80~1.14초(목표 ≤2초)** — 둘 다 달성. 타이머 최대값 update 0.237초(435건), stats 1.098초(851건). `reset.sh` 36초·37초(앞선 Task 3 실측 47초·41초)
+- 계획 7 실측 한계: 화면(스코어보드 이동·갱신 강조·타임라인·라인업 모양·연장 시간 표시)과 스크린샷은 에이전트가 확인하지 못함 — 이후 브라우저 확인으로 해소(아래 B-38 항목). 연장·추가시간 표시는 웹 단위 테스트(`minuteLabelHandlesStoppageAndExtraTime` 등)로만 검증. 측정 중 SSE 로그는 에이전트 임시 폴더에만 있음(커밋하지 않음). 측정 뒤 `reset.sh`로 환경을 비움
+- 2026-12-20 계획 7 브라우저 확인(B-38): WSL에 Playwright 1.66.1·Chromium 설치(사용자 승인, 저장소 의존성 아님). 3경기 20배속·결승 60배속으로 화면 확인, 이상 없음. 발견·수정: SSE 연결 직후 헤더 미전송으로 첫 화면 12~14초 지연(`SseHub`가 연결 직후 주석 전송, `SseConnectTests` 추가, 약 0.2초로 단축), 모바일 목록 승부차기 점수 겹침(점수 칸 너비를 내용에 맞춤). 결정(사용자): 나머지 화면 문제는 B-41로 미룸. 스크린샷은 `.superpowers/screens/plan7/`(git 제외)
+- 계획 7 문서: 루트 `README.md` 신규, 설계 문서 8·10·10.1 갱신, 백로그 B-2·B-16·B-24·B-25·B-30 완료·B-1·B-11·B-26 부분 처리 메모·B-33~B-38 추가(리뷰에서 미룬 Minor를 영역별로 묶음), CLAUDE.md 빌드·실행 절 갱신
 - 2026-12-17 결정(B-24): 계획 4 테스트 누수로 남은 로컬 오염 데이터는 지금 수동 정리하지 않고 계획 7 초기화 스크립트로 정리(토픽 재생성 필요, B-25 예전 레코드도 함께 제거)
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 
@@ -73,6 +80,7 @@
 - (결정됨) 정정 범위 = A. 정정 없음
 
 ## 다음 할 일
+- **현재(2026-12-20)**: 계획 7 PR(`feature/web-and-demo` → `develop`). 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
 - 웹 화면: 비주얼 컴패니언 수락. 서버 시작 스크립트: superpowers brainstorming `scripts/start-server.sh --project-dir <repo> --open` (목업은 `.superpowers/brainstorm/`에 보존, .gitignore 필요)
 - 목업 1 `match-layout.html` 결과(2026-12-16 결정): **C 경기 목록 스코어보드 + 상세는 A 탭형(타임라인/통계/라인업)**
 - 화면 구성 승인(2026-12-16):

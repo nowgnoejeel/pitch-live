@@ -253,6 +253,15 @@ Hudl 구현 방식
 - 표시 시간대 KST, 팀 이름은 Open Data 영문 그대로 [제안]
 - 화면과 README에 데이터 출처 "StatsBomb"와 로고 표기 (약관 1.4) [제안]
 
+### 8.1 구현 결정 (계획 7, 2026-12-20 승인·구현)
+- 브라우저가 api(8080)에 REST·SSE로 직접 연결(D1). 데이터 화면은 모두 클라이언트 컴포넌트, Next.js 서버는 정적 셸만. 스타일은 CSS Modules + 어두운 FotMob풍 CSS 변수(D2)
+- 상태 규칙은 React와 무관한 순수 TS(`client/web/src/lib/`)이며 Vitest로만 검증(D3). 상세는 SSE를 먼저 열고 스냅샷 수신 전 갱신은 쌓았다가 `version` 초과분만 순서대로 적용, 빈 번호면 스냅샷 재조회, feed 없는 스냅샷(킥오프 전)은 version 0에서 시작(D4·D5)
+- 목록은 `summary`로 구역(LIVE·BREAK→LIVE, FINISHED→종료, 그 밖→예정)을 옮기고, 처음 보는 경기이거나 30초가 지나면 REST 재조회(D6). 재연결은 `EventSource` 기본 동작 + 다시 `open`되면 재조회(D7)
+- 표시: 경기 시간 `minute+1`, 기간 한도(45·90·105·120) 초과분은 `45+2'`, 킥오프 전 KST `HH:mm`, `하프타임`·`휴식`·`승부차기`·`종료`, 승부차기 `3 (4)`, 포메이션 `352`→`3-5-2`, 선수 이름은 닉네임 우선, 타임라인은 최신이 위(D8)
+- 라인업 탭은 팀별 반 코트 + 교체 반영(들어온 선수 `↑분`) + 교체 아웃·벤치 목록(D9). 바뀐 값은 1.4초 초록 배경 강조, 첫 렌더는 제외(D10)
+- 출처 표기 "Data: StatsBomb"·로고(`client/web/public/statsbomb-logo.png`)는 모든 화면 하단과 README(D11)
+- 구현 상태: 화면 시각 확인(강조·모양)은 사용자 확인 대기(백로그 B-38)
+
 ## 9. 지연 측정 [제안 — 포트폴리오에서 "저지연"을 수치로 말하기 위함]
 - 각 이벤트에 단계별 시각을 남김: Hudl 삽입(created_at) → 수집기 수신 → Kafka 발행 → 라이브 피드 처리 → SSE 송신
 - 앱별 Micrometer 타이머로 구간 지연을 기록하고 로그/액추에이터로 확인. Prometheus·Grafana는 넣지 않음(로컬 인프라 최소화)
@@ -260,10 +269,14 @@ Hudl 구현 방식
 
 ## 10. 실행 환경
 - docker compose 하나로: Hudl Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
+- 구현(계획 7, D12): 인프라는 기본 프로필, 앱 5개(console-api·event-collector·event-feed·event-aggregator·api)와 웹은 프로필 `app`. 전체 실행 `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build`. Java 앱은 Dockerfile 하나(`infra/docker/service.Dockerfile`, 빌드 `eclipse-temurin:25-jdk`에서 `bootJar` 한 번 → 앱별 target은 `eclipse-temurin:25-jre`에 jar만), 웹은 `node:26-alpine` multi-stage. 앱은 `kafka-init` 완료 뒤 시작, `stop_grace_period: 30s`. 변환 파일(`infra/hudl/event`)·`token.txt`는 읽기 전용 bind mount(이미지에 넣지 않음, 먼저 있어야 함). 인프라만 띄우고 `bootRun`하는 개발 방식도 그대로 가능
+- 데모(D15): `infra/docker/demo.sh [배속=20] [matchId...]` — 기본 개막전 3857286·3:3 3857259·결승 3869685를 킥오프 지금+2분으로 한꺼번에 등록. 20배속에서 약 8분 35초에 3경기 모두 종료(실측)
 ### 10.1 초기화 스크립트 [결정]
 - 실행 한 번으로, 잠깐 기다리면(수십 초 목표) 깨끗한 상태가 된다
 - 하는 일: 재생기 정지 → Hudl 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
 - 열려 있던 브라우저 화면은 새로고침해야 한다 [제안]
+- 구현(계획 7, D13·D14): `infra/docker/reset.sh` — 앱 컨테이너 정지·삭제 → Hudl 세 테이블 TRUNCATE → Kafka 토픽(`hudl.*`·`pitchlive.*`·`event-aggregator-*`)·컨슈머 그룹 삭제 후 `kafka-init` 재생성 → Redis `FLUSHALL` → 본 서비스 네 테이블 TRUNCATE(Flyway history 유지) → 앱 컨테이너 재생성(Streams 상태 디렉터리는 컨테이너 안이라 함께 삭제). 변환 파일·Hasura 메타데이터는 건드리지 않고 연속 두 번 실행해도 안전. Kafka 명령은 컨테이너 안에서만 실행. bootRun 앱은 직접 재시작. 종료 정리: api는 종료 시작 때 열린 SSE를 모두 끝내고, event-aggregator는 `leaveGroupOnClose=true`
+- 실측: 36초·37초(Task 3 실측 47초·41초), 목표 "수십 초" 달성
 
 ### 10.2 저장소 구조 [결정 — 사용자 설계]
 기준: `service/`는 Gradle로 빌드하는 Java 앱, `infra/`는 코드 없이 설정으로 띄우는 것과 도구, `client/`는 웹.

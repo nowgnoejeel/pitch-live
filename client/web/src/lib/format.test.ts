@@ -1,0 +1,175 @@
+import { describe, expect, test } from "vitest";
+import {
+  formationText,
+  kickoffDateKst,
+  kickoffKst,
+  minuteLabel,
+  periodName,
+  playerName,
+  scorePair,
+  scoreText,
+  scorers,
+  statusLabel,
+  timelineText,
+} from "@/lib/format";
+import type {
+  LineupPlayer,
+  MatchStatus,
+  MatchSummary,
+  TimelineEntry,
+  TimelineKind,
+} from "@/lib/types";
+
+const KICKOFF = "2022-11-20T16:00:00Z";
+
+function player(id: number, name: string, nickname?: string): LineupPlayer {
+  return {
+    team_id: 1,
+    team_name: "T",
+    player_id: id,
+    player_name: name,
+    player_nickname: nickname,
+  };
+}
+
+function sum(status: MatchStatus, period: number, minute?: number): MatchSummary {
+  return { match_id: 1, status, period, minute, teams: [] };
+}
+
+function entry(kind: TimelineKind, extra: Partial<TimelineEntry> = {}): TimelineEntry {
+  return { event_id: `${kind}-${extra.minute ?? 0}`, kind, period: 1, minute: 0, ...extra };
+}
+
+describe("format", () => {
+  test("minuteLabelHandlesStoppageAndExtraTime", () => {
+    expect(minuteLabel(1, 0)).toBe("1'");
+    expect(minuteLabel(1, 15)).toBe("16'");
+    expect(minuteLabel(1, 46)).toBe("45+2'");
+    expect(minuteLabel(2, 45)).toBe("46'");
+    expect(minuteLabel(2, 93)).toBe("90+4'");
+    expect(minuteLabel(3, 90)).toBe("91'");
+    expect(minuteLabel(4, 120)).toBe("120+1'");
+  });
+
+  test("minuteLabel without limit has no stoppage split", () => {
+    expect(minuteLabel(5, 125)).toBe("126'");
+  });
+
+  test("statusLabelCoversAllStates", () => {
+    expect(statusLabel(undefined, KICKOFF)).toBe("01:00");
+    expect(statusLabel(sum("PRE_MATCH", 1), KICKOFF)).toBe("01:00");
+    expect(statusLabel(sum("LIVE", 1, 30), KICKOFF)).toBe("31'");
+    expect(statusLabel(sum("LIVE", 1), KICKOFF)).toBe("LIVE");
+    expect(statusLabel(sum("BREAK", 1), KICKOFF)).toBe("하프타임");
+    expect(statusLabel(sum("BREAK", 2), KICKOFF)).toBe("휴식");
+    expect(statusLabel(sum("LIVE", 5, 120), KICKOFF)).toBe("승부차기");
+    expect(statusLabel(sum("FINISHED", 2, 95), KICKOFF)).toBe("종료");
+  });
+
+  test("kickoff KST", () => {
+    expect(kickoffKst(KICKOFF)).toBe("01:00");
+    expect(kickoffDateKst("2022-11-20T16:00:00Z")).toBe("11월 21일 (월)");
+  });
+
+  test("scoreTextShowsPenalties", () => {
+    const t = { team_id: 1, score: 3, penalty_score: 4 };
+    expect(scoreText(t, true)).toBe("3 (4)");
+    expect(scoreText(t, false)).toBe("3");
+  });
+
+  test("scorePairFindsTeamsAndShowsShootout", () => {
+    expect(scorePair(undefined, 1, 2)).toBeNull();
+    const preMatch: MatchSummary = {
+      ...sum("PRE_MATCH", 0, 0),
+      teams: [
+        { team_id: 1, score: 0, penalty_score: 0 },
+        { team_id: 2, score: 0, penalty_score: 0 },
+      ],
+    };
+    expect(scorePair(preMatch, 1, 2)).toBeNull();
+    const regular: MatchSummary = {
+      ...sum("LIVE", 2, 60),
+      teams: [
+        { team_id: 2, score: 2, penalty_score: 0 },
+        { team_id: 1, score: 0, penalty_score: 0 },
+      ],
+    };
+    expect(scorePair(regular, 1, 2)).toEqual({ home: "0", away: "2" });
+    const shootout: MatchSummary = {
+      ...sum("FINISHED", 5),
+      teams: [
+        { team_id: 1, score: 3, penalty_score: 4 },
+        { team_id: 2, score: 3, penalty_score: 2 },
+      ],
+    };
+    expect(scorePair(shootout, 1, 2)).toEqual({ home: "3 (4)", away: "3 (2)" });
+    const startOfShootout: MatchSummary = { ...sum("LIVE", 5), teams: [] };
+    expect(scorePair(startOfShootout, 1, 2)).toEqual({ home: "0 (0)", away: "0 (0)" });
+  });
+
+  test("formationText", () => {
+    expect(formationText(352)).toBe("3-5-2");
+    expect(formationText(4231)).toBe("4-2-3-1");
+    expect(formationText(undefined)).toBe("");
+  });
+
+  test("playerName prefers nickname", () => {
+    const ps = [player(1, "Full Name", "Nick"), player(2, "Only Name")];
+    expect(playerName(ps, 1)).toBe("Nick");
+    expect(playerName(ps, 2)).toBe("Only Name");
+    expect(playerName(ps, 123)).toBe("#123");
+    expect(playerName(ps, undefined)).toBe("");
+  });
+
+  test("periodName", () => {
+    expect([1, 2, 3, 4, 5].map(periodName)).toEqual([
+      "전반",
+      "후반",
+      "연장 전반",
+      "연장 후반",
+      "승부차기",
+    ]);
+  });
+
+  test("timelineText for every kind", () => {
+    const ps = [player(1, "A"), player(2, "B")];
+    expect(timelineText(entry("GOAL", { player_id: 1 }), ps)).toEqual({ icon: "⚽", text: "A" });
+    expect(timelineText(entry("GOAL", { player_id: 1, penalty: true }), ps)).toEqual({
+      icon: "⚽",
+      text: "A (PK)",
+    });
+    expect(timelineText(entry("OWN_GOAL", { player_id: 1 }), ps)).toEqual({
+      icon: "⚽",
+      text: "A (자책골)",
+    });
+    expect(timelineText(entry("SHOOTOUT_KICK", { player_id: 1, scored: true }), ps)).toEqual({
+      icon: "⚽",
+      text: "A 성공",
+    });
+    expect(timelineText(entry("SHOOTOUT_KICK", { player_id: 1, scored: false }), ps)).toEqual({
+      icon: "❌",
+      text: "A 실패",
+    });
+    expect(timelineText(entry("YELLOW_CARD", { player_id: 1 }), ps)).toEqual({ icon: "🟨", text: "A" });
+    expect(timelineText(entry("SECOND_YELLOW", { player_id: 1 }), ps)).toEqual({ icon: "🟨🟥", text: "A" });
+    expect(timelineText(entry("RED_CARD", { player_id: 1 }), ps)).toEqual({ icon: "🟥", text: "A" });
+    expect(
+      timelineText(entry("SUBSTITUTION", { player_id: 1, related_player_id: 2 }), ps),
+    ).toEqual({ icon: "🔁", text: "B ↔ A" });
+    expect(timelineText(entry("PERIOD_START", { period: 1 }), ps)).toEqual({ icon: "⏱", text: "전반 시작" });
+    expect(timelineText(entry("PERIOD_END", { period: 5 }), ps)).toEqual({ icon: "⏱", text: "승부차기 종료" });
+  });
+
+  test("scorers groups by player with penalty and own goal", () => {
+    const ps = [player(1, "Valencia"), player(2, "X"), player(3, "Y")];
+    const tl = [
+      entry("GOAL", { team_id: 10, player_id: 1, period: 1, minute: 15, penalty: true }),
+      entry("GOAL", { team_id: 20, player_id: 3, period: 1, minute: 20 }),
+      entry("GOAL", { team_id: 10, player_id: 1, period: 1, minute: 30 }),
+      entry("OWN_GOAL", { team_id: 10, player_id: 2, period: 2, minute: 49 }),
+      entry("YELLOW_CARD", { team_id: 10, player_id: 1, period: 2, minute: 50 }),
+    ];
+    expect(scorers(tl, 10, ps)).toEqual(["Valencia 16' (PK), 31'", "X 50' (OG)"]);
+    expect(scorers(tl, 20, ps)).toEqual(["Y 21'"]);
+  });
+});

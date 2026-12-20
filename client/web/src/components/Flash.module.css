@@ -1,0 +1,34 @@
+.base {
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+
+/* 같은 모양의 애니메이션 두 개를 번갈아 붙여, 연속 갱신 때도 처음부터 다시 재생한다 */
+.flashA {
+  animation: flashA 1.4s ease-out;
+}
+
+.flashB {
+  animation: flashB 1.4s ease-out;
+}
+
+@keyframes flashA {
+  0%,
+  35% {
+    background: var(--flash);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes flashB {
+  0%,
+  35% {
+    background: var(--flash);
+  }
+  100% {
+    background: transparent;
+  }
+}
