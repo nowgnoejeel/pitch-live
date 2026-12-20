@@ -34,10 +34,11 @@
 | B-33 | 계획 7 Task 1 리뷰 | api·event-aggregator 종료 처리 테스트·정리: `ContextClosedEvent` 연결 테스트 없음, 리플렉션으로 읽는 필드 이름이 깨지기 쉬움, 정규화되지 않은 `ArrayList`·`CountDownLatch` 이름 사용, aggregator 테스트 import 순서, `closeAll` 복사·비우기 사이 경쟁(종료 중에만 발생) | 미정 (잡무) |
 | B-34 | 계획 7 Task 2·8 리뷰 | 컨테이너 이미지·compose 정리: Dockerfile이 `COPY . .`를 Gradle 의존성 해석보다 먼저 해 레이어 캐시가 잘 안 맞음, JRE 이미지가 root로 실행, `.dockerignore`(`**/.gradle` 등) 보강, `eclipse-temurin:25` 태그가 부동(D16은 태그 고정), 웹 `COPY`에 `--chown` 없음(읽기 전용이라 무해), 웹 빌드 인자 `NEXT_PUBLIC_API_BASE_URL` 고정, 웹 컨테이너에 restart·healthcheck 없음. 마운트 원본(`infra/hudl/event`, `token.txt`)이 없으면 Docker가 빈 폴더를 만드는 문제는 README에 안내함 | 미정 |
 | B-35 | 계획 7 Task 3 리뷰 | `reset.sh`·`demo.sh` 다듬기: 대기 루프의 실제 제한 시간이 30초보다 길 수 있음(`seq` 루프), 삭제 오류를 `|| true`로 삼킴, `demo.sh`의 응답 코드 000(연결 실패) 안내 문구가 부정확, `/tmp` 임시 파일에 trap 정리 없음, JSON 인자(`matchId`·`speed`) 검증 없음, 변수 `left` 초기화 누락 | 미정 |
-| B-36 | 계획 7 Task 4·5·6 리뷰 | 웹 `src/lib` 테스트 보강·가정: 같은 구역 안 재정렬, `Played` 대체 경로(`applySummary`), 오래된 재스냅샷, `needsResync` 중 빈 번호, `toEqual`→`toBe`, 버퍼 중복 누적, `gridCell` 대체 경로 테스트 없음. 비교기가 `Date.parse`를 반복 호출. `scorers`는 타임라인이 시간순이라고 가정하고 득점 선수 id가 없으면 이름이 빈 문자열. LINEUP 기본값 `[]` | 미정 |
+| B-36 | 계획 7 Task 4·5·6 리뷰 | 웹 `src/lib` 테스트 보강·가정: 같은 구역 안 재정렬, `Played` 대체 경로(`applySummary`), `toEqual`→`toBe`, 버퍼 중복 누적, `gridCell` 대체 경로 테스트 없음. 비교기가 `Date.parse`를 반복 호출. `scorers`는 타임라인이 시간순이라고 가정하고 득점 선수 id가 없으면 이름이 빈 문자열. LINEUP 기본값 `[]`. (오래된 재스냅샷·`needsResync` 중 빈 번호 테스트는 최종 리뷰 반영에서 추가) | 미정 |
 | B-37 | 계획 7 Task 7 리뷰 | 웹 화면 정리: 대기 중 summary 재적용이 순간 되돌려 보일 수 있음(summary에 version 없음), 목록에서 `known:false` 중 재조회가 최대 5초 지연, 탭 접근성(`aria-controls`·`tabpanel`·방향키), 벤치 이름 표기가 `playerName`과 중복, 파울·카드 통계에도 "우세" 표시, `useEventStream`의 `JSON.parse` 예외 미처리 | 미정 |
 | B-38 | 계획 7 Task 9 실측 | 웹 화면의 시각 확인(화면 모양·갱신 강조·스크린샷)과 브라우저 자동화(E2E)는 하지 못했다: 호스트에 헤드리스 브라우저가 없고 Playwright는 승인된 의존성이 아님. 실측은 REST·SSE·Redis로 대신했고 화면 확인은 사용자에게 남김. 실제 브라우저에서 새로고침 이어 붙이기·연장 시간 표시·갱신 강조를 확인하면 이 항목을 닫는다 | 사용자 확인 후 닫음 |
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
+| B-40 | 계획 7 최종 리뷰 | 웹 상세 화면 정리: 첫 스냅샷 조회가 실패하면 다시 시도하지 않음(`matches/[id]/page.tsx` `load`의 `catch` — 다음 갱신·재연결 때만 다시 부르므로 종료된 경기는 계속 오류 화면. 재시도 버튼이나 타이머 검토), 없는 경기(NotFound)를 표시한 뒤에도 SSE 연결을 닫지 않음(404면 EventSource가 스스로 닫히지만 그 밖의 경우 명시적으로 닫는 처리 없음) | 미정 |
 
 ## 완료
 
