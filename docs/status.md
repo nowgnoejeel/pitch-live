@@ -79,6 +79,7 @@
 - (결정됨) 정정 범위 = A. 정정 없음
 
 ## 다음 할 일
+- **현재(2026-12-20)**: 사용자 브라우저 화면 확인(B-38) → 계획 7 최종 리뷰 → PR(`feature/web-and-demo` → `develop`). 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
 - 웹 화면: 비주얼 컴패니언 수락. 서버 시작 스크립트: superpowers brainstorming `scripts/start-server.sh --project-dir <repo> --open` (목업은 `.superpowers/brainstorm/`에 보존, .gitignore 필요)
 - 목업 1 `match-layout.html` 결과(2026-12-16 결정): **C 경기 목록 스코어보드 + 상세는 A 탭형(타임라인/통계/라인업)**
 - 화면 구성 승인(2026-12-16):

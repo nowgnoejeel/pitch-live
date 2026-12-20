@@ -37,6 +37,7 @@
 | B-36 | 계획 7 Task 4·5·6 리뷰 | 웹 `src/lib` 테스트 보강·가정: 같은 구역 안 재정렬, `Played` 대체 경로(`applySummary`), 오래된 재스냅샷, `needsResync` 중 빈 번호, `toEqual`→`toBe`, 버퍼 중복 누적, `gridCell` 대체 경로 테스트 없음. 비교기가 `Date.parse`를 반복 호출. `scorers`는 타임라인이 시간순이라고 가정하고 득점 선수 id가 없으면 이름이 빈 문자열. LINEUP 기본값 `[]` | 미정 |
 | B-37 | 계획 7 Task 7 리뷰 | 웹 화면 정리: 대기 중 summary 재적용이 순간 되돌려 보일 수 있음(summary에 version 없음), 목록에서 `known:false` 중 재조회가 최대 5초 지연, 탭 접근성(`aria-controls`·`tabpanel`·방향키), 벤치 이름 표기가 `playerName`과 중복, 파울·카드 통계에도 "우세" 표시, `useEventStream`의 `JSON.parse` 예외 미처리 | 미정 |
 | B-38 | 계획 7 Task 9 실측 | 웹 화면의 시각 확인(화면 모양·갱신 강조·스크린샷)과 브라우저 자동화(E2E)는 하지 못했다: 호스트에 헤드리스 브라우저가 없고 Playwright는 승인된 의존성이 아님. 실측은 REST·SSE·Redis로 대신했고 화면 확인은 사용자에게 남김. 실제 브라우저에서 새로고침 이어 붙이기·연장 시간 표시·갱신 강조를 확인하면 이 항목을 닫는다 | 사용자 확인 후 닫음 |
+| B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
 
 ## 완료
 
@@ -50,7 +51,7 @@
 | B-22 | 계획 4 리뷰 | `:common` 피드 JSON을 api 앱 매퍼로 확인 | 계획 6: `ApiJsonTests`(event_created_at ISO 문자열) |
 | B-28 | 계획 5 최종 리뷰 | xG 합산 double 표시 | 계획 6: api 응답(REST·SSE)에서 소수 둘째 자리 HALF_UP (`StatsDisplay`) |
 | B-2 | 계획 1 리뷰 (PR #1) | `infra/docker/kafka/create-topics.sh`가 `/opt/kafka/bin` 고정 → Kafka 컨테이너 안에서만 실행 가능 (`docker compose run --rm kafka-init`) | 계획 7: 토픽 스크립트는 컨테이너 안에서만 실행한다고 확정, `reset.sh`가 `kafka-init`을 재사용 |
-| B-16 | 계획 4 타입 대조 | Hudl 컬럼 타입이 공식 스키마와 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 공식에 없는 `finished`, Hudl에 없는 `in_/inside_/into_*` 구역 플래그도 참고 (docs/reference/statsbomb-live-api.md 타입 대조 절). 피드 계약 영향: `TeamLineup.formation`(Integer)을 String으로 바꾸면 :common 피드 계약도 변경되므로 계획 6 전에 결정 | 계획 7(화면 표시만): `352`→`3-5-2` 변환. Hudl 컬럼 타입·`:common` 계약 불일치 자체는 해결하지 않음 — 바꾸려면 새 항목으로 등록 |
+| B-16 | 계획 4 타입 대조 | Hudl 컬럼 타입이 공식 스키마와 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 공식에 없는 `finished`, Hudl에 없는 `in_/inside_/into_*` 구역 플래그도 참고 (docs/reference/statsbomb-live-api.md 타입 대조 절). 피드 계약 영향: `TeamLineup.formation`(Integer)을 String으로 바꾸면 :common 피드 계약도 변경되므로 계획 6 전에 결정 | 계획 7(화면 표시만): `352`→`3-5-2` 변환. Hudl 컬럼 타입·`:common` 계약 불일치 자체는 해결하지 않음 — 남은 부분은 B-39 |
 | B-24 | 계획 4 테스트 누수 | 로컬 환경 오염 정리 필요(계획 4 테스트 누수): Redis `pitchlive:feed:match:3857254` 삭제, pitchlive DB `match_result`/`match_result_team`의 3857254 행 삭제, `pitchlive.match-updates`의 오염 기록(3857254 version 1 재시작)·`event-feed` 그룹 오프셋 처리 — 초기화 스크립트(계획 7) 또는 사용자 승인 후 수동 | 계획 7: `reset.sh`가 토픽·Redis·DB를 비워 오염 데이터 제거 |
 | B-25 | 계획 4 리뷰 | Task 3 이전에 발행된 raw 레코드(계획 3 실측의 3857254 등)에는 `next_period` 키가 없어, 다시 소비하면 period 1 half-end에서 FINISHED로 오판되고 전반 점수로 결과를 저장함(되돌릴 수 없음). 실제 API의 마지막 half-end 값도 미확인(추론). event-aggregator도 같은 영향: 계획 5 실측에서 3857254가 전반 종료 시점 부분 통계(version 550)로 `match_stats`·Redis에 저장됨 | 계획 7: `reset.sh`로 `next_period` 없는 옛 raw 레코드 제거(토픽 재생성). 실제 API의 마지막 half-end 값 미확인은 참고 문서에 유지 |
 | B-30 | 계획 6 구현 | api 종료 시 열린 SSE 연결 때문에 Tomcat graceful shutdown이 타임아웃(30초)까지 기다림 → 계획 7 초기화 스크립트의 재시작이 느려질 수 있음 (`server.shutdown=immediate` 또는 종료 시 emitter complete 검토) | 계획 7: api가 `ContextClosedEvent`에서 열린 SSE를 모두 종료. `reset.sh` 36~47초 |

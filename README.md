@@ -14,13 +14,14 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵 Open Data를 
 - Python 3 (표준 라이브러리만 사용): Open Data를 내려받아 Hudl 형식으로 변환, **최초 1회** (인터넷 필요)
 
 ```bash
-cd infra/hudl/event-converter && python3 convert.py
+cd infra/hudl/event-converter && python3 convert.py   # 변환 결과 -> infra/hudl/event/
+cd ../../.. && python3 infra/hudl/hasura/make-token.py > infra/hudl/hasura/token.txt   # Hasura 토큰 (저장소 루트에서, git 제외 파일)
 ```
 
 > **`up` 전에 꼭 있어야 하는 파일**
 > 변환 결과 `infra/hudl/event/`와 `infra/hudl/hasura/token.txt`는 컨테이너에 읽기 전용으로 마운트됩니다.
 > 이 경로가 없는 채로 `up`하면 Docker가 같은 이름의 **빈 폴더**를 만들어 버리고, 재생기가 이벤트를 찾지 못합니다.
-> 그렇게 됐다면 빈 폴더를 지우고 변환(토큰: `python3 infra/hudl/hasura/make-token.py > infra/hudl/hasura/token.txt`)을 한 뒤 다시 실행하세요.
+> 그렇게 됐다면 빈 폴더를 지우고 변환(위 두 명령)을 한 뒤 다시 실행하세요.
 > 변환 파일과 원본은 StatsBomb 약관상 저장소에 없습니다(git 제외).
 
 ## 실행
