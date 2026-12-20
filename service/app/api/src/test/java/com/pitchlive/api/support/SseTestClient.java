@@ -26,6 +26,7 @@ public class SseTestClient implements AutoCloseable {
     private final int status;
     private volatile HttpResponse<java.io.InputStream> response;
     private final Thread reader;
+    private final java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
 
     public SseTestClient(String url) {
         try {
@@ -81,6 +82,8 @@ public class SseTestClient implements AutoCloseable {
             }
         } catch (Exception ignored) {
             // 연결 종료
+        } finally {
+            closed.countDown();
         }
     }
 
@@ -96,6 +99,16 @@ public class SseTestClient implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
+        }
+    }
+
+    /** 서버가 스트림을 끝낼 때까지 기다린다. 시간 안에 끝나면 true. */
+    public boolean awaitClosed(Duration timeout) {
+        try {
+            return closed.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

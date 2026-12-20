@@ -184,4 +184,25 @@ class SseHubTests extends ApiIntegrationTest {
             assertThat(c.strayBlankLines()).isZero();
         }
     }
+
+    @Test
+    void closeAllEndsOpenStreams() {
+        var list = connect("/matches/stream");
+        var detail = connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.closeAll();
+
+        assertThat(list.awaitClosed(Duration.ofSeconds(2))).isTrue();
+        assertThat(detail.awaitClosed(Duration.ofSeconds(2))).isTrue();
+        assertThat(hub.connectionCount()).isZero();
+
+        // 허브는 계속 쓸 수 있다
+        var again = connect("/matches/1/stream");
+        awaitConnections(1);
+        hub.sendUpdate(update(1, 9));
+        var event = again.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.id()).isEqualTo("9");
+    }
 }

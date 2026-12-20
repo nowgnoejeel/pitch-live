@@ -11,6 +11,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -80,6 +82,22 @@ public class SseHub {
         Supplier<SseEmitter.SseEventBuilder> ping = () -> SseEmitter.event().comment("ping");
         broadcast(listEmitters, ping);
         matchEmitters.values().forEach(list -> broadcast(list, ping));
+    }
+
+    /** 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다. */
+    @EventListener(ContextClosedEvent.class)
+    public void closeAll() {
+        var all = new java.util.ArrayList<>(listEmitters);
+        matchEmitters.values().forEach(all::addAll);
+        listEmitters.clear();
+        matchEmitters.clear();
+        for (var emitter : all) {
+            try {
+                emitter.complete();
+            } catch (RuntimeException ignored) {
+                // 이미 끝난 emitter
+            }
+        }
     }
 
     public int connectionCount() {
