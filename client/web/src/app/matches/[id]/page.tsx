@@ -54,6 +54,8 @@ function MatchDetail({ matchId }: { matchId: number }) {
   // SSE 핸들러가 렌더를 기다리지 않고 최신 상태에 이어 붙이도록 ref가 기준이다
   const stateRef = useRef<DetailState>(state);
   const inFlightRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("timeline");
@@ -64,10 +66,12 @@ function MatchDetail({ matchId }: { matchId: number }) {
    */
   const load = useCallback(
     function load() {
-      if (inFlightRef.current) return;
+      if (inFlightRef.current || unmountedRef.current) return;
       inFlightRef.current = true;
       fetchMatchDetail(matchId)
         .then((detail) => {
+          inFlightRef.current = false;
+          if (unmountedRef.current) return;
           if (detail === null) {
             setNotFound(true);
             return;
@@ -76,17 +80,32 @@ function MatchDetail({ matchId }: { matchId: number }) {
           stateRef.current = next;
           setState(next);
           setFailed(false);
-        })
-        .catch(() => setFailed(true))
-        .finally(() => {
-          inFlightRef.current = false;
-          if (stateRef.current.needsResync) {
-            setTimeout(load, RESYNC_RETRY_MS);
+          // 성공한 뒤에만 다시 확인한다. 실패 때는 다음 갱신·재연결이 다시 부른다
+          if (next.needsResync && retryTimerRef.current === null) {
+            retryTimerRef.current = setTimeout(() => {
+              retryTimerRef.current = null;
+              load();
+            }, RESYNC_RETRY_MS);
           }
+        })
+        .catch(() => {
+          inFlightRef.current = false;
+          if (!unmountedRef.current) setFailed(true);
         });
     },
     [matchId],
   );
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const commit = useCallback(
     (next: DetailState) => {

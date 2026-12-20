@@ -16,9 +16,8 @@ export function MatchRowView({ row }: { row: MatchRow }) {
   const { match, summary } = row;
   const live = summary?.status === "LIVE" || summary?.status === "BREAK";
   const finished = summary?.status === "FINISHED";
-  const score = summary
-    ? scorePair(summary, match.home_team_id, match.away_team_id)
-    : null;
+  // 킥오프 전(summary 없음·PRE_MATCH)은 null → `vs`와 날짜·시각
+  const score = scorePair(summary, match.home_team_id, match.away_team_id);
   const label = statusLabel(summary, match.kickoff_at);
 
   return (
@@ -44,7 +43,7 @@ export function MatchRowView({ row }: { row: MatchRow }) {
           finished ? styles.statusDone : "",
         ].join(" ")}
       >
-        {summary && summary.status !== "PRE_MATCH" ? (
+        {score ? (
           <Flash value={label} />
         ) : (
           <span className={styles.kickoff}>

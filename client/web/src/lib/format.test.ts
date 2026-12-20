@@ -79,6 +79,14 @@ describe("format", () => {
 
   test("scorePairFindsTeamsAndShowsShootout", () => {
     expect(scorePair(undefined, 1, 2)).toBeNull();
+    const preMatch: MatchSummary = {
+      ...sum("PRE_MATCH", 0, 0),
+      teams: [
+        { team_id: 1, score: 0, penalty_score: 0 },
+        { team_id: 2, score: 0, penalty_score: 0 },
+      ],
+    };
+    expect(scorePair(preMatch, 1, 2)).toBeNull();
     const regular: MatchSummary = {
       ...sum("LIVE", 2, 60),
       teams: [

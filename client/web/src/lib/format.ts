@@ -80,7 +80,7 @@ export function scoreText(t: TeamScore, showPenalty: boolean): string {
 }
 
 /**
- * 홈·원정 점수 문자열. summary가 없으면 null(킥오프 전 `vs` 표시용).
+ * 홈·원정 점수 문자열. summary가 없거나 킥오프 전(PRE_MATCH)이면 null(`vs` 표시용).
  * 승부차기(period 5)에 들어갔거나 승부차기 점수가 있으면 괄호로 함께 쓴다.
  * summary.teams에 그 팀이 없으면 0으로 본다.
  */
@@ -89,7 +89,7 @@ export function scorePair(
   homeId: number,
   awayId: number,
 ): { home: string; away: string } | null {
-  if (!summary) return null;
+  if (!summary || summary.status === "PRE_MATCH") return null;
   const find = (id: number): TeamScore =>
     summary.teams.find((t) => t.team_id === id) ?? {
       team_id: id,
