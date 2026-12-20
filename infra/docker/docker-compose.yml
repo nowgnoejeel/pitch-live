@@ -106,6 +106,114 @@ services:
       retries: 30
       start_period: 10s
 
+  # ── 앱 컨테이너 (프로필 app: `--profile app up -d --build`) ──
+  console-api:
+    profiles: [app]
+    build:
+      context: ../../service
+      dockerfile: ../infra/docker/service.Dockerfile
+      target: console-api
+    ports:
+      - "8081:8081"
+    stop_grace_period: 30s
+    environment:
+      HUDL_DATASOURCE_URL: jdbc:postgresql://hudl-postgres:5432/hudl
+      HUDL_EVENT_DIR: /hudl/event
+    volumes:
+      - ../hudl/event:/hudl/event:ro
+    depends_on:
+      hasura:
+        condition: service_healthy
+
+  event-collector:
+    profiles: [app]
+    build:
+      context: ../../service
+      dockerfile: ../infra/docker/service.Dockerfile
+      target: event-collector
+    ports:
+      - "8082:8082"
+    stop_grace_period: 30s
+    environment:
+      PITCHLIVE_DATASOURCE_URL: jdbc:postgresql://pitchlive-postgres:5432/pitchlive
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      HUDL_GRAPHQL_URL: http://hasura:8080/v1/graphql
+      HUDL_GRAPHQL_WS_URL: ws://hasura:8080/v1/graphql
+      HUDL_TOKEN_FILE: /hudl/token.txt
+    volumes:
+      - ../hudl/hasura/token.txt:/hudl/token.txt:ro
+    depends_on:
+      hasura:
+        condition: service_healthy
+      pitchlive-postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  event-feed:
+    profiles: [app]
+    build:
+      context: ../../service
+      dockerfile: ../infra/docker/service.Dockerfile
+      target: event-feed
+    ports:
+      - "8083:8083"
+    stop_grace_period: 30s
+    environment:
+      PITCHLIVE_DATASOURCE_URL: jdbc:postgresql://pitchlive-postgres:5432/pitchlive
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+    depends_on:
+      pitchlive-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  event-aggregator:
+    profiles: [app]
+    build:
+      context: ../../service
+      dockerfile: ../infra/docker/service.Dockerfile
+      target: event-aggregator
+    ports:
+      - "8084:8084"
+    stop_grace_period: 30s
+    environment:
+      PITCHLIVE_DATASOURCE_URL: jdbc:postgresql://pitchlive-postgres:5432/pitchlive
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+      KAFKA_STREAMS_STATE_DIR: /tmp/kafka-streams
+    depends_on:
+      pitchlive-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  api:
+    profiles: [app]
+    build:
+      context: ../../service
+      dockerfile: ../infra/docker/service.Dockerfile
+      target: api
+    ports:
+      - "8080:8080"
+    stop_grace_period: 30s
+    environment:
+      PITCHLIVE_DATASOURCE_URL: jdbc:postgresql://pitchlive-postgres:5432/pitchlive
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+    depends_on:
+      pitchlive-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
 volumes:
   pitchlive-postgres-data:
   hudl-postgres-data:
