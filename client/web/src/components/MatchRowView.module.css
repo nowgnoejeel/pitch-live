@@ -1,6 +1,7 @@
 .row {
   display: grid;
-  grid-template-columns: 1fr 84px 1fr 96px;
+  /* 점수 칸은 내용(승부차기 `3 (4) - 3 (2)`)만큼 넓히고, 팀 이름이 줄며 말줄임된다 */
+  grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr) 96px;
   align-items: center;
   gap: 8px;
   padding: 14px 16px;
@@ -75,8 +76,12 @@
 
 @media (max-width: 520px) {
   .row {
-    grid-template-columns: 1fr 64px 1fr 72px;
+    grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(0, 1fr) 72px;
     padding: 12px 10px;
     font-size: 13px;
+  }
+
+  .score {
+    font-size: 15px;
   }
 }
