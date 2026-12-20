@@ -1,12 +1,38 @@
 spring:
   application:
     name: api
+  datasource:
+    url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
+    username: pitchlive
+    password: pitchlive
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: api
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 server:
   port: 8080
+
+pitchlive:
+  web:
+    allowed-origins: http://localhost:3000
+  sse:
+    heartbeat: 15s
+    stats-interval: 1s
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,metrics
+  metrics:
+    distribution:
+      percentiles:
+        pitchlive.sse.lag: 0.95

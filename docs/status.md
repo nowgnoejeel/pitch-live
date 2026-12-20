@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 5 event-aggregator 구현 완료 — 최종 리뷰·PR 대기(feature/event-aggregator → develop, 사용자 승인 후 병합).** 계획 1~4 병합 완료. 실제 환경 확인 통과(아래 계획 5 실측). 다음: PR 승인·병합 후 계획 6(api) 작성 — 작성 전 `docs/backlog.md` 확인.
+**계획 6 api 구현 완료 — 최종 리뷰·PR 대기(feature/api → develop, 사용자 승인 후 병합).** 계획 1~5 병합 완료. 실제 환경 확인 통과(아래 계획 6 실측). 다음: PR 승인·병합 후 계획 7(web-and-demo) 작성 — 작성 전 `docs/backlog.md` 확인(B-2·B-24·B-30이 계획 7)
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -29,6 +29,9 @@
 - 2026-12-18 결정(계획 5): 결정 A1~A9 승인 — A1 Kafka Streams `groupByKey().aggregate()`·저장소 `match-stats-store`(이름 유지, 사용자 확인), A2 통계·종료가 바뀐 이벤트마다 발행·캐시 0·linger 0, A3 (period, index) 워터마크, A4 종료 = half-end+next_period null(1회 발행·저장), A5 `:common` `MatchStats`/`TeamStats` 전체 발행, A6 통계 규칙(퍼센트 `rint`, period 5 슛·xG 제외·카드 포함), A7 Redis `pitchlive:stats:match:{id}`·PostgreSQL `match_stats`(jsonb), A8 `pitchlive.stats.lag` p95(출력 레코드 시각은 입력 시각을 물려받아 지연 측정에 쓰지 않음), A9 원본 JSON 정답 계산기 `stats_oracle.py`와 64경기 비교. 실행 방식 subagent-driven
 - 계획 5 실측(2026-12-18, 60배속, 3869321 네덜란드 vs 아르헨티나 승부차기·3857263 스페인 vs 독일): 두 경기 모두 `pitchlive.match-stats` 마지막 메시지·Redis `pitchlive:stats:match:{id}`·`match_stats`가 원본 JSON 정답값과 전 항목 일치. 메시지 수 3869321 1,424건·3857263 1,082건, version 1부터 빈틈없음, `finished` 메시지 각 1건. 3869321은 승부차기 중 두 번째 경고 포함 퇴장 1(941). 통계 지연 `pitchlive.stats.lag` p95(재생 중 10초 간격) 0.206~0.234초, 최대 0.26초(목표 2초는 SSE까지, 계획 6). 내부 토픽 `event-aggregator-match-stats-store-changelog` 생성 확인. 이전에 재생된 3857276·3869685도 정답 일치, 3857254는 B-25대로 부분 통계(version 550)
 - 계획 5 구현 중 발견: 원본 슛 outcome 표기는 `Saved to Post`(계획 문서의 `Saved To Post` 정정, 정답 계산기에서 3857263 유효 슈팅 불일치로 발견). 테스트 JVM에 `--enable-native-access=ALL-UNNAMED`(RocksDB 경고), 흐름 테스트만 `session.timeout.ms=6000`(B-26)
+- 2026-12-20 결정(계획 6): 결정 C1~C11 승인 — C1 REST `GET /matches`(live/scheduled/finished)·`GET /matches/{id}`(match·feed·stats, 없는 id 404), C2 Redis 우선·없으면 `match_result`/`match_stats`(목록은 MGET 1회), C3 구역 = feed 상태 기준(스냅샷 없고 Played면 종료), C4 `SseEmitter` 시간 제한 없음·하트비트 15초·이벤트 `summary`(바뀔 때만)/`update`(id=version)/`stats`, C5 api는 중계만·이어 붙이기는 웹, C6 통계 경기당 1초 앞·뒤 전송(최신 값만), C7 두 토픽 별도 리스너·통계 지연 전송은 별도 스케줄러·그룹 `api` seekToEnd, C8 `pitchlive.sse.lag`(stream=update/stats) p95, C9 응답 xG 소수 둘째 자리 HALF_UP(B-28), C10 api는 Flyway 없음·테스트는 세 앱 V1 SQL 실행, C11 CORS `http://localhost:3000` GET. B-22 처리, **B-16 보류**(formation은 Integer 유지, 화면에서 `4-4-2`로 표시)
+- 계획 6 실측(2026-12-20, 60배속, 3857259 카메룬 vs 세르비아): 킥오프 전 상세·목록 SSE 연결. 상세 `update` 132건 id 1..132 빈틈없음(`pitchlive.match-updates`의 3857259 메시지 132건과 같음), 마지막 summary FINISHED 3:3(공식 스코어). `stats` 105건, 간격 최소 0.976초(1초 묶음 동작), version 증가만, 마지막 `finished:true` version 987 = Redis·정답 파일(xG 2.07/1.74 반올림 표시). 목록 `summary` 120건, 연속 중복 0. REST 목록에서 finished 구역, 상세에 match·feed·stats. 지연 서버 지표 `pitchlive.sse.lag` p95: update 0.225초(최대 0.231), stats 1.07초(묶음 대기 포함, 최대 1.15) — 목표 1초·2초 충족. 클라이언트 쪽(curl 수신 시각−event_created_at) p95 update 0.80초·stats 0.89초(줄마다 `date` 실행하는 측정 셸 지연 포함)
+- 계획 6 구현 중 발견: Spring `SseEventBuilder`는 `build()`마다 내부 상태가 바뀌어 emitter 간 공유 시 빈 줄이 누적됨 → emitter마다 새로 생성. `ThreadPoolTaskScheduler`를 빈으로 등록하면 Boot 기본 스케줄러가 생기지 않아 `@Scheduled` 하트비트가 그 스레드를 같이 씀 → 통계 스케줄러는 빈으로 노출하지 않음. 리뷰에서 미룬 항목 B-29~B-32
 - 2026-12-17 결정(B-24): 계획 4 테스트 누수로 남은 로컬 오염 데이터는 지금 수동 정리하지 않고 계획 7 초기화 스크립트로 정리(토픽 재생성 필요, B-25 예전 레코드도 함께 제거)
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
 

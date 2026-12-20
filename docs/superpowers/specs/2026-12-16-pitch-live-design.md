@@ -219,6 +219,15 @@ Hudl 구현 방식
 - SSE: `GET /matches/stream`(목록용: 스코어·경기 시간), `GET /matches/{id}/stream`(상세용: 타임라인·통계·라인업 갱신)
 - 갱신 토픽 두 개를 구독해 연결된 SSE 클라이언트로 즉시 전달. 통계는 경기당 최대 초당 1회로 묶어 보냄 [결정 — 빠른 경로는 묶지 않음]
 - 경기 목록 정보(팀·킥오프)는 수집기가 반영한 일정 테이블 사용
+- **구현 결정** [결정 2026-12-20, 계획 6]
+  - REST: `GET /matches` → `{live[], scheduled[], finished[]}`(한 줄 = `{match, summary}`), `GET /matches/{id}` → `{match, feed, stats}`, 없는 id 404. feed·stats는 Redis 우선, 없으면 `match_result.snapshot`·`match_stats.stats`
+  - 구역: feed 상태 LIVE·BREAK → LIVE, FINISHED → 종료, 그 밖·스냅샷 없음 → 예정(스냅샷 없이 `Played`면 종료). LIVE·예정은 킥오프 오름차순, 종료는 내림차순
+  - SSE: `SseEmitter` 시간 제한 없음, 하트비트 주석 15초. 목록 이벤트 `summary`(경기별로 바뀔 때만), 상세 이벤트 `update`(MatchUpdate, SSE id = version)·`stats`. 이어 붙이기(스냅샷 version 이후만 적용, 빈 번호면 다시 받기)는 웹 몫
+  - 통계 묶음: 경기별 직전 전송 1초 경과면 즉시, 아니면 최신 값만 보관해 직전 전송 + 1초에 전송(`finished` 포함), 낮은 version은 버림
+  - 경로 분리: 두 토픽을 서로 다른 리스너 컨테이너로 소비, 통계 지연 전송은 전용 스케줄러(`stats-throttle-`), 하트비트는 Boot 기본 스케줄러. 그룹 `api`, 파티션 배정 시 끝으로 이동(재시작 시 지난 메시지 재전송 없음)
+  - 표시: 응답의 xG는 소수 둘째 자리 HALF_UP(원본은 그대로)
+  - 지연: `pitchlive.sse.lag`(태그 `stream` = update·stats) = SSE 송신 시각 − `event_created_at`, p95
+  - CORS: `pitchlive.web.allowed-origins`(기본 `http://localhost:3000`), GET만. api는 Flyway 없이 다른 앱 테이블을 읽기만 함
 
 ### 7.6 저장소 역할 [제안]
 - PostgreSQL(본 서비스용, Hudl과 별도 DB): 경기 일정, 최종 결과·통계
