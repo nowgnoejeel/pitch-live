@@ -2,6 +2,7 @@ package com.pitchlive.api.support;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -12,7 +13,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * api에는 Flyway가 없으므로 다른 앱의 마이그레이션 SQL을 스키마로 실행한다(C10).
  * 컨텍스트마다 같은 DB에 다시 실행될 수 있어 continue-on-error를 준다.
  */
-@SpringBootTest(properties = {
+@SpringBootTest
+// properties를 @SpringBootTest가 아닌 @TestPropertySource에 둔다: 하위 클래스가 @SpringBootTest(webEnvironment 등)를 다시 붙여도 병합된다
+@TestPropertySource(properties = {
         "spring.kafka.listener.auto-startup=false",
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
