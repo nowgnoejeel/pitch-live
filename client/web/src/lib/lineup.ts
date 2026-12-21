@@ -26,6 +26,8 @@ export const POSITION_GRID: Record<string, { line: number; col: number }> = {
   "left-wing": { line: 4, col: -2 },
   "right-center-forward": { line: 5, col: 1 },
   striker: { line: 5, col: 0 },
+  // 실제 데이터의 최전방 이름(StatsBomb 문서의 striker와 같은 자리)
+  "center-forward": { line: 5, col: 0 },
   "left-center-forward": { line: 5, col: -1 },
   "secondary-striker": { line: 4.5, col: 0 },
 };
@@ -46,6 +48,57 @@ export interface OnPitchPlayer {
 export interface SubbedOffPlayer {
   player_id: number;
   minute?: number;
+}
+
+/** 줄 안을 왼쪽→오른쪽(col 오름차순)으로 */
+function byCol(row: OnPitchPlayer[]): OnPitchPlayer[] {
+  return [...row].sort((a, b) => gridCell(a.position).col - gridCell(b.position).col);
+}
+
+/**
+ * 반 코트에 그릴 줄들(골키퍼 줄부터 공격 줄 순, 각 줄은 왼쪽→오른쪽, 빈 줄 없음).
+ * 줄은 포메이션 숫자로 나눈다: 필드 선수를 포지션의 (line, col) 순으로 늘어놓고
+ * 앞에서부터 자리수만큼 자른다(4-3-3 → 4·3·3). 포메이션이 없거나 자리수 합이
+ * 필드 선수 수와 다르면(교체 없이 빠진 경우 등) 포지션 line별로 묶는다.
+ */
+export function pitchRows(
+  onPitch: OnPitchPlayer[],
+  formation: number | undefined,
+): OnPitchPlayer[][] {
+  const keepers = onPitch.filter((p) => gridCell(p.position).line === 0);
+  const field = onPitch
+    .filter((p) => gridCell(p.position).line !== 0)
+    .sort((a, b) => {
+      const ca = gridCell(a.position);
+      const cb = gridCell(b.position);
+      return ca.line - cb.line || ca.col - cb.col;
+    });
+
+  const digits =
+    formation === undefined ? [] : String(formation).split("").map(Number);
+  const fits =
+    digits.length > 0 &&
+    digits.every((d) => d > 0) &&
+    digits.reduce((n, d) => n + d, 0) === field.length;
+
+  const rows: OnPitchPlayer[][] = [];
+  if (fits) {
+    let start = 0;
+    for (const d of digits) {
+      rows.push(field.slice(start, start + d));
+      start += d;
+    }
+  } else {
+    for (const p of field) {
+      const last = rows[rows.length - 1];
+      if (last && gridCell(last[0].position).line === gridCell(p.position).line) {
+        last.push(p);
+      } else {
+        rows.push([p]);
+      }
+    }
+  }
+  return [keepers, ...rows].filter((r) => r.length > 0).map(byCol);
 }
 
 /** 선발 슬롯에서 시작해 교체 기록 순서대로 자리를 바꾼다(포지션 유지). */

@@ -1,7 +1,7 @@
 "use client";
 
 import { formationText, minuteLabel, playerName } from "@/lib/format";
-import { bench, currentLineup, gridCell } from "@/lib/lineup";
+import { bench, currentLineup, pitchRows } from "@/lib/lineup";
 import type {
   LineupPlayer,
   MatchInfo,
@@ -9,17 +9,6 @@ import type {
   TeamLineup,
 } from "@/lib/types";
 import styles from "./LineupTab.module.css";
-
-/** 포지션 줄(line) → 격자 행. 공격이 위, 골키퍼가 아래 */
-const LINE_ROW: Record<number, number> = {
-  5: 1,
-  4.5: 2,
-  4: 3,
-  3: 4,
-  2: 5,
-  1: 6,
-  0: 7,
-};
 
 function subLabel(rec: SubstitutionRecord | undefined): string {
   if (!rec || rec.minute === undefined) return "";
@@ -45,16 +34,8 @@ function TeamPitch({
   const { onPitch, subbedOff } = currentLineup(team);
   const benchPlayers = bench(team, players);
 
-  // 같은 칸에 여러 명이 오면(표에 없는 포지션 등) 한 칸 안에 나란히 둔다
-  const cells = new Map<string, { row: number; col: number; ids: typeof onPitch }>();
-  for (const p of onPitch) {
-    const { line, col } = gridCell(p.position);
-    const row = LINE_ROW[line] ?? 4;
-    const key = `${row}:${col}`;
-    const cell = cells.get(key) ?? { row, col: col + 3, ids: [] };
-    cell.ids.push(p);
-    cells.set(key, cell);
-  }
+  // 포메이션 줄대로(골키퍼 줄부터). 화면은 공격이 위라 뒤집어 그린다
+  const rows = pitchRows(onPitch, team.formation).reverse();
 
   return (
     <section className={styles.team}>
@@ -74,30 +55,27 @@ function TeamPitch({
           <span className={styles.arc} />
         </div>
         <div className={styles.grid}>
-          {[...cells.values()].map((cell) => (
-            <div
-              key={`${cell.row}:${cell.col}`}
-              className={styles.cell}
-              style={{ gridRow: cell.row, gridColumn: cell.col }}
-            >
-              {cell.ids.map((p) => (
+          {rows.map((row) => (
+            <div key={row[0].player_id} className={styles.row}>
+              {row.map((p) => (
                 <div key={p.player_id} className={styles.player}>
                   <span className={`${styles.shirt} ${styles[side]} tabular`}>
                     {jersey(players, p.player_id)}
-                    {p.subbed_in_minute !== undefined && (
-                      <span className={styles.subIn}>
-                        ↑
-                        {subLabel(
-                          team.substitutions.find(
-                            (s) => s.player_on_id === p.player_id,
-                          ),
-                        )}
-                      </span>
-                    )}
                   </span>
                   <span className={styles.playerName}>
                     {playerName(players, p.player_id)}
                   </span>
+                  {p.subbed_in_minute !== undefined && (
+                    // 이름 아래 줄(흐름 안)이라 옆 선수 이름을 덮지 않는다
+                    <span className={`${styles.subIn} tabular`}>
+                      ↑
+                      {subLabel(
+                        team.substitutions.find(
+                          (s) => s.player_on_id === p.player_id,
+                        ),
+                      )}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
