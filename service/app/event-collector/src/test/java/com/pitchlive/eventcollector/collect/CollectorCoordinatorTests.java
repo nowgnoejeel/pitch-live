@@ -187,7 +187,7 @@ class CollectorCoordinatorTests {
     }
 
     @Test
-    void publishesWindowArrivingWithinGrace() throws InterruptedException {
+    void publishesWindowArrivingWithinGrace() {
         fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "InPlay"));
         coordinator.poll();
         fake.emit(1, List.of(e(1, 1)));
@@ -195,12 +195,11 @@ class CollectorCoordinatorTests {
         fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "Played"));
         coordinator.poll();
         coordinator.poll(); // 해제 예약은 한 번만
-        Thread.sleep(200);
+        assertThat(fake.subscribed(1)).as("해제 예약 뒤에도 grace 동안은 구독 유지").isTrue();
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
 
         assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
-        Thread.sleep(1000);
-        assertThat(coordinator.activeSubscriptions()).isZero();
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
         assertThat(fake.subscribed(1)).isFalse();
         assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { POSITION_GRID, bench, currentLineup } from "@/lib/lineup";
+import { POSITION_GRID, bench, currentLineup, gridCell } from "@/lib/lineup";
 import type { LineupPlayer, TeamLineup } from "@/lib/types";
 
 const POSITIONS = [
@@ -24,6 +24,10 @@ function team(): TeamLineup {
 }
 
 describe("lineup", () => {
+  test("unknown position falls back to the middle cell", () => {
+    expect(gridCell("unknown-position")).toEqual({ line: 3, col: 0 });
+  });
+
   test("every StatsBomb position has a grid cell", () => {
     expect(POSITIONS).toHaveLength(25);
     for (const p of POSITIONS) expect(POSITION_GRID[p]).toBeDefined();

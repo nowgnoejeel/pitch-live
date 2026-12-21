@@ -186,6 +186,26 @@ describe("detailState", () => {
     expect(s.needsResync).toBe(false);
   });
 
+  test("bufferAccumulatesDuplicatesUntilSnapshot", () => {
+    let s = initialDetail();
+    s = applyUpdate(s, upd(6));
+    s = applyUpdate(s, upd(6));
+    expect(s.buffer.map((u) => u.version)).toEqual([6, 6]);
+    s = applySnapshot(s, detail(5));
+    expect(s.feed?.version).toBe(6);
+    expect(s.feed?.timeline).toHaveLength(2); // detail(5)의 항목 1개 + 갱신 1개
+    expect(s.buffer).toEqual([]);
+  });
+
+  test("restAfterGapIsDeduplicated", () => {
+    let s = initialDetail();
+    for (const v of [6, 8, 8, 9]) s = applyUpdate(s, upd(v));
+    s = applySnapshot(s, detail(5));
+    expect(s.feed?.version).toBe(6);
+    expect(s.needsResync).toBe(true);
+    expect(s.buffer.map((u) => u.version)).toEqual([8, 9]);
+  });
+
   test("statsKeepNewestVersion", () => {
     let s = applyStats(initialDetail(), stats(10));
     s = applyStats(s, stats(9));

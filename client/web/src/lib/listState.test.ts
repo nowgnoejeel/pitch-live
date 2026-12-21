@@ -64,7 +64,23 @@ describe("applySummary", () => {
     expect(known).toBe(true);
     expect(ids(next.live)).toEqual([3, 2]);
     expect(ids(next.scheduled)).toEqual([1]);
-    expect(next.live[1].summary).toEqual(s);
+    expect(next.live[1].summary).toBe(s);
+  });
+
+  test("same-section update re-sorts by kickoff", () => {
+    const list = deepFreeze<MatchList>({
+      live: [
+        row(1, "2026-12-21T10:00:00Z", summary(1, "LIVE")),
+        row(2, "2026-12-21T11:00:00Z", summary(2, "LIVE")),
+      ],
+      scheduled: [],
+      finished: [],
+    });
+    // 앞쪽 경기를 갱신한다: 정렬하지 않으면 끝에 붙어 [2, 1]이 된다
+    const s = summary(1, "BREAK");
+    const next = applySummary(list, s).list;
+    expect(ids(next.live)).toEqual([1, 2]);
+    expect(next.live[0].summary).toBe(s);
   });
 
   test("finished section is newest kickoff first", () => {
