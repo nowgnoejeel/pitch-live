@@ -5,12 +5,16 @@ import { MatchListView } from "@/components/MatchListView";
 import styles from "@/components/MatchListView.module.css";
 import { useEventStream } from "@/hooks/useEventStream";
 import { fetchMatchList, listStreamUrl } from "@/lib/api";
-import { applySummary } from "@/lib/listState";
+import {
+  applyPendingSummary,
+  applySummary,
+  unknownReloadDelay,
+} from "@/lib/listState";
 import type { MatchList, MatchSummary } from "@/lib/types";
 
 /** 목록을 다시 받는 주기(D6: 새로 등록된 예정 경기는 SSE로 오지 않는다) */
 const REFRESH_MS = 30_000;
-/** 모르는 경기의 summary로 다시 조회하는 최소 간격(같은 경기로 조회가 반복되지 않게) */
+/** 모르는 경기의 summary로 다시 조회하는 최소 간격(같은 경기로 조회가 반복되지 않게). 간격 안이면 남은 시간 뒤 한 번 조회한다 */
 const UNKNOWN_RELOAD_GAP_MS = 5_000;
 
 export default function MatchListPage() {
@@ -22,6 +26,7 @@ export default function MatchListPage() {
   const pendingRef = useRef(new Map<number, MatchSummary>());
   const loadingRef = useRef(false);
   const lastUnknownReloadRef = useRef(0);
+  const unknownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const commit = useCallback((next: MatchList) => {
     listRef.current = next;
@@ -34,8 +39,9 @@ export default function MatchListPage() {
     fetchMatchList()
       .then((fresh) => {
         let next = fresh;
+        // 응답보다 진행이 뒤인 보관분은 버린다(화면이 잠깐 되돌아가지 않게)
         for (const s of pendingRef.current.values()) {
-          next = applySummary(next, s).list;
+          next = applyPendingSummary(next, s);
         }
         commit(next);
         setFailed(false);
@@ -57,12 +63,19 @@ export default function MatchListPage() {
       if (!current) return; // 첫 목록을 받기 전: 보관만 한다
       const { list: next, known } = applySummary(current, s);
       commit(next);
-      if (!known) {
-        const now = Date.now();
-        if (now - lastUnknownReloadRef.current >= UNKNOWN_RELOAD_GAP_MS) {
-          lastUnknownReloadRef.current = now;
+      if (!known && unknownTimerRef.current === null) {
+        const delay = unknownReloadDelay(
+          Date.now(),
+          lastUnknownReloadRef.current,
+          UNKNOWN_RELOAD_GAP_MS,
+        );
+        const run = () => {
+          unknownTimerRef.current = null;
+          lastUnknownReloadRef.current = Date.now();
           reload();
-        }
+        };
+        if (delay === 0) run();
+        else unknownTimerRef.current = setTimeout(run, delay);
       }
     },
     [commit, reload],
@@ -73,7 +86,13 @@ export default function MatchListPage() {
 
   useEffect(() => {
     const timer = setInterval(reload, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (unknownTimerRef.current !== null) {
+        clearTimeout(unknownTimerRef.current);
+        unknownTimerRef.current = null;
+      }
+    };
   }, [reload]);
 
   if (!list) {
