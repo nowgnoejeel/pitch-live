@@ -24,6 +24,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - `docs/superpowers/specs/2026-12-16-pitch-live-design.md` — 전체 설계 문서
 - `docs/reference/statsbomb-live-api.md` — 실제 Live API 스키마·동작 요약(Hudl 구현 기준)
 - `docs/conventions/git.md` — 브랜치·커밋 메시지 규칙
+- `docs/conventions/regression-check.md` — 단계별 회귀 점검 절차(빌드·데모·화면 확인)
 - `docs/superpowers/plans/` — 구현 계획 (계획 1~7)
 
 ## 핵심 결정 요약 (상세는 설계 문서)
