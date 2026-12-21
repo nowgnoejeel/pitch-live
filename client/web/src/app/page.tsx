@@ -5,6 +5,7 @@ import { MatchListView } from "@/components/MatchListView";
 import styles from "@/components/MatchListView.module.css";
 import { useEventStream } from "@/hooks/useEventStream";
 import { fetchMatchList, listStreamUrl } from "@/lib/api";
+import { SingleFlight } from "@/lib/singleFlight";
 import {
   applyPendingSummary,
   applySummary,
@@ -24,7 +25,8 @@ export default function MatchListPage() {
   const listRef = useRef<MatchList | null>(null);
   // 조회 중에 받은 summary(경기별 최신 값). 응답이 오면 그 위에 다시 적용한다
   const pendingRef = useRef(new Map<number, MatchSummary>());
-  const loadingRef = useRef(false);
+  // 한 번에 하나만 조회하고, 조회 중 요청(재연결·모르는 경기)은 끝난 뒤 한 번 더 조회한다
+  const flightRef = useRef(new SingleFlight());
   const lastUnknownReloadRef = useRef(0);
   const unknownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -34,29 +36,28 @@ export default function MatchListPage() {
   }, []);
 
   const reload = useCallback(() => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    fetchMatchList()
-      .then((fresh) => {
-        let next = fresh;
-        // 응답보다 진행이 뒤인 보관분은 버린다(화면이 잠깐 되돌아가지 않게)
-        for (const s of pendingRef.current.values()) {
-          next = applyPendingSummary(next, s);
-        }
-        commit(next);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true))
-      .finally(() => {
-        pendingRef.current.clear();
-        loadingRef.current = false;
-      });
+    flightRef.current.request(() =>
+      fetchMatchList()
+        .then((fresh) => {
+          let next = fresh;
+          // 응답보다 진행이 뒤인 보관분은 버린다(화면이 잠깐 되돌아가지 않게)
+          for (const s of pendingRef.current.values()) {
+            next = applyPendingSummary(next, s);
+          }
+          commit(next);
+          setFailed(false);
+        })
+        .catch(() => setFailed(true))
+        .finally(() => {
+          pendingRef.current.clear();
+        }),
+    );
   }, [commit]);
 
   const onSummary = useCallback(
     (data: unknown) => {
       const s = data as MatchSummary;
-      if (loadingRef.current) {
+      if (flightRef.current.busy) {
         pendingRef.current.set(s.match_id, s);
       }
       const current = listRef.current;
@@ -98,7 +99,9 @@ export default function MatchListPage() {
   if (!list) {
     return (
       <p className={styles.notice}>
-        {failed ? "경기 목록을 불러오지 못했습니다. 잠시 후 다시 시도합니다." : "불러오는 중…"}
+        {failed
+          ? "경기 목록을 불러오지 못했습니다. 잠시 후 다시 시도합니다."
+          : "불러오는 중…"}
       </p>
     );
   }

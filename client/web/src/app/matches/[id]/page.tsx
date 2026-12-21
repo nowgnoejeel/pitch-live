@@ -8,6 +8,7 @@ import { StatsTab } from "@/components/StatsTab";
 import { TimelineTab } from "@/components/TimelineTab";
 import { useEventStream } from "@/hooks/useEventStream";
 import { fetchMatchDetail, matchStreamUrl } from "@/lib/api";
+import { SingleFlight } from "@/lib/singleFlight";
 import { tabKeyTarget } from "@/lib/tabs";
 import {
   applySnapshot,
@@ -38,7 +39,9 @@ function NotFound({ waiting = false }: { waiting?: boolean }) {
   return (
     <div className={styles.notice}>
       <p>경기를 찾을 수 없습니다</p>
-      {waiting && <span className={styles.hint}>등록되면 자동으로 표시합니다</span>}
+      {waiting && (
+        <span className={styles.hint}>등록되면 자동으로 표시합니다</span>
+      )}
       <Link href="/" className={styles.back}>
         ← 경기 목록으로
       </Link>
@@ -70,7 +73,9 @@ function MatchScreen({ matchId }: { matchId: number }) {
   if (phase === "waiting") {
     return <WaitingForMatch matchId={matchId} onFound={onFound} />;
   }
-  return <MatchDetail key={attempt} matchId={matchId} onNotFound={onNotFound} />;
+  return (
+    <MatchDetail key={attempt} matchId={matchId} onNotFound={onNotFound} />
+  );
 }
 
 /** 아직 없는 경기: NOT_FOUND_RETRY_MS마다 REST로 확인한다(오류는 무시하고 계속) */
@@ -114,7 +119,7 @@ function MatchDetail({
   const [state, setState] = useState<DetailState>(initialDetail);
   // SSE 핸들러가 렌더를 기다리지 않고 최신 상태에 이어 붙이도록 ref가 기준이다
   const stateRef = useRef<DetailState>(state);
-  const inFlightRef = useRef(false);
+  const flightRef = useRef(new SingleFlight());
   const unmountedRef = useRef(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -131,34 +136,34 @@ function MatchDetail({
   };
 
   /**
-   * 스냅샷을 받아 이어 붙인다(D4). 한 번에 하나만 조회하고, 끝난 뒤에도
+   * 스냅샷을 받아 이어 붙인다(D4). 한 번에 하나만 조회하고, 조회 중에 다시
+   * 요청되면(예: 늦게 열린 SSE) 끝난 뒤 한 번 더 받는다. 끝난 뒤에도
    * needsResync가 남아 있으면(스냅샷이 버퍼보다 뒤처짐) 다시 받는다.
    * 실패하면 FAILED_RETRY_MS 뒤 다시 시도한다.
    */
   const load = useCallback(
     function load() {
-      if (inFlightRef.current || unmountedRef.current) return;
-      inFlightRef.current = true;
-      fetchMatchDetail(matchId)
-        .then((detail) => {
-          inFlightRef.current = false;
-          if (unmountedRef.current) return;
-          if (detail === null) {
-            onNotFound();
-            return;
-          }
-          const next = applySnapshot(stateRef.current, detail);
-          stateRef.current = next;
-          setState(next);
-          setFailed(false);
-          if (next.needsResync) retryLater(RESYNC_RETRY_MS);
-        })
-        .catch(() => {
-          inFlightRef.current = false;
-          if (unmountedRef.current) return;
-          setFailed(true);
-          retryLater(FAILED_RETRY_MS);
-        });
+      if (unmountedRef.current) return;
+      flightRef.current.request(() =>
+        fetchMatchDetail(matchId)
+          .then((detail) => {
+            if (unmountedRef.current) return;
+            if (detail === null) {
+              onNotFound();
+              return;
+            }
+            const next = applySnapshot(stateRef.current, detail);
+            stateRef.current = next;
+            setState(next);
+            setFailed(false);
+            if (next.needsResync) retryLater(RESYNC_RETRY_MS);
+          })
+          .catch(() => {
+            if (unmountedRef.current) return;
+            setFailed(true);
+            retryLater(FAILED_RETRY_MS);
+          }),
+      );
 
       /** 이미 예약돼 있으면 두지 않는다 */
       function retryLater(ms: number) {
@@ -195,7 +200,8 @@ function MatchDetail({
   );
 
   const onUpdate = useCallback(
-    (data: unknown) => commit(applyUpdate(stateRef.current, data as MatchUpdate)),
+    (data: unknown) =>
+      commit(applyUpdate(stateRef.current, data as MatchUpdate)),
     [commit],
   );
   const onStats = useCallback(
@@ -204,7 +210,11 @@ function MatchDetail({
   );
 
   // SSE가 열린 뒤(처음·재연결 모두) 스냅샷을 받는다. 열리기 전 오류(없는 경기 등)에도 한 번 받는다
-  useEventStream(matchStreamUrl(matchId), { update: onUpdate, stats: onStats }, load);
+  useEventStream(
+    matchStreamUrl(matchId),
+    { update: onUpdate, stats: onStats },
+    load,
+  );
 
   const { match, feed, stats } = state;
   if (!match) {
