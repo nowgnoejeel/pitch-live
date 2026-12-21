@@ -22,4 +22,9 @@ dependencies {
 // RocksDB(Kafka Streams 상태 저장소)가 네이티브 라이브러리를 읽을 때 나는 JDK 경고를 끈다
 tasks.named('test') {
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // 테스트가 읽는 저장소 밖 파일. 바뀌면 테스트가 다시 돌도록 입력에 넣는다(B-17)
+    // git 제외라 없을 수 있음 — fileTree는 없으면 빈 입력
+    inputs.files(fileTree('../../../infra/hudl/event'))
+            .withPropertyName('hudlEventFiles')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }

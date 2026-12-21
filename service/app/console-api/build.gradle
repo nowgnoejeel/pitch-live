@@ -11,3 +11,10 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 }
+
+// 테스트가 읽는 저장소 밖 파일. 바뀌면 테스트가 다시 돌도록 입력에 넣는다(B-17)
+tasks.named('test') {
+    inputs.files(fileTree('../../../infra/hudl/hasura/migrations'))
+            .withPropertyName('hudlMigrations')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
