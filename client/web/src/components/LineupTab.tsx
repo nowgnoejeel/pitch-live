@@ -143,7 +143,7 @@ function TeamPitch({
                   {p.lineup_jersey ?? ""}
                 </span>
                 <span className={styles.listName}>
-                  {p.player_nickname || p.player_name}
+                  {playerName(players, p.player_id)}
                 </span>
               </li>
             ))}

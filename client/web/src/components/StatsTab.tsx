@@ -8,6 +8,8 @@ type Row = {
   label: string;
   value: (t: TeamStats) => number | undefined;
   format?: (v: number) => string;
+  /** false면 많은 쪽을 우세로 강조하지 않는다(많을수록 나쁜 항목) */
+  compare?: false;
 };
 
 const percent = (v: number) => `${v}%`;
@@ -20,10 +22,10 @@ const ROWS: Row[] = [
   { label: "패스", value: (t) => t.passes },
   { label: "패스 성공률", value: (t) => t.pass_accuracy, format: percent },
   { label: "코너킥", value: (t) => t.corners },
-  { label: "파울", value: (t) => t.fouls },
-  { label: "오프사이드", value: (t) => t.offsides },
-  { label: "경고", value: (t) => t.yellow_cards },
-  { label: "퇴장", value: (t) => t.red_cards },
+  { label: "파울", value: (t) => t.fouls, compare: false },
+  { label: "오프사이드", value: (t) => t.offsides, compare: false },
+  { label: "경고", value: (t) => t.yellow_cards, compare: false },
+  { label: "퇴장", value: (t) => t.red_cards, compare: false },
 ];
 
 function show(row: Row, t: TeamStats | undefined): string {
@@ -77,8 +79,10 @@ export function StatsTab({
         {ROWS.map((row) => {
           const hv = home ? row.value(home) : undefined;
           const av = away ? row.value(away) : undefined;
-          const homeLead = hv !== undefined && av !== undefined && hv > av;
-          const awayLead = hv !== undefined && av !== undefined && av > hv;
+          const comparable =
+            row.compare !== false && hv !== undefined && av !== undefined;
+          const homeLead = comparable && hv > av;
+          const awayLead = comparable && av > hv;
           return (
             <div key={row.label} className={styles.row}>
               <span

@@ -8,6 +8,7 @@ import { StatsTab } from "@/components/StatsTab";
 import { TimelineTab } from "@/components/TimelineTab";
 import { useEventStream } from "@/hooks/useEventStream";
 import { fetchMatchDetail, matchStreamUrl } from "@/lib/api";
+import { tabKeyTarget } from "@/lib/tabs";
 import {
   applySnapshot,
   applyStats,
@@ -118,6 +119,16 @@ function MatchDetail({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("timeline");
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  /** 방향키·Home·End로 탭을 옮기고 포커스도 함께 옮긴다(자동 선택) */
+  const onTabKey = (e: React.KeyboardEvent, index: number) => {
+    const target = tabKeyTarget(index, e.key, TABS.length);
+    if (target === null) return;
+    e.preventDefault();
+    setTab(TABS[target].key);
+    tabRefs.current[target]?.focus();
+  };
 
   /**
    * 스냅샷을 받아 이어 붙인다(D4). 한 번에 하나만 조회하고, 끝난 뒤에도
@@ -223,20 +234,32 @@ function MatchDetail({
 
       <div className={styles.panel}>
         <div className={styles.tabs} role="tablist">
-          {TABS.map((t) => (
+          {TABS.map((t, i) => (
             <button
               key={t.key}
+              ref={(el) => {
+                tabRefs.current[i] = el;
+              }}
               type="button"
               role="tab"
+              id={`tab-${t.key}`}
+              aria-controls={`panel-${t.key}`}
               aria-selected={tab === t.key}
+              tabIndex={tab === t.key ? 0 : -1}
               className={`${styles.tab} ${tab === t.key ? styles.tabOn : ""}`}
               onClick={() => setTab(t.key)}
+              onKeyDown={(e) => onTabKey(e, i)}
             >
               {t.label}
             </button>
           ))}
         </div>
-        <div className={styles.tabBody}>
+        <div
+          className={styles.tabBody}
+          role="tabpanel"
+          id={`panel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+        >
           {tab === "timeline" && (
             <TimelineTab match={match} timeline={timeline} players={players} />
           )}
