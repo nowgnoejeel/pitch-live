@@ -2,9 +2,9 @@
 
 import { Flash } from "@/components/Flash";
 import {
+  headerScore,
   kickoffDateKst,
   kickoffKst,
-  scorePair,
   scorers,
   statusLabel,
 } from "@/lib/format";
@@ -16,10 +16,7 @@ import type {
 } from "@/lib/types";
 import styles from "./MatchHeader.module.css";
 
-/**
- * 상단 고정 영역: 상태, 점수(승부차기면 괄호), 팀별 득점자.
- * timeline은 원래 순서(시간순) 그대로 받는다(scorers 전제).
- */
+/** 상단 고정 영역: 상태, 점수(승부차기는 아랫줄), 팀별 득점자. */
 export function MatchHeader({
   match,
   summary,
@@ -31,7 +28,7 @@ export function MatchHeader({
   timeline: TimelineEntry[];
   players: LineupPlayer[];
 }) {
-  const score = scorePair(summary, match.home_team_id, match.away_team_id);
+  const score = headerScore(summary, match.home_team_id, match.away_team_id);
   const label = statusLabel(summary, match.kickoff_at);
   const live = summary?.status === "LIVE";
   const homeScorers = scorers(timeline, match.home_team_id, players);
@@ -83,6 +80,12 @@ export function MatchHeader({
           <span className={`${styles.stripe} ${styles.awayStripe}`} />
         </div>
       </div>
+
+      {score?.shootout && (
+        <div className={`${styles.shootout} tabular`}>
+          <Flash value={score.shootout} />
+        </div>
+      )}
 
       {(homeScorers.length > 0 || awayScorers.length > 0) && (
         <div className={styles.scorers}>

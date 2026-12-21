@@ -89,6 +89,40 @@ export function scorePair(
   homeId: number,
   awayId: number,
 ): { home: string; away: string } | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  return {
+    home: scoreText(t.home, t.shootout),
+    away: scoreText(t.away, t.shootout),
+  };
+}
+
+/**
+ * 상세 헤더용 점수: 큰 점수는 정규 점수만, 승부차기는 따로 한 줄
+ * (`승부차기 4 - 2`, 아니면 null). null 규칙은 scorePair와 같다.
+ */
+export function headerScore(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { home: string; away: string; shootout: string | null } | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  return {
+    home: scoreText(t.home, false),
+    away: scoreText(t.away, false),
+    shootout: t.shootout
+      ? `승부차기 ${t.home.penalty_score} - ${t.away.penalty_score}`
+      : null,
+  };
+}
+
+/** 홈·원정 점수와 승부차기 여부. summary가 없거나 PRE_MATCH면 null, 팀이 없으면 0 */
+function teamScores(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { home: TeamScore; away: TeamScore; shootout: boolean } | null {
   if (!summary || summary.status === "PRE_MATCH") return null;
   const find = (id: number): TeamScore =>
     summary.teams.find((t) => t.team_id === id) ?? {
@@ -100,7 +134,7 @@ export function scorePair(
   const away = find(awayId);
   const shootout =
     summary.period === 5 || home.penalty_score > 0 || away.penalty_score > 0;
-  return { home: scoreText(home, shootout), away: scoreText(away, shootout) };
+  return { home, away, shootout };
 }
 
 /** 352 → `3-5-2`, 없으면 빈 문자열 */
@@ -152,14 +186,26 @@ export function timelineText(
   }
 }
 
-/** 팀 득점 한 줄씩(선수별, 처음 득점 순서). 예: `Valencia 16' (PK), 31'` */
+/** 득점 선수 id가 없을 때 쓰는 이름 */
+const UNKNOWN_PLAYER = "선수 미상";
+
+/**
+ * 팀 득점 한 줄씩(선수별, 처음 득점 순서). 예: `Valencia 16' (PK), 31'`
+ * 타임라인을 (period, minute, second) 순으로 정렬한 복사본으로 계산한다(입력 순서 가정 없음).
+ */
 export function scorers(
   timeline: TimelineEntry[],
   teamId: number,
   players: LineupPlayer[],
 ): string[] {
+  const ordered = [...timeline].sort(
+    (a, b) =>
+      a.period - b.period ||
+      (a.minute ?? 0) - (b.minute ?? 0) ||
+      (a.second ?? 0) - (b.second ?? 0),
+  );
   const byPlayer = new Map<number | undefined, string[]>();
-  for (const e of timeline) {
+  for (const e of ordered) {
     if ((e.kind !== "GOAL" && e.kind !== "OWN_GOAL") || e.team_id !== teamId) {
       continue;
     }
@@ -170,6 +216,7 @@ export function scorers(
     byPlayer.set(e.player_id, list);
   }
   return [...byPlayer].map(
-    ([id, items]) => `${playerName(players, id)} ${items.join(", ")}`,
+    ([id, items]) =>
+      `${id === undefined ? UNKNOWN_PLAYER : playerName(players, id)} ${items.join(", ")}`,
   );
 }

@@ -49,8 +49,9 @@ function applyNext(feed: MatchSnapshot | null, u: MatchUpdate): MatchSnapshot {
   if (u.kind === "TIMELINE" && u.timeline_entry) {
     next.timeline = [...base.timeline, u.timeline_entry];
   } else if (u.kind === "LINEUP") {
-    next.lineups = u.lineups ?? [];
-    next.players = u.players ?? [];
+    // 필드가 빠진 갱신 하나로 라인업이 사라지지 않게 기존 값을 유지한다
+    next.lineups = u.lineups ?? base.lineups;
+    next.players = u.players ?? base.players;
   }
   return next;
 }
@@ -68,12 +69,13 @@ function newerStats(
  * REST 스냅샷을 반영한다. 버퍼에서 스냅샷보다 version이 큰 갱신을
  * version 순(중복 제외)으로 적용하고, 빈 번호를 만나면 거기서 멈춰
  * needsResync를 켜고 남은 갱신을 버퍼에 둔다.
- * 이미 적용 중인 feed가 스냅샷과 같거나 더 새로우면(재연결 뒤 다시 받는 동안
- * 갱신이 먼저 적용된 경우) feed를 그대로 두어 되돌아가지 않게 한다.
+ * 이미 가진 feed가 스냅샷과 같거나 더 새로우면(재연결 뒤 다시 받는 동안 갱신이
+ * 먼저 적용됐거나, 빈 번호로 재조회 중에 오래된 스냅샷이 온 경우) feed를 그대로
+ * 두어 되돌아가지 않게 한다. version은 한 재생 안에서 줄지 않는다.
  */
 export function applySnapshot(s: DetailState, d: MatchDetail): DetailState {
   const keepCurrent =
-    s.loaded && s.feed !== null && s.feed.version >= baseVersion(d.feed ?? null);
+    s.feed !== null && s.feed.version >= baseVersion(d.feed ?? null);
   let feed: MatchSnapshot | null = keepCurrent ? s.feed : (d.feed ?? null);
   const sorted = [...s.buffer].sort((a, b) => a.version - b.version);
   let rest: MatchUpdate[] = [];
