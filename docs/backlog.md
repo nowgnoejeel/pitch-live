@@ -17,7 +17,7 @@
 | B-11 | 계획 3 리뷰 | 수집기: Kafka 토픽이 없으면(kafka-init 미실행) Netty 루프에서 `send`가 메타데이터 대기로 최대 60초 블로킹 → 기동 시 `KafkaAdmin`으로 두 raw 토픽 존재 확인 후 fail-fast | 미정 / 계획 7 부분 처리: compose에서는 `kafka-init` 완료 뒤 앱 시작. 앱 자체 fail-fast는 미처리 |
 | B-12 | 계획 3 리뷰 | 수집기: 일정 한 행의 null(`match_date`, 팀 id 등)이 `fetchMatches` 전체를 실패시킴(변환기가 항상 채우므로 현재 무해) / 동기 HTTP 클라이언트 읽기 타임아웃 없음(스케줄러 스레드 1개를 해제 작업과 공유) / 종료 시 구독 dispose 없음 | 미정 |
 | B-13 | 계획 3 리뷰 | 수집기 정리: `match` upsert가 변경 없어도 `updated_at` 갱신 / `ScheduledMatch`가 `collect` 패키지라 `hudl`·`schedule`과 순환 / `pollInterval`은 record에 있으나 `poll-initial-delay`는 없음 / `activeSubscriptions`에 해제 예약 포함 | 미정 (잡무) |
-| B-14 | 계획 3 리뷰 | 수집기 테스트 보강: `AckFirstWebSocketClient` 단위 테스트, poll 예외 후 다음 주기 계속 테스트, upsert 다른 컬럼 갱신·기본 flyway history 부재, 다른 기간 섞인 창 정렬, import 순서 | 3단계 (grace 테스트 `Thread.sleep`→await는 0단계에서 처리) |
+| B-14 | 계획 3 리뷰 | 수집기 테스트 보강: `AckFirstWebSocketClient` 단위 테스트, poll 예외 후 다음 주기 계속 테스트, upsert 다른 컬럼 갱신·기본 flyway history 부재, 다른 기간 섞인 창 정렬, import 순서. grace 창(`hudl.close-grace=500ms`)이 첫 poll~emit 사이 DB upsert를 덮지 못하면 극심한 부하에서 실패 가능(0단계 최종 리뷰, `hudl.close-grace` 늘리기 검토) | 3단계 (grace 테스트 `Thread.sleep`→await는 0단계에서 처리) |
 | B-15 | 계획 3 리뷰 | 수집기 잡음: bootRun 시 JDK native-access 경고(test 태스크에만 `--enable-native-access`), ack 전 ping에 pong 미응답(Hasura는 요구 안 함, 주석 필요), `HudlHasura` 테스트의 JWT 키·admin secret이 compose와 중복 | 미정 |
 | B-18 | 계획 4 리뷰 | event-feed `MatchFeedState`: FINISHED 뒤 처음 보는 기간의 half-start/half-end가 오면 상태는 막지만 PERIOD_START/END 항목은 여전히 발행 (64경기 실측상 발생 안 함) | 미정 |
 | B-19 | 계획 4 리뷰 | event-feed 테스트 보강: own-goal-for 같은 minute의 SUMMARY 경로, event_created_at 값 비교, 승부차기 테스트 kind 단언·period 2 half-end(next_period 3)→BREAK 경로, `MatchResultRepository` 롤백 테스트, 복원 후 같은 minute에 SUMMARY가 다시 나오지 않음(emittedMinute 복원), BREAK 스냅샷 복원 뒤 두 번째 half-end 무시(endedPeriods 복원), 테스트 스냅샷 픽스처 중복, p95 percentile 설정 단언, TDD RED 기록 없음(계획 4 전 작업) | 미정 |
@@ -37,6 +37,7 @@
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
 | B-40 | 계획 7 최종 리뷰 | 웹 상세 화면 정리: 첫 스냅샷 조회가 실패하면 다시 시도하지 않음(`matches/[id]/page.tsx` `load`의 `catch` — 다음 갱신·재연결 때만 다시 부르므로 종료된 경기는 계속 오류 화면. 재시도 버튼이나 타이머 검토), 없는 경기(NotFound)를 표시한 뒤에도 SSE 연결을 닫지 않음(404면 EventSource가 스스로 닫히지만 그 밖의 경우 명시적으로 닫는 처리 없음). 재검토 추가: `applySnapshot`의 "현재 feed 유지"가 `loaded`일 때만 적용돼, 재조회 중 빈 번호 갱신으로 `loaded:false`가 된 뒤 오래된 스냅샷이 오면 feed가 잠시 되돌아감(다음 재조회로 회복, `s.loaded &&` 조건 제거 검토). SSE가 open도 error도 내지 않고 멈추면 첫 조회가 일어나지 않음(상세는 "불러오는 중…" 유지, 목록은 30초 주기 조회까지 대기) | 미정 |
 | B-41 | 계획 7 브라우저 확인 | 웹 화면 다듬기(브라우저 확인에서 발견): 라인업 피치의 교체 배지(`↑42'` 등)가 선수 이름과 겹치고 오른쪽 끝 배지(`↑120+1'`)가 잘림. 모바일(390px) 상세 헤더에서 팀 이름이 `Arge…`로 잘림. 모바일 타임라인에서 오른쪽(원정) 항목의 짧은 낱말이 줄바꿈됨(`Aurélien Tchouaméni 실/패`, 0단계 회귀 점검에서 발견). 수집기가 경기를 등록하기 전에 상세를 열면 404 "경기를 찾을 수 없습니다"에서 회복하지 않음(새로고침 필요, B-40의 NotFound 처리와 함께 검토) | 미정 |
+| B-42 | 백로그 0단계 최종 리뷰 | event-aggregator test 입력이 `infra/hudl/event` 전체(약 202MB): 테스트가 쓰지 않는 파일(일정·라인업)이 바뀌어도 재실행되고 데몬이 차가울 때 해시 비용이 듦. `include '*.stats.json', '*.events.jsonl.gz'`로 좁힐 수 있음 | 3단계 (잡무) |
 
 ## 완료
 
