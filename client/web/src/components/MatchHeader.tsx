@@ -16,10 +16,7 @@ import type {
 } from "@/lib/types";
 import styles from "./MatchHeader.module.css";
 
-/**
- * 상단 고정 영역: 상태, 점수(승부차기면 괄호), 팀별 득점자.
- * timeline은 원래 순서(시간순) 그대로 받는다(scorers 전제).
- */
+/** 상단 고정 영역: 상태, 점수(승부차기면 괄호), 팀별 득점자. */
 export function MatchHeader({
   match,
   summary,

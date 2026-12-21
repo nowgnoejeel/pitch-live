@@ -20,6 +20,14 @@ import type {
   TimelineKind,
 } from "@/lib/types";
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object") {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 const KICKOFF = "2022-11-20T16:00:00Z";
 
 function player(id: number, name: string, nickname?: string): LineupPlayer {
@@ -171,5 +179,14 @@ describe("format", () => {
     ];
     expect(scorers(tl, 10, ps)).toEqual(["Valencia 16' (PK), 31'", "X 50' (OG)"]);
     expect(scorers(tl, 20, ps)).toEqual(["Y 21'"]);
+  });
+  test("scorers sorts by time and names unknown scorer", () => {
+    const ps = [player(1, "A")];
+    const tl = [
+      entry("GOAL", { event_id: "g2", team_id: 10, player_id: 1, period: 2, minute: 60 }),
+      entry("GOAL", { event_id: "g1", team_id: 10, player_id: 1, period: 1, minute: 10 }),
+      entry("GOAL", { event_id: "g3", team_id: 10, period: 2, minute: 70 }),
+    ];
+    expect(scorers(deepFreeze(tl), 10, ps)).toEqual(["A 11', 61'", "선수 미상 71'"]);
   });
 });

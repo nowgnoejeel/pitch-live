@@ -152,14 +152,26 @@ export function timelineText(
   }
 }
 
-/** 팀 득점 한 줄씩(선수별, 처음 득점 순서). 예: `Valencia 16' (PK), 31'` */
+/** 득점 선수 id가 없을 때 쓰는 이름 */
+const UNKNOWN_PLAYER = "선수 미상";
+
+/**
+ * 팀 득점 한 줄씩(선수별, 처음 득점 순서). 예: `Valencia 16' (PK), 31'`
+ * 타임라인을 (period, minute, second) 순으로 정렬한 복사본으로 계산한다(입력 순서 가정 없음).
+ */
 export function scorers(
   timeline: TimelineEntry[],
   teamId: number,
   players: LineupPlayer[],
 ): string[] {
+  const ordered = [...timeline].sort(
+    (a, b) =>
+      a.period - b.period ||
+      (a.minute ?? 0) - (b.minute ?? 0) ||
+      (a.second ?? 0) - (b.second ?? 0),
+  );
   const byPlayer = new Map<number | undefined, string[]>();
-  for (const e of timeline) {
+  for (const e of ordered) {
     if ((e.kind !== "GOAL" && e.kind !== "OWN_GOAL") || e.team_id !== teamId) {
       continue;
     }
@@ -170,6 +182,7 @@ export function scorers(
     byPlayer.set(e.player_id, list);
   }
   return [...byPlayer].map(
-    ([id, items]) => `${playerName(players, id)} ${items.join(", ")}`,
+    ([id, items]) =>
+      `${id === undefined ? UNKNOWN_PLAYER : playerName(players, id)} ${items.join(", ")}`,
   );
 }
