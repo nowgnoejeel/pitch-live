@@ -63,6 +63,14 @@ function detail(v: number, statsVersion?: number): MatchDetail {
   };
 }
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object") {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 function stats(v: number): MatchStats {
   return { match_id: 1, version: v, finished: false, teams: [] };
 }
@@ -204,6 +212,29 @@ describe("detailState", () => {
     expect(s.feed?.version).toBe(6);
     expect(s.needsResync).toBe(true);
     expect(s.buffer.map((u) => u.version)).toEqual([8, 9]);
+  });
+
+  test("staleSnapshotWhileResyncingDoesNotRollBack", () => {
+    // v5까지 적용 → v7(빈 번호)로 loaded:false → 오래된 스냅샷 v3 도착
+    let s = applySnapshot(initialDetail(), detail(5));
+    s = applyUpdate(s, upd(7));
+    expect(s.loaded).toBe(false);
+    const before = s.feed;
+    s = applySnapshot(s, deepFreeze(detail(3)));
+    expect(s.feed).toBe(before); // 되돌아가지 않음(같은 객체)
+    expect(s.feed?.version).toBe(5);
+    expect(s.needsResync).toBe(true); // v6이 아직 없음
+    expect(s.buffer.map((u) => u.version)).toEqual([7]);
+  });
+
+  test("lineupUpdateWithoutListsKeepsCurrent", () => {
+    const d = detail(1);
+    d.feed!.lineups = [{ team_id: 1, formation: 442, starting_xi: [], substitutions: [] }];
+    d.feed!.players = [{ team_id: 1, team_name: "Home", player_id: 9, player_name: "P" }];
+    let s = applySnapshot(initialDetail(), d);
+    s = applyUpdate(s, upd(2, "LINEUP")); // lineups·players 없음
+    expect(s.feed?.lineups).toBe(d.feed!.lineups);
+    expect(s.feed?.players).toBe(d.feed!.players);
   });
 
   test("statsKeepNewestVersion", () => {
