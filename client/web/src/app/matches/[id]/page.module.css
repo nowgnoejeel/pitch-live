@@ -67,6 +67,10 @@
   color: var(--text);
 }
 
+.hint {
+  font-size: 13px;
+}
+
 .notice .back {
   align-self: center;
   color: var(--accent);
