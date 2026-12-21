@@ -35,6 +35,7 @@
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
 | B-42 | 백로그 0단계 최종 리뷰 | event-aggregator test 입력이 `infra/hudl/event` 전체(약 202MB): 테스트가 쓰지 않는 파일(일정·라인업)이 바뀌어도 재실행되고 데몬이 차가울 때 해시 비용이 듦. `include '*.stats.json', '*.events.jsonl.gz'`로 좁힐 수 있음 | 3단계 (잡무) |
 | B-44 | 백로그 1단계 계획(U13) | 라인업 탭이 경기 중 포메이션 변경(`tactical-shift`, 64경기 244회)을 반영하지 않음: 선발 포메이션 기준이고 교체 선수는 나간 선수 자리를 이어받음. 반영하려면 event-feed가 `tactical-shift`를 처리하고(2026-12-17 무시 결정 변경) `:common` `TeamLineup` 계약·웹 라인업 기준을 함께 바꿔야 함 | 미정 |
+| B-45 | 백로그 1단계 최종 리뷰 | 웹 화면 Minor: 상세 탭 버튼의 `aria-controls`가 렌더하지 않은 패널 id도 가리킴(선택 탭에만 주거나 패널 3개를 `hidden`으로), 404 대기 화면이 확인한 detail을 버리고 새 상세가 같은 REST를 다시 부름(짧은 "불러오는 중"), `pitchRows`가 StatsBomb 포지션 템플릿에 기대고 정렬 키가 같을 때 순서가 정해지지 않음(`player_id`로 한 번 더 정렬) | 3단계 (잡무) |
 
 ## 완료
 
