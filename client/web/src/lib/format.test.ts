@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   formationText,
+  headerScore,
   kickoffDateKst,
   kickoffKst,
   minuteLabel,
@@ -188,5 +189,34 @@ describe("format", () => {
       entry("GOAL", { event_id: "g3", team_id: 10, period: 2, minute: 70 }),
     ];
     expect(scorers(deepFreeze(tl), 10, ps)).toEqual(["A 11', 61'", "선수 미상 71'"]);
+  });
+  test("headerScoreSplitsShootout", () => {
+    expect(headerScore(undefined, 1, 2)).toBeNull();
+    expect(headerScore({ ...sum("PRE_MATCH", 0, 0), teams: [] }, 1, 2)).toBeNull();
+    const regular: MatchSummary = {
+      ...sum("LIVE", 2, 60),
+      teams: [
+        { team_id: 2, score: 2, penalty_score: 0 },
+        { team_id: 1, score: 0, penalty_score: 0 },
+      ],
+    };
+    expect(headerScore(regular, 1, 2)).toEqual({ home: "0", away: "2", shootout: null });
+    const shootout: MatchSummary = {
+      ...sum("FINISHED", 5),
+      teams: [
+        { team_id: 1, score: 3, penalty_score: 4 },
+        { team_id: 2, score: 3, penalty_score: 2 },
+      ],
+    };
+    expect(headerScore(shootout, 1, 2)).toEqual({
+      home: "3",
+      away: "3",
+      shootout: "승부차기 4 - 2",
+    });
+    expect(headerScore({ ...sum("LIVE", 5), teams: [] }, 1, 2)).toEqual({
+      home: "0",
+      away: "0",
+      shootout: "승부차기 0 - 0",
+    });
   });
 });

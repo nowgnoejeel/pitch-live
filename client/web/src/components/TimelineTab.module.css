@@ -49,9 +49,11 @@
   text-align: center;
 }
 
+/* 한국어 낱말(성공·실패 등) 안에서 끊지 않는다 */
 .text {
   min-width: 0;
-  overflow-wrap: anywhere;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .goal {
@@ -97,9 +99,9 @@
 
 @media (max-width: 520px) {
   .home {
-    padding-right: 20%;
+    padding-right: 12%;
   }
   .away {
-    padding-left: 20%;
+    padding-left: 12%;
   }
 }

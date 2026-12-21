@@ -89,6 +89,40 @@ export function scorePair(
   homeId: number,
   awayId: number,
 ): { home: string; away: string } | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  return {
+    home: scoreText(t.home, t.shootout),
+    away: scoreText(t.away, t.shootout),
+  };
+}
+
+/**
+ * 상세 헤더용 점수: 큰 점수는 정규 점수만, 승부차기는 따로 한 줄
+ * (`승부차기 4 - 2`, 아니면 null). null 규칙은 scorePair와 같다.
+ */
+export function headerScore(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { home: string; away: string; shootout: string | null } | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  return {
+    home: scoreText(t.home, false),
+    away: scoreText(t.away, false),
+    shootout: t.shootout
+      ? `승부차기 ${t.home.penalty_score} - ${t.away.penalty_score}`
+      : null,
+  };
+}
+
+/** 홈·원정 점수와 승부차기 여부. summary가 없거나 PRE_MATCH면 null, 팀이 없으면 0 */
+function teamScores(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { home: TeamScore; away: TeamScore; shootout: boolean } | null {
   if (!summary || summary.status === "PRE_MATCH") return null;
   const find = (id: number): TeamScore =>
     summary.teams.find((t) => t.team_id === id) ?? {
@@ -100,7 +134,7 @@ export function scorePair(
   const away = find(awayId);
   const shootout =
     summary.period === 5 || home.penalty_score > 0 || away.penalty_score > 0;
-  return { home: scoreText(home, shootout), away: scoreText(away, shootout) };
+  return { home, away, shootout };
 }
 
 /** 352 → `3-5-2`, 없으면 빈 문자열 */
