@@ -1,4 +1,10 @@
 import { useEffect, useRef } from "react";
+import {
+  CONNECT_TIMEOUT_MS,
+  initialConnect,
+  nextConnect,
+  type ConnectEvent,
+} from "@/lib/connectState";
 
 type Handlers = Record<string, (data: unknown) => void>;
 
@@ -9,6 +15,8 @@ type Handlers = Record<string, (data: unknown) => void>;
  * 경기라 404) 조회 결과로 화면을 정하도록 그때도 한 번 onConnect(true)를 부른다.
  * 재연결은 EventSource 기본 동작에 맡기고, 오류 뒤 다시 open되면 onConnect(false)를
  * 부른다(끊긴 사이 놓친 갱신은 호출 쪽이 스냅샷·목록을 다시 받아 채운다).
+ * open도 error도 없이 CONNECT_TIMEOUT_MS가 지나면 열리기 전 오류와 같게 처리한다
+ * (판단 규칙은 `lib/connectState`). 해석할 수 없는 데이터는 경고만 남기고 건너뛴다.
  * handlers·onConnect는 ref로 최신 값을 쓰므로 바뀌어도 다시 연결하지 않는다.
  * 이벤트 이름은 연결할 때의 handlers 키로 정해진다.
  */
@@ -27,32 +35,32 @@ export function useEventStream(
 
   useEffect(() => {
     const es = new EventSource(url);
-    let started = false;
-    let failed = false;
+    let state = initialConnect();
+    const handle = (ev: ConnectEvent) => {
+      const r = nextConnect(state, ev);
+      state = r.state;
+      if (r.action === "first") onConnectRef.current(true);
+      else if (r.action === "reconnect") onConnectRef.current(false);
+    };
     for (const name of Object.keys(handlersRef.current)) {
       es.addEventListener(name, (ev) => {
-        const data: unknown = JSON.parse((ev as MessageEvent<string>).data);
+        let data: unknown;
+        try {
+          data = JSON.parse((ev as MessageEvent<string>).data);
+        } catch {
+          console.warn("SSE 데이터를 해석하지 못했습니다", name);
+          return;
+        }
         handlersRef.current[name]?.(data);
       });
     }
-    es.addEventListener("error", () => {
-      failed = true;
-      if (!started) {
-        started = true;
-        onConnectRef.current(true);
-      }
-    });
-    es.addEventListener("open", () => {
-      if (!started) {
-        started = true;
-        failed = false;
-        onConnectRef.current(true);
-      } else if (failed) {
-        failed = false;
-        onConnectRef.current(false);
-      }
-    });
+    const timer = setTimeout(() => handle("timeout"), CONNECT_TIMEOUT_MS);
+    es.addEventListener("error", () => handle("error"));
+    es.addEventListener("open", () => handle("open"));
     // StrictMode의 두 번 마운트에서도 닫힌 연결의 이벤트는 오지 않아 조회가 겹치지 않는다
-    return () => es.close();
+    return () => {
+      clearTimeout(timer);
+      es.close();
+    };
   }, [url]);
 }
