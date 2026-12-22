@@ -1,5 +1,6 @@
 package com.pitchlive.api.relay;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -22,7 +23,8 @@ class UpdateRelayTests {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SseHub hub = mock(SseHub.class);
-    private final UpdateRelay relay = new UpdateRelay(mapper, hub, new SummaryChangeFilter(), new SimpleMeterRegistry());
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final UpdateRelay relay = new UpdateRelay(mapper, hub, new SummaryChangeFilter(), meters);
 
     private String updateJson(int id, long version) {
         var summary = new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0,
@@ -45,5 +47,13 @@ class UpdateRelayTests {
 
         assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
         verify(hub).sendSummary(any());
+    }
+
+    @Test
+    void lagStillRecordedWhenSummarySendFails() {
+        doThrow(new IllegalStateException("boom")).when(hub).sendSummary(any());
+
+        assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
+        assertThat(meters.get("pitchlive.sse.lag").tag("stream", "update").timer().count()).isEqualTo(1);
     }
 }
