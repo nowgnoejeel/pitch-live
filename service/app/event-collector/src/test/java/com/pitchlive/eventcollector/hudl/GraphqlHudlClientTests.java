@@ -1,11 +1,15 @@
 package com.pitchlive.eventcollector.hudl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import com.pitchlive.eventcollector.support.HudlHasura;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,6 +58,42 @@ class GraphqlHudlClientTests {
             assertThat(m.roundTypeName()).isEqualTo("Final");
             assertThat(m.stadiumName()).isEqualTo("Lusail Stadium");
         });
+    }
+
+    @Test
+    void rowWithMissingValuesIsSkippedOthersKept() {
+        insertMatch(11, "2022-11-20", "16:00:00", "Scheduled");
+        insertMatch(12, null, "16:00:00", "Scheduled");
+        insertMatch(13, "2022-11-20", "16:00:00", "Scheduled");
+        hudl.sql("UPDATE live_match SET match_home_team_id = NULL WHERE match_id = 13").update();
+
+        assertThat(client.fetchMatches()).extracting(ScheduledMatch::matchId).containsExactly(11);
+    }
+
+    @Test
+    void stalledHudlTimesOut() throws Exception {
+        HttpServer stalled = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        stalled.createContext("/", exchange -> {
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        stalled.start();
+        try {
+            var props = new HudlProperties("http://localhost:" + stalled.getAddress().getPort() + "/v1/graphql",
+                    HudlHasura.graphqlWsUrl(), HudlHasura.TOKEN_FILE, Duration.ofSeconds(10), Duration.ofMinutes(1),
+                    100, Duration.ofSeconds(3), Duration.ofMillis(500));
+            var client = new GraphqlHudlClient(props);
+            long start = System.nanoTime();
+            assertThatThrownBy(client::fetchMatches).isInstanceOf(RuntimeException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+        } finally {
+            stalled.stop(0);
+        }
     }
 
     @Test
@@ -141,7 +181,7 @@ class GraphqlHudlClientTests {
 
     private static HudlProperties properties(String tokenFile) {
         return new HudlProperties(HudlHasura.graphqlUrl(), HudlHasura.graphqlWsUrl(), tokenFile,
-                Duration.ofSeconds(10), Duration.ofMinutes(1), 100, Duration.ofSeconds(3));
+                Duration.ofSeconds(10), Duration.ofMinutes(1), 100, Duration.ofSeconds(3), Duration.ofSeconds(5));
     }
 
     private static AutoCloseable closeable(Disposable disposable) {

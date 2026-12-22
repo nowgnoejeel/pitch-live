@@ -62,7 +62,7 @@ class HudlPropertiesTests {
     void readsTrimmedToken(@TempDir Path dir) throws Exception {
         Path token = Files.writeString(dir.resolve("token.txt"), "abc.def.ghi\n");
         var properties = new HudlProperties("http://h", "ws://h", token.toString(),
-                Duration.ofSeconds(10), Duration.ofMinutes(1), 100, Duration.ofSeconds(3));
+                Duration.ofSeconds(10), Duration.ofMinutes(1), 100, Duration.ofSeconds(3), Duration.ofSeconds(5));
 
         assertThat(properties.readToken()).isEqualTo("abc.def.ghi");
     }
