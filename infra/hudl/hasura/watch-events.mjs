@@ -33,6 +33,11 @@ ws.addEventListener("message", ({ data }) => {
   if (msg.type === "connection_ack") {
     ws.send(JSON.stringify({ id: "1", type: "subscribe", payload: { query, variables: { id: Number(matchId) } } }));
   } else if (msg.type === "next") {
+    // 실행 중 오류는 next의 errors로 온다: total=0으로 끝내지 않고 알린다
+    if (msg.payload.errors?.length) {
+      console.error("오류:", JSON.stringify(msg.payload.errors));
+      process.exit(1);
+    }
     const rows = msg.payload.data?.live_match_event ?? [];
     const fresh = rows.filter((r) => !seen.has(r.id));
     fresh.forEach((r) => seen.add(r.id));

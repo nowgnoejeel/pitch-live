@@ -151,4 +151,17 @@ describe("pitchRows", () => {
     ]);
     expect(pitchRows(onPitchOf(FORMATIONS[433]), undefined)).toHaveLength(6);
   });
+
+  test("pitchRowsBreaksTiesByPlayerId", () => {
+    // 같은 자리(같은 line·col) 두 선수는 입력 순서와 관계없이 player_id 오름차순
+    const rows = pitchRows(
+      [
+        { position: "goalkeeper", player_id: 1 },
+        { position: "center-forward", player_id: 9 },
+        { position: "center-forward", player_id: 3 },
+      ],
+      undefined,
+    );
+    expect(rows.map((r) => r.map((p) => p.player_id))).toEqual([[1], [3, 9]]);
+  });
 });

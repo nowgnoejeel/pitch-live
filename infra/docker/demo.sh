@@ -4,7 +4,8 @@
 set -euo pipefail
 
 usage() { echo "사용법: demo.sh [배속=20] [matchId...]" >&2; exit 2; }
-is_positive_int() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
+# 1~999,999,999: 서버의 int 범위 안 (더 큰 수는 요청 전에 거절)
+is_positive_int() { [[ "$1" =~ ^[1-9][0-9]{0,8}$ ]]; }
 
 SPEED="${1:-20}"
 shift || true

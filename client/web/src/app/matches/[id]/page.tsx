@@ -253,7 +253,8 @@ function MatchDetail({
               type="button"
               role="tab"
               id={`tab-${t.key}`}
-              aria-controls={`panel-${t.key}`}
+              // 패널은 선택된 탭 것만 렌더하므로 그 탭만 가리킨다
+              aria-controls={tab === t.key ? `panel-${t.key}` : undefined}
               aria-selected={tab === t.key}
               tabIndex={tab === t.key ? 0 : -1}
               className={`${styles.tab} ${tab === t.key ? styles.tabOn : ""}`}

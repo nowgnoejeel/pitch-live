@@ -50,9 +50,13 @@ export interface SubbedOffPlayer {
   minute?: number;
 }
 
-/** 줄 안을 왼쪽→오른쪽(col 오름차순)으로 */
+/** 줄 안을 왼쪽→오른쪽(col 오름차순)으로, 같은 자리면 player_id 오름차순 */
 function byCol(row: OnPitchPlayer[]): OnPitchPlayer[] {
-  return [...row].sort((a, b) => gridCell(a.position).col - gridCell(b.position).col);
+  return [...row].sort(
+    (a, b) =>
+      gridCell(a.position).col - gridCell(b.position).col ||
+      a.player_id - b.player_id,
+  );
 }
 
 /**
@@ -71,7 +75,8 @@ export function pitchRows(
     .sort((a, b) => {
       const ca = gridCell(a.position);
       const cb = gridCell(b.position);
-      return ca.line - cb.line || ca.col - cb.col;
+      // 같은 자리면 player_id 순: 포메이션으로 자를 때도 입력 순서에 따라 바뀌지 않게
+      return ca.line - cb.line || ca.col - cb.col || a.player_id - b.player_id;
     });
 
   const digits =

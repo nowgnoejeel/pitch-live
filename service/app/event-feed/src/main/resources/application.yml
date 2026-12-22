@@ -18,6 +18,9 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        # 강제 종료된 멤버가 그룹에 남는 시간 (기본 45초). 집계와 같게 10초 → reset.sh 그룹 삭제가 막히지 않음
+        "[session.timeout.ms]": 10000
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
