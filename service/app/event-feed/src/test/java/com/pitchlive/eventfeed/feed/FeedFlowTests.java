@@ -35,10 +35,13 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -54,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** raw 토픽 소비 → 상태 적용 → Redis·Postgres 저장 → match-updates 발행을 컨테이너로 확인한다. */
 @SpringBootTest(properties = "pitchlive.feed.retry-interval=50ms")
+@ExtendWith(OutputCaptureExtension.class)
 class FeedFlowTests {
 
     @ServiceConnection
@@ -259,12 +263,12 @@ class FeedFlowTests {
     }
 
     @Test
-    void redisOutageLongerThanDefaultRetriesLosesNothing() {
+    void redisOutageLongerThanDefaultRetriesLosesNothing(CapturedOutput output) {
         int m = NEXT_MATCH_ID.incrementAndGet();
         AtomicInteger failures = new AtomicInteger();
         // 첫 레코드 하나가 기본 한도(10번 시도)보다 많이 실패한다. 한 토픽만 써서 실패가 여러 레코드로 나뉘지 않게 한다
         doAnswer(call -> {
-            if (failures.getAndIncrement() < 15) {
+            if (failures.getAndIncrement() < 12) {
                 throw new RedisConnectionFailureException("테스트 장애");
             }
             return call.callRealMethod();
@@ -272,12 +276,17 @@ class FeedFlowTests {
 
         produce(ev(m, 1, 1, "half-start").minute(0).build());
         produce(ev(m, 1, 30, "shot").goal(10, 20).player(7).minute(12).build());
-        awaitUpdate(m, FeedFlowTests::isGoal);
+        // 재시도 한 번에 간격 외에 약 0.5초(poll 대기)가 더 걸린다
+        await().atMost(Duration.ofSeconds(30)).until(() -> updates(m).stream().anyMatch(FeedFlowTests::isGoal));
 
-        assertThat(failures.get()).isGreaterThan(15);
+        assertThat(failures.get()).isGreaterThan(12);
         List<MatchUpdate> ups = updates(m);
         assertThat(ups).extracting(MatchUpdate::version).containsExactly(1L, 2L);
         assertThat(ups).extracting(u -> u.timelineEntry().kind())
                 .containsExactly(TimelineKind.PERIOD_START, TimelineKind.GOAL);
+        // 끝없이 재시도하므로 무엇이 문제인지 로그로 알 수 있어야 한다. 매번 남기지는 않는다(1번째와 10번째)
+        assertThat(output.getOut().lines().filter(l -> l.contains("WARN") && l.contains("테스트 장애")))
+                .hasSize(2)
+                .allMatch(l -> l.contains(Topics.MATCH_EVENTS_RAW));
     }
 }
