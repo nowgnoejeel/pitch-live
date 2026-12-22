@@ -97,6 +97,11 @@ public final class MatchFeedState {
         }
         appliedPeriod = e.period();
         appliedIndex = e.index();
+        String name = e.name();
+        if (finished() && ("half-start".equals(name) || "half-end".equals(name))) {
+            // 종료 뒤의 기간 경계는 기간 집합·시각에도 반영하지 않고 갱신 없이 버린다.
+            return List.of();
+        }
 
         initTeams(e);
         if (e.minute() != null) {
@@ -107,23 +112,18 @@ public final class MatchFeedState {
         boolean summaryChanged = false;
         boolean lineupChanged = false;
         TimelineEntry entry = null;
-        String name = e.name();
 
         if ("starting-xi".equals(name)) {
             lineupChanged = setStartingXi(e);
         } else if ("half-start".equals(name)) {
             if (startedPeriods.add(e.period())) {
-                if (!finished()) {
-                    status = MatchStatus.LIVE;
-                    period = e.period();
-                }
+                status = MatchStatus.LIVE;
+                period = e.period();
                 entry = entry(e, TimelineKind.PERIOD_START);
             }
         } else if ("half-end".equals(name)) {
             if (endedPeriods.add(e.period())) {
-                if (!finished()) {
-                    status = e.nextPeriod() == null ? MatchStatus.FINISHED : MatchStatus.BREAK;
-                }
+                status = e.nextPeriod() == null ? MatchStatus.FINISHED : MatchStatus.BREAK;
                 entry = entry(e, TimelineKind.PERIOD_END);
             }
         } else {

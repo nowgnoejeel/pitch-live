@@ -87,6 +87,31 @@ class MatchFeedStateTests {
     }
 
     @Test
+    void boundariesAfterFinishedAreIgnored() {
+        var s = started();
+        s.apply(event(2, 90, "half-end").team(10, 20).minute(90).build());
+        assertThat(s.finished()).isTrue();
+        var before = s.snapshot();
+        assertThat(s.apply(event(3, 1, "half-start").team(10, 20).minute(90).build())).isEmpty();
+        assertThat(s.apply(event(3, 2, "half-end").team(10, 20).minute(105).build())).isEmpty();
+        assertThat(s.snapshot().timeline()).isEqualTo(before.timeline());
+        assertThat(s.snapshot().summary()).isEqualTo(before.summary());
+        assertThat(s.snapshot().version()).isEqualTo(before.version());
+    }
+
+    @Test
+    void boundariesAfterRestoredFinishedAreIgnored() {
+        var s = started();
+        s.apply(event(2, 90, "half-end").team(10, 20).minute(90).build());
+        var restored = MatchFeedState.from(s.snapshot());
+        assertThat(restored.apply(event(3, 1, "half-start").team(10, 20).minute(90).build())).isEmpty();
+        assertThat(restored.apply(event(3, 2, "half-end").team(10, 20).minute(105).build())).isEmpty();
+        assertThat(restored.snapshot().timeline()).isEqualTo(s.snapshot().timeline());
+        assertThat(restored.snapshot().summary()).isEqualTo(s.snapshot().summary());
+        assertThat(restored.snapshot().version()).isEqualTo(s.snapshot().version());
+    }
+
+    @Test
     void shootoutCountsSeparatelyAndFinishesAfterPeriodFive() {
         var s = started();
         s.apply(event(4, 1, "half-end").nextPeriod(5).team(10, 20).minute(120).build());
