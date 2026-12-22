@@ -9,6 +9,8 @@ COMPOSE=(docker compose -f "$DIR/docker-compose.yml")
 APPS=(console-api event-collector event-feed event-aggregator api)
 KAFKA_BIN=/opt/kafka/bin
 TOPIC_REGEX='^(hudl\..*|pitchlive\..*|event-aggregator-.*)$'
+# kafka-topics.sh --topic 정규식은 토픽 이름 전체와 맞춰 본다(^·$ 없이 같은 대상)
+KAFKA_TOPIC_REGEX='hudl\..*|pitchlive\..*|event-aggregator-.*'
 GROUPS_TO_DELETE=(event-feed event-aggregator api)
 START=$SECONDS
 
@@ -24,13 +26,9 @@ step "Hudl 테이블 비우기"
 psql_hudl -c 'TRUNCATE live_match_event, live_lineup, live_match'
 
 step "Kafka 토픽 삭제"
-# 있는 토픽만 지운다. 목록 조회나 삭제가 실패하면 멈춘다 (|| true는 grep의 "맞는 줄 없음"에만)
+# 정규식 한 번으로 지운다(조회-삭제 사이 경합 없음). 맞는 토픽이 없으면 --if-exists로 그냥 넘어가고, 실패하면 멈춘다
 list_topics() { kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --list; }
-all_topics="$(list_topics)"
-topics="$(grep -E "$TOPIC_REGEX" <<<"$all_topics" || true)"
-for t in $topics; do
-  kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --topic "$t"
-done
+kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --if-exists --topic "$KAFKA_TOPIC_REGEX"
 
 step "Kafka 컨슈머 그룹 삭제"
 existing_groups="$(kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --list)"
@@ -40,7 +38,7 @@ for g in $existing_groups; do
     api-*) ;;
     *) printf '%s\n' "${GROUPS_TO_DELETE[@]}" | grep -qx -- "$g" || continue ;;
   esac
-  # 강제 종료된 앱의 멤버는 세션이 끝날 때까지(집계 10초) 그룹에 남아 삭제가 실패한다 → 15초까지 다시 시도.
+  # 강제 종료된 앱의 멤버는 세션이 끝날 때까지(모든 앱 10초) 그룹에 남아 삭제가 실패한다 → 15초까지 다시 시도.
   # 이 도구는 삭제가 실패해도 종료 코드 0을 내므로 출력으로 판정한다
   deadline=$((SECONDS + 15))
   while :; do
@@ -48,16 +46,17 @@ for g in $existing_groups; do
     case "$out" in
       *"was successful"*) break ;;
       *GroupIdNotFoundException*) break ;;  # 목록 조회 뒤 브로커가 빈 그룹을 먼저 정리함
-      *GroupNotEmptyException*) ;;
+      # 멤버가 남음, 또는 코디네이터 일시 오류(브로커 시작·이동 직후)
+      *GroupNotEmptyException*|*CoordinatorNotAvailableException*|*NotCoordinatorException*|*CoordinatorLoadInProgressException*) ;;
       *) echo "$out" >&2; echo "그룹 $g 삭제 실패" >&2; exit 1 ;;
     esac
     if [ "$SECONDS" -ge "$deadline" ]; then
       echo "$out" >&2
-      echo "그룹 $g 삭제 실패: 앱이 아직 그룹에 남아 있습니다" >&2
-      echo "  → 강제 종료된 앱은 세션이 끝날 때까지(최대 45초) 기다리고, bootRun으로 띄운 앱은 멈춘 뒤 reset.sh를 다시 실행하세요." >&2
+      echo "그룹 $g 삭제 실패: 앱이 아직 그룹에 남아 있거나 코디네이터가 준비되지 않았습니다" >&2
+      echo "  → 강제 종료된 앱은 세션이 끝날 때까지(최대 10초) 기다리고, bootRun으로 띄운 앱은 멈춘 뒤 reset.sh를 다시 실행하세요." >&2
       exit 1
     fi
-    echo "  그룹 $g 삭제 대기 (멤버 남음), 1초 뒤 다시 시도"
+    echo "  그룹 $g 삭제 대기 (멤버 남음 또는 코디네이터 준비 중), 1초 뒤 다시 시도"
     sleep 1
   done
 done
