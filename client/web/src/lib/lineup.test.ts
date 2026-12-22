@@ -22,12 +22,15 @@ const POSITIONS = [
 ];
 
 function team(): TeamLineup {
-  return {
-    team_id: 1,
-    starting_xi: Array.from({ length: 11 }, (_, i) => ({
+  const slots = () =>
+    Array.from({ length: 11 }, (_, i) => ({
       position: POSITIONS[i],
       player_id: i + 1,
-    })),
+    }));
+  return {
+    team_id: 1,
+    starting_xi: slots(),
+    on_pitch: slots(),
     substitutions: [],
   };
 }
@@ -50,6 +53,7 @@ describe("lineup", () => {
       { period: 2, minute: 60, player_off_id: 1, player_on_id: 20 },
       { period: 2, minute: 80, player_off_id: 20, player_on_id: 21 },
     ];
+    t.on_pitch[0].player_id = 21;
     const r = currentLineup(t);
     expect(r.onPitch).toHaveLength(11);
     expect(r.onPitch[0]).toEqual({ position: "goalkeeper", player_id: 21, subbed_in_minute: 80 });
@@ -63,10 +67,40 @@ describe("lineup", () => {
   test("currentLineup removes the slot when nobody comes on", () => {
     const t = team();
     t.substitutions = [{ period: 2, minute: 70, player_off_id: 3 }];
+    t.on_pitch = t.on_pitch.filter((s) => s.player_id !== 3);
     const r = currentLineup(t);
     expect(r.onPitch).toHaveLength(10);
     expect(r.onPitch.some((s) => s.player_id === 3)).toBe(false);
     expect(r.subbedOff).toEqual([{ player_id: 3, minute: 70 }]);
+  });
+
+  test("currentLineupFollowsTacticalShift", () => {
+    const t = team();
+    t.substitutions = [{ period: 2, minute: 60, player_off_id: 1, player_on_id: 20 }];
+    // 전술 변경 명단: 선발과 순서·포지션이 다르고 교체로 들어온 20이 있다
+    t.on_pitch = [
+      { position: "center-back", player_id: 20 },
+      { position: "goalkeeper", player_id: 3 },
+      { position: "left-wing", player_id: 2 },
+    ];
+    expect(currentLineup(t).onPitch).toEqual([
+      { position: "center-back", player_id: 20, subbed_in_minute: 60 },
+      { position: "goalkeeper", player_id: 3 },
+      { position: "left-wing", player_id: 2 },
+    ]);
+  });
+
+  test("benchExcludesPlayersOnPitch", () => {
+    const t = team();
+    t.starting_xi = [];
+    t.on_pitch = [{ position: "goalkeeper", player_id: 5 }];
+    const mk = (id: number): LineupPlayer => ({
+      team_id: 1,
+      team_name: "T",
+      player_id: id,
+      player_name: `P${id}`,
+    });
+    expect(bench(t, [mk(5), mk(6)]).map((p) => p.player_id)).toEqual([6]);
   });
 
   test("bench excludes starters and subs", () => {

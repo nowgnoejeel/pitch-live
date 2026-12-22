@@ -71,6 +71,8 @@ export interface TeamLineup {
   team_id: number;
   formation?: string;
   starting_xi: LineupSlot[];
+  /** 교체와 전술 변경을 반영한 지금 자리 */
+  on_pitch: LineupSlot[];
   substitutions: SubstitutionRecord[];
 }
 
