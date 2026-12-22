@@ -49,8 +49,8 @@ public class FeedService {
         // 갱신 없는 이벤트는 다시 적용해도 상태가 같으므로 저장하지 않는다
         if (!updates.isEmpty()) {
             // 스냅샷을 먼저 저장해야 갱신을 받은 소비자가 스냅샷 version 이후로 이어 붙일 수 있다
-            snapshots.save(state.snapshot());
-            updates.forEach(publisher::publish);
+            snapshots.save(state.snapshot(), updates);
+            publisher.publish(updates);
             // 종료 저장은 진행 중 → 종료 전이 시점에만 한다
             if (!wasFinished && state.finished()) {
                 results.save(state.snapshot(), Instant.now());
