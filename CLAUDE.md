@@ -42,7 +42,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 용어: "관리자" 대신 "콘솔"로 통일 (콘솔 API, 경로 `/console/*`)
 
 ## 빌드·실행
-- 버전: Java 25, Gradle 9.9.4(Groovy DSL), Spring Boot 4.2.0. 버전 번호는 `service/gradle/libs.versions.toml` 한곳에서 관리
+- 버전: Java 25, Gradle 9.9.4(Groovy DSL), Spring Boot 4.2.0. 버전 번호는 `service/gradle/libs.versions.toml` 한곳에서 관리(예외: foojay 플러그인은 `service/settings.gradle`)
 - 빌드·테스트: `cd service && ./gradlew build`
 - 인프라: `docker compose -f infra/docker/docker-compose.yml up -d` (Kafka 호스트 접속 `localhost:9094`, 내부 `kafka:9092`)
 - 앱 포트: api 8080, console-api 8081, event-collector 8082, event-feed 8083, event-aggregator 8084

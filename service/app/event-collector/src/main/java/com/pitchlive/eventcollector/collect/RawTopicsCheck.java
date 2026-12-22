@@ -2,6 +2,7 @@ package com.pitchlive.eventcollector.collect;
 
 import com.pitchlive.common.kafka.Topics;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -46,27 +47,44 @@ public class RawTopicsCheck implements SmartLifecycle {
         Map<String, Object> config = new HashMap<>(admin.getConfigurationProperties());
         config.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
         config.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
+        List<String> missing;
         Admin client = null;
         try {
             client = Admin.create(config);
-            client.describeTopics(List.of(topics)).allTopicNames().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            missing = missingTopics(client, topics);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw unreachable(topics, e);
-        } catch (ExecutionException e) {
-            throw e.getCause() instanceof UnknownTopicOrPartitionException ? missing(topics, e) : unreachable(topics, e);
-        } catch (TimeoutException | RuntimeException e) {
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
             throw unreachable(topics, e);
         } finally {
             if (client != null) {
                 client.close(CLOSE_TIMEOUT);
             }
         }
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("Kafka 토픽이 없음: " + missing
+                    + " — docker compose -f infra/docker/docker-compose.yml run --rm kafka-init 먼저 실행");
+        }
     }
 
-    private static IllegalStateException missing(String[] topics, Exception cause) {
-        return new IllegalStateException("Kafka 토픽이 없음: " + Arrays.toString(topics)
-                + " — docker compose -f infra/docker/docker-compose.yml run --rm kafka-init 먼저 실행", cause);
+    /** 없는 토픽 이름을 인자 순서대로 모은다. 제한 시간은 토픽마다가 아니라 전체에 한 번 적용한다. */
+    private static List<String> missingTopics(Admin client, String... topics)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        var results = client.describeTopics(List.of(topics)).topicNameValues();
+        long deadline = System.nanoTime() + TIMEOUT.toNanos();
+        List<String> missing = new ArrayList<>();
+        for (String topic : topics) {
+            try {
+                results.get(topic).get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            } catch (ExecutionException e) {
+                if (!(e.getCause() instanceof UnknownTopicOrPartitionException)) {
+                    throw e;
+                }
+                missing.add(topic);
+            }
+        }
+        return missing;
     }
 
     private static IllegalStateException unreachable(String[] topics, Exception cause) {
