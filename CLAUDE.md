@@ -31,7 +31,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 스택: Java + Spring Boot, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
 - Hudl: 실제 Hasura + Postgres. console-api(재생기+콘솔 API)가 변환 파일(infra/hudl/event)을 직접 읽어 시각·배속에 맞춰 이벤트 행 삽입
 - 변환기: Python (infra/hudl/event-converter). 변환 파일·원본은 git 제외(StatsBomb 약관)
-- 이벤트 정정(수정·삭제, VAR 번복) 없음. 장애 상황 없음 가정
+- 이벤트 정정(수정·삭제, VAR 번복) 없음. Hudl(외부 공급자) 장애 없음 가정, 서비스 내부 장애 대응은 일부만 구현
 - 실행: 로컬 docker compose (공개 배포는 추후 Cloudflare Tunnel, 범위 밖)
 - 화면: 경기 목록 스코어보드(LIVE/예정/종료) + 탭형 상세(타임라인/통계/라인업)
 
