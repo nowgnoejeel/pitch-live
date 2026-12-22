@@ -1,14 +1,17 @@
 package com.pitchlive.eventaggregator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.pitchlive.eventaggregator.support.AggregatorIntegrationTest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.config.StreamsBuilderFactoryBean;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.kafka.config.StreamsBuilderFactoryBean;
+import org.springframework.kafka.config.StreamsBuilderFactoryBeanConfigurer;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 @AutoConfigureMockMvc
@@ -40,9 +43,11 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
     }
 
     @Test
-    void leavesGroupOnClose() {
-        // 정상 종료 때 그룹을 떠나야 재시작 직후 바로 파티션이 배정된다
-        assertThat(ReflectionTestUtils.getField(streamsFactory, "leaveGroupOnClose")).isEqualTo(true);
+    void leavesGroupOnClose(@Autowired List<StreamsBuilderFactoryBeanConfigurer> configurers) {
+        // 정상 종료 때 그룹을 떠나야 재시작 직후 바로 파티션이 배정된다. Boot가 모든 configurer를 팩토리에 적용한다
+        StreamsBuilderFactoryBean fb = mock(StreamsBuilderFactoryBean.class);
+        configurers.forEach(c -> c.configure(fb));
+        verify(fb).setLeaveGroupOnClose(true);
     }
 
     @Test

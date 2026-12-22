@@ -1,7 +1,7 @@
 """정답 계산기 테스트. 데이터는 손으로 만든 합성 값이다 (Open Data 내용 아님)."""
 import unittest
 
-from stats_oracle import compute_stats
+from stats_oracle import _percent, compute_stats
 
 HOME, AWAY = 100, 200
 
@@ -56,3 +56,8 @@ class StatsOracleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_percent_rounds_half_to_even(self):
+        # 12.5 → 12 (Java Math.rint와 같은 반올림 짝수)
+        self.assertEqual(_percent(1, 8), 12)
+        self.assertEqual(_percent(3, 8), 38)
