@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,22 +34,28 @@ public class SseHub {
     public SseEmitter subscribeList() {
         var emitter = new SseEmitter(0L);
         listEmitters.add(emitter);
-        Runnable remove = () -> listEmitters.remove(emitter);
-        register(emitter, remove);
+        register(emitter, () -> listEmitters.remove(emitter));
         return emitter;
     }
 
     public SseEmitter subscribeMatch(int matchId) {
         var emitter = new SseEmitter(0L);
-        matchEmitters.computeIfAbsent(matchId, k -> new CopyOnWriteArrayList<>()).add(emitter);
-        Runnable remove = () -> {
-            var list = matchEmitters.get(matchId);
-            if (list != null) {
-                list.remove(emitter);
-            }
-        };
-        register(emitter, remove);
+        // 추가·제거를 경기 단위로 원자적으로 한다: 마지막 연결이 나가며 목록을 지우는 순간 들어온 연결도 잃지 않는다
+        matchEmitters.compute(matchId, (k, list) -> {
+            var l = list == null ? new CopyOnWriteArrayList<SseEmitter>() : list;
+            l.add(emitter);
+            return l;
+        });
+        register(emitter, () -> removeMatchEmitter(matchId, emitter));
         return emitter;
+    }
+
+    /** 경기 구독자 하나를 지우고, 목록이 비면 경기 항목도 지운다. */
+    private void removeMatchEmitter(int matchId, SseEmitter emitter) {
+        matchEmitters.computeIfPresent(matchId, (k, list) -> {
+            list.remove(emitter);
+            return list.isEmpty() ? null : list;
+        });
     }
 
     private void register(SseEmitter emitter, Runnable remove) {
@@ -66,14 +73,15 @@ public class SseHub {
     }
 
     public void sendSummary(MatchSummary s) {
-        broadcast(listEmitters, () -> SseEmitter.event().name("summary").data(s, MediaType.APPLICATION_JSON));
+        broadcast(listEmitters, () -> SseEmitter.event().name("summary").data(s, MediaType.APPLICATION_JSON),
+                listEmitters::remove);
     }
 
     public void sendUpdate(MatchUpdate u) {
         var list = matchEmitters.get(u.matchId());
         if (list != null) {
             broadcast(list, () -> SseEmitter.event().name("update").id(String.valueOf(u.version()))
-                    .data(u, MediaType.APPLICATION_JSON));
+                    .data(u, MediaType.APPLICATION_JSON), e -> removeMatchEmitter(u.matchId(), e));
         }
     }
 
@@ -81,15 +89,16 @@ public class SseHub {
         var list = matchEmitters.get(s.matchId());
         if (list != null) {
             var display = StatsDisplay.forDisplay(s);
-            broadcast(list, () -> SseEmitter.event().name("stats").data(display, MediaType.APPLICATION_JSON));
+            broadcast(list, () -> SseEmitter.event().name("stats").data(display, MediaType.APPLICATION_JSON),
+                    e -> removeMatchEmitter(s.matchId(), e));
         }
     }
 
     @Scheduled(fixedDelayString = "${pitchlive.sse.heartbeat}")
     void heartbeat() {
         Supplier<SseEmitter.SseEventBuilder> ping = () -> SseEmitter.event().comment("ping");
-        broadcast(listEmitters, ping);
-        matchEmitters.values().forEach(list -> broadcast(list, ping));
+        broadcast(listEmitters, ping, listEmitters::remove);
+        matchEmitters.forEach((matchId, list) -> broadcast(list, ping, e -> removeMatchEmitter(matchId, e)));
     }
 
     /** 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다. */
@@ -112,13 +121,19 @@ public class SseHub {
         return listEmitters.size() + matchEmitters.values().stream().mapToInt(List::size).sum();
     }
 
-    private void broadcast(CopyOnWriteArrayList<SseEmitter> emitters, Supplier<SseEmitter.SseEventBuilder> event) {
+    /** 구독자가 있는 경기 수. 마지막 구독자가 나간 경기는 세지 않는다. */
+    public int matchStreamCount() {
+        return matchEmitters.size();
+    }
+
+    private void broadcast(List<SseEmitter> emitters, Supplier<SseEmitter.SseEventBuilder> event,
+            Consumer<SseEmitter> remove) {
         // 빌더는 build()마다 상태가 바뀌므로 emitter마다 새로 만든다
         for (var emitter : emitters) {
             try {
                 emitter.send(event.get());
             } catch (IOException | IllegalStateException e) {
-                emitters.remove(emitter);
+                remove.accept(emitter);
                 try {
                     emitter.completeWithError(e);
                 } catch (RuntimeException ignored) {
@@ -126,7 +141,7 @@ public class SseHub {
                 }
             } catch (RuntimeException e) {
                 log.warn("SSE 송신 실패", e);
-                emitters.remove(emitter);
+                remove.accept(emitter);
                 try {
                     emitter.completeWithError(e);
                 } catch (RuntimeException ignored) {
