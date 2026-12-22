@@ -9,7 +9,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 
 /**
  * 팀 라인업. formation은 현재 포메이션, startingXi는 선발 명단, onPitch는 교체와 전술 변경을 반영한 지금 자리다.
- * onPitch가 없는 예전 스냅샷은 선발 명단으로 채워 읽는다.
+ * onPitch가 없는 예전 스냅샷은 선발 명단에 교체 기록을 적용해 채운다.
  */
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -24,6 +24,11 @@ public record TeamLineup(
     public TeamLineup {
         if (onPitch == null) {
             onPitch = startingXi;
+            if (startingXi != null && substitutions != null) {
+                for (SubstitutionRecord sub : substitutions) {
+                    onPitch = sub.applyTo(onPitch);
+                }
+            }
         }
     }
 }

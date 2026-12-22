@@ -214,22 +214,10 @@ public final class MatchFeedState {
         int i = lineupIndex(e.teamId());
         TeamLineup cur = lineupOrEmpty(i, e.teamId());
         List<SubstitutionRecord> subs = new ArrayList<>(cur.substitutions());
-        subs.add(new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId()));
+        SubstitutionRecord sub = new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId());
+        subs.add(sub);
         return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(),
-                replaceOnPitch(cur.onPitch(), e.playerId(), e.replacementId()), List.copyOf(subs)));
-    }
-
-    /** 나간 선수의 자리에 들어온 선수를 넣는다. 들어온 선수가 없으면 자리를 비우고, 나간 선수가 없으면 그대로 둔다. */
-    private static List<LineupSlot> replaceOnPitch(List<LineupSlot> onPitch, int offId, Integer onId) {
-        List<LineupSlot> next = new ArrayList<>();
-        for (LineupSlot slot : onPitch) {
-            if (slot.playerId() != offId) {
-                next.add(slot);
-            } else if (onId != null) {
-                next.add(new LineupSlot(slot.position(), onId));
-            }
-        }
-        return List.copyOf(next);
+                sub.applyTo(cur.onPitch()), List.copyOf(subs)));
     }
 
     /** 전술 변경: 포메이션과 지금 자리를 통째로 바꾼다. 이벤트에 없는 값은 유지한다. */

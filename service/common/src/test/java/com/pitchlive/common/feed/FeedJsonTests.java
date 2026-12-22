@@ -58,6 +58,21 @@ class FeedJsonTests {
     }
 
     @Test
+    void appliesSubstitutionsToSnapshotWrittenBeforeOnPitch() {
+        TeamLineup lineup = JSON.readValue("""
+                {"team_id":100,"formation":433,
+                 "starting_xi":[{"position":"goalkeeper","player_id":1},{"position":"left-back","player_id":2},
+                                {"position":"striker","player_id":3}],
+                 "substitutions":[{"period":2,"minute":60,"player_off_id":2,"player_on_id":20},
+                                  {"period":2,"minute":70,"player_off_id":3},
+                                  {"period":2,"minute":80,"player_off_id":20,"player_on_id":21}]}""",
+                TeamLineup.class);
+
+        assertThat(lineup.onPitch()).containsExactly(new LineupSlot("goalkeeper", 1), new LineupSlot("left-back", 21));
+        assertThat(lineup.startingXi()).hasSize(3);
+    }
+
+    @Test
     void updateOmitsAbsentParts() {
         MatchUpdate update = new MatchUpdate(7, 43L, UpdateKind.SUMMARY, summary(), null, null, null, null);
 
