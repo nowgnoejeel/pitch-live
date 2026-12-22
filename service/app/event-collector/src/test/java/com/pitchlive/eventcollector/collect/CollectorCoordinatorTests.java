@@ -1,0 +1,311 @@
+package com.pitchlive.eventcollector.collect;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.common.kafka.PitchliveHeaders;
+import com.pitchlive.common.kafka.Topics;
+import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
+import com.pitchlive.eventcollector.support.FakeHudlClient;
+import com.pitchlive.eventcollector.support.PitchlivePostgres;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 일정 확인 → 구독 조정 → raw 토픽 발행을 Kafka·Postgres 컨테이너와 가짜 Hudl로 확인한다. */
+@SpringBootTest(properties = {
+        // 주기 작업이 테스트 도중 돌지 않도록 하고 poll()을 직접 부른다
+        "hudl.poll-interval=1h",
+        "hudl.poll-initial-delay=1h",
+        "hudl.close-grace=2s"})
+class CollectorCoordinatorTests {
+
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = PitchlivePostgres.CONTAINER;
+
+    @ServiceConnection
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+
+    static {
+        KAFKA.start();
+    }
+
+    @TestConfiguration
+    static class Config {
+
+        @Bean
+        @Primary
+        FakeHudlClient fakeHudlClient() {
+            return new FakeHudlClient();
+        }
+
+        /** 운영 브로커는 자동 생성이 꺼져 있으므로 테스트도 토픽을 직접 만든다 (create-topics.sh와 같은 파티션 수). */
+        @Bean
+        NewTopic matchEventsRaw() {
+            return TopicBuilder.name(Topics.MATCH_EVENTS_RAW).partitions(6).replicas(1).build();
+        }
+
+        @Bean
+        NewTopic lineupsRaw() {
+            return TopicBuilder.name(Topics.LINEUPS_RAW).partitions(6).replicas(1).build();
+        }
+    }
+
+    @Autowired
+    CollectorCoordinator coordinator;
+
+    @Autowired
+    FakeHudlClient fake;
+
+    @Autowired
+    MatchScheduleRepository repo;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    KafkaTemplate<String, String> kafka;
+
+    @Autowired
+    KafkaConnectionDetails kafkaConnection;
+
+    @Autowired
+    JsonMapper json;
+
+    @Autowired
+    MeterRegistry meters;
+
+    private final Instant now = Instant.now();
+
+    /** 테스트 시작 시점의 토픽 끝 위치. 이전 테스트가 남긴 레코드는 읽지 않는다. */
+    private final Map<TopicPartition, Long> start = new HashMap<>();
+
+    private KafkaConsumer<String, String> consumer;
+
+    @BeforeEach
+    void setUp() {
+        jdbc.sql("TRUNCATE match").update();
+        fake.schedule();
+        Map<String, Object> config = Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafkaConnection.getBootstrapServers()),
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        consumer = new KafkaConsumer<>(config);
+        for (String topic : List.of(Topics.MATCH_EVENTS_RAW, Topics.LINEUPS_RAW)) {
+            List<TopicPartition> partitions = consumer.partitionsFor(topic).stream()
+                    .map(p -> new TopicPartition(topic, p.partition()))
+                    .toList();
+            start.putAll(consumer.endOffsets(partitions));
+        }
+    }
+
+    /** 남은 구독을 모두 닫는다 (컨텍스트를 공유하므로 다음 테스트에 상태를 넘기지 않는다). */
+    @AfterEach
+    void tearDown() {
+        fake.finishAll();
+        coordinator.poll();
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        consumer.close();
+    }
+
+    @Test
+    void publishesLineupThenDedupedEventsInOrder() {
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+        coordinator.poll();
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+        fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
+
+        assertThat(readAll(Topics.LINEUPS_RAW)).singleElement().satisfies(r -> {
+            assertThat(r.key()).isEqualTo("1");
+            assertThat(json.readTree(r.value()).get("match_id").asInt()).isEqualTo(1);
+            assertThat(json.readTree(r.value()).get("players")).hasSize(1);
+        });
+        List<ConsumerRecord<String, String>> events = readAll(Topics.MATCH_EVENTS_RAW);
+        assertThat(events).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
+        assertThat(events).extracting(ConsumerRecord::key).containsOnly("1");
+        assertThat(events).allSatisfy(r -> {
+            var header = r.headers().lastHeader(PitchliveHeaders.COLLECTED_AT);
+            assertThat(header).isNotNull();
+            long collectedAt = Long.parseLong(new String(header.value(), StandardCharsets.UTF_8));
+            assertThat(collectedAt).isBetween(now.toEpochMilli(), Instant.now().toEpochMilli());
+        });
+        assertThat(meters.find("pitchlive.collector.receive.lag").timer()).isNotNull()
+                .satisfies(t -> assertThat(t.count()).isPositive());
+        // p95 백분위 게이지가 설정대로 등록됐는지 확인
+        assertThat(meters.find("pitchlive.collector.receive.lag.percentile").tag("phi", "0.95").gauge()).isNotNull();
+    }
+
+    @Test
+    void pollContinuesAfterFetchFailure() {
+        fake.schedule(match(1, now.plus(Duration.ofMinutes(5)), "Scheduled"));
+        fake.failNextFetch();
+        coordinator.poll();
+        assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isZero();
+
+        coordinator.poll();
+        assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void subscribeAfterCloseAllIsDisposed() {
+        coordinator.closeAll();
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void closeAllDuringSubscribeLeavesNoSubscription() {
+        // poll이 구독을 여는 도중 종료가 시작된다: closeAll은 아직 목록에 없는 이 구독을 보지 못한다
+        fake.onSubscribe(coordinator::closeAll);
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void closeAllDisposesSubscriptions() {
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isTrue();
+
+        coordinator.closeAll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    void doesNotSubscribeEarlierThanOneMinute() {
+        fake.schedule(match(1, now.plus(Duration.ofMinutes(5)), "Scheduled"));
+        coordinator.poll();
+
+        assertThat(coordinator.activeSubscriptions()).isZero();
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Scheduled");
+    }
+
+    @Test
+    void subscribesImmediatelyWhenAlreadyInPlay() {
+        fake.schedule(match(1, now.minus(Duration.ofMinutes(10)), "InPlay"));
+        coordinator.poll();
+
+        assertThat(coordinator.activeSubscriptions()).isEqualTo(1);
+        fake.emit(1, List.of(e(1, 5), e(1, 4), e(1, 3)));
+        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(3, 4, 5);
+    }
+
+    @Test
+    void publishesWindowArrivingWithinGrace() {
+        fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "InPlay"));
+        coordinator.poll();
+        fake.emit(1, List.of(e(1, 1)));
+
+        fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "Played"));
+        coordinator.poll();
+        coordinator.poll(); // 해제 예약은 한 번만
+        assertThat(fake.subscribed(1)).as("해제 예약 뒤에도 grace 동안은 구독 유지").isTrue();
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+
+        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
+    }
+
+    @Test
+    void twoMatchesPublishIndependently() {
+        fake.schedule(match(1, now, "InPlay"), match(2, now, "InPlay"));
+        coordinator.poll();
+        assertThat(coordinator.activeSubscriptions()).isEqualTo(2);
+
+        // e()는 경기와 상관없이 index로 UUID를 만든다: 경기 간 id가 겹쳐도 각자 발행돼야 한다
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+        fake.emit(2, List.of(e(2, 1)));
+        fake.emit(2, List.of(e(2, 2), e(2, 1)));
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+
+        List<ConsumerRecord<String, String>> events = readAll(Topics.MATCH_EVENTS_RAW);
+        assertThat(events).filteredOn(r -> r.key().equals("1"))
+                .extracting(r -> index(r.value())).containsExactly(1, 2);
+        assertThat(events).filteredOn(r -> r.key().equals("2"))
+                .extracting(r -> index(r.value())).containsExactly(1, 2);
+        assertThat(events).allSatisfy(r ->
+                assertThat(json.readTree(r.value()).get("match_id").asString()).isEqualTo(r.key()));
+        assertThat(readAll(Topics.LINEUPS_RAW)).extracting(ConsumerRecord::key)
+                .containsExactlyInAnyOrder("1", "2");
+    }
+
+    private static ScheduledMatch match(int id, Instant kickoff, String status) {
+        return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", kickoff, status, 43, 106, "Group Stage", "Lusail");
+    }
+
+    /** period 1의 index번 이벤트. id는 index로만 정해진다(경기 무관). */
+    private static LiveMatchEvent e(int matchId, int index) {
+        return new LiveMatchEvent(new UUID(0, index), matchId, 1, index, 0, index, null, null, "Pass", null, null,
+                10, 20, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    private int index(String value) {
+        return json.readTree(value).get("index").asInt();
+    }
+
+    /** 보낸 레코드를 모두 내보낸 뒤, 테스트 시작 이후 토픽에 쌓인 레코드를 파티션·오프셋 순으로 읽는다. */
+    private List<ConsumerRecord<String, String>> readAll(String topic) {
+        kafka.flush();
+        List<TopicPartition> partitions = start.keySet().stream().filter(tp -> tp.topic().equals(topic)).toList();
+        Map<TopicPartition, Long> end = consumer.endOffsets(partitions);
+        consumer.assign(partitions);
+        partitions.forEach(tp -> consumer.seek(tp, start.get(tp)));
+        List<ConsumerRecord<String, String>> records = new ArrayList<>();
+        await().atMost(Duration.ofSeconds(10)).until(() -> {
+            consumer.poll(Duration.ofMillis(100)).forEach(records::add);
+            return partitions.stream().allMatch(tp -> consumer.position(tp) >= end.get(tp));
+        });
+        return records;
+    }
+}

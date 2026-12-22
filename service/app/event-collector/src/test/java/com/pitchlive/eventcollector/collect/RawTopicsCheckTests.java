@@ -1,0 +1,51 @@
+package com.pitchlive.eventcollector.collect;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.util.Map;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.testcontainers.kafka.KafkaContainer;
+
+/** 기동 때 raw 토픽 확인 (B-11). */
+class RawTopicsCheckTests {
+
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+
+    static {
+        KAFKA.start();
+    }
+
+    private final KafkaAdmin admin =
+            new KafkaAdmin(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()));
+
+    @Test
+    void missingTopicFailsWithKafkaInitHint() {
+        assertThatThrownBy(() -> RawTopicsCheck.verify(admin, "no-such-topic"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no-such-topic")
+                .hasMessageContaining("Kafka에 연결할 수 없음")
+                .hasMessageContaining("kafka-init");
+    }
+
+    @Test
+    void unreachableKafkaFailsWithinFifteenSeconds() {
+        var down = new KafkaAdmin(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:1"));
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> RawTopicsCheck.verify(down, "any"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Kafka에 연결할 수 없음");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(15));
+    }
+
+    @Test
+    void existingTopicsPass() {
+        admin.createOrModifyTopics(TopicBuilder.name("present").partitions(1).replicas(1).build());
+        assertThatNoException().isThrownBy(() -> RawTopicsCheck.verify(admin, "present"));
+    }
+}

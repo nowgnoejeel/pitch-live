@@ -1,0 +1,9 @@
+table:
+  name: live_match_event
+  schema: public
+select_permissions:
+  - role: statsbomb
+    permission:
+      columns: '*'
+      filter: {}
+      limit: 4200

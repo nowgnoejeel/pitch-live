@@ -1,0 +1,25 @@
+.footer {
+  border-top: 1px solid var(--border);
+  padding: 20px 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 밝은 배경용 로고라 흰 칩 위에 둔다 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.logo {
+  display: block;
+  height: 18px;
+  width: auto;
+}

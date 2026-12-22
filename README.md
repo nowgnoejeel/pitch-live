@@ -1,0 +1,113 @@
+# pitch-live
+
+FotMob을 레퍼런스로 한 백엔드 포트폴리오용 **라이브 스코어 서비스**입니다.
+Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵 Open Data를 시각·배속에 맞춰 재생, Hasura GraphQL)을 구독해,
+중요 이벤트(골·카드·교체 등)는 **빠른 경로**로, 전체 이벤트는 **집계 경로**(Kafka Streams 통계)로 처리하고 웹 화면에 실시간으로 보여 줍니다.
+
+- 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
+- 화면: 경기 목록 스코어보드(LIVE·예정·종료) + 탭형 상세(타임라인·통계·라인업)
+- 전체 구조·결정 근거: [설계 문서](docs/superpowers/specs/2026-12-16-pitch-live-design.md), 작업 현황: [docs/status.md](docs/status.md)
+
+## 구조
+
+```mermaid
+flowchart LR
+  subgraph Hudl["Hudl StatsBomb (자체 구현)"]
+    conv["변환기 (Python, 1회)"] --> files[("변환 파일")]
+    files --> console["console-api<br/>재생기 + 콘솔 API"]
+    console --> hpg[("Postgres")]
+    hpg --> hasura["Hasura GraphQL<br/>구독"]
+  end
+  hasura -->|"일정 폴링 + 이벤트 구독"| collector["event-collector<br/>수집기"]
+  collector -->|"hudl.match-events.raw<br/>key = match_id"| kafka[["Kafka"]]
+  kafka -->|"빠른 경로"| feed["event-feed<br/>중요 이벤트·경기 상태"]
+  kafka -->|"집계 경로"| agg["event-aggregator<br/>Kafka Streams 통계"]
+  feed -->|"pitchlive.match-updates"| api["api<br/>REST + SSE"]
+  agg -->|"pitchlive.match-stats"| api
+  feed --> redis[("Redis 스냅샷")]
+  agg --> redis
+  feed --> pg[("PostgreSQL 최종 결과")]
+  agg --> pg
+  redis --> api
+  pg --> api
+  api -->|"SSE"| web["Next.js 웹"]
+```
+
+## 설계 포인트
+
+- **두 경로를 구조로 분리**: 원본 이벤트 토픽 하나를 라이브 피드와 통계가 **서로 다른 컨슈머 그룹**으로 독립 소비합니다. 통계가 밀려도 골·카드·교체는 기다리지 않습니다.
+- **순서와 멱등성**: 키를 `match_id`로 둬 경기 안 순서를 보장하고, 두 경로 모두 경기별 `(period, index)` 워터마크로 재전송을 걸러 재시작해도 점수·version이 변하지 않습니다.
+- **상태 저장 집계**: 통계는 Kafka Streams `aggregate`(RocksDB + changelog)로 누적해 재시작 때 복원합니다. 지연을 숨기는 묶음 처리는 하지 않고(캐시 0, `linger.ms` 0), 화면 전송만 경기당 초당 1회로 묶습니다.
+- **빈틈 없는 화면 갱신**: 갱신마다 경기별 version을 붙여, 웹이 스냅샷 뒤로 이어 붙이고 빈 번호가 보이면 스냅샷을 다시 받습니다. 경기 중 새로고침해도 끝난 화면이 처음부터 연 화면과 같습니다.
+- **정확성 검증**: 통계는 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 64경기 모두 일치합니다.
+
+## 지연 (로컬 실측, 서버 지표 p95)
+
+| 구간 (Hudl 삽입 시각부터) | p95 | 목표 |
+|---|---|---|
+| 중요 이벤트 → SSE 송신 | 0.22~0.25초 | 1초 이내 |
+| 통계 → SSE 송신 (초당 1회 묶음 대기 포함) | 0.80~1.14초 | 2초 이내 |
+
+측정 방법은 [회귀 점검 절차](docs/conventions/regression-check.md)의 "지연 측정"에 있습니다.
+
+## 준비물
+
+- Docker (compose v2)
+- Python 3 (표준 라이브러리만 사용): Open Data를 내려받아 Hudl 형식으로 변환, **최초 1회** (인터넷 필요)
+
+```bash
+cd infra/hudl/event-converter && python3 convert.py   # 변환 결과 -> infra/hudl/event/
+```
+
+> **`up` 전에 꼭 있어야 하는 파일**
+> 변환 결과 `infra/hudl/event/`(git 제외)는 컨테이너에 읽기 전용으로 마운트됩니다.
+> 이 경로가 없는 채로 `up`하면 Docker가 같은 이름의 **빈 폴더**를 만들어 버리고, 재생기가 이벤트를 찾지 못합니다.
+> 그렇게 됐다면 빈 폴더를 지우고 위 변환을 한 뒤 다시 실행하세요. Hasura 토큰(`infra/hudl/hasura/token.txt`)은 저장소에 포함돼 있습니다
+> (다시 만들려면 `python3 infra/hudl/hasura/make-token.py > infra/hudl/hasura/token.txt`).
+> 변환 파일과 원본은 StatsBomb 약관상 저장소에 없습니다(git 제외).
+
+## 실행
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+```
+
+인프라(Kafka·Redis·PostgreSQL·Hasura)와 앱 5개(console-api·event-collector·event-feed·event-aggregator·api), 웹이 모두 컨테이너로 뜹니다. 호스트에 JDK·Node가 없어도 됩니다.
+
+| 대상 | 주소 |
+|---|---|
+| **웹 화면** | http://localhost:3000 |
+| api (REST·SSE) | http://localhost:8080 (`/matches`, `/matches/{id}`, `/matches/stream`, `/matches/{id}/stream`) |
+| console-api | http://localhost:8081 (`POST /console/replays`) |
+| Hasura GraphQL | http://localhost:8090/v1/graphql |
+
+## 데모
+
+```bash
+infra/docker/demo.sh            # 기본: 20배속, 개막전·3:3·결승 3경기를 지금+2분에 킥오프
+infra/docker/demo.sh 60 3869685 # 배속과 경기 지정
+infra/docker/reset.sh           # 초기화: 모든 저장소를 비우고 앱을 다시 띄움 (약 40초)
+```
+
+`demo.sh`를 실행한 뒤 웹 화면을 열어 두면 3경기가 예정 → LIVE → 종료로 옮겨 갑니다. 20배속이면 약 9분 안에 모두 끝납니다
+(결승 아르헨티나 3:3 프랑스, 승부차기 4:2 포함). 다시 하려면 `reset.sh`를 먼저 실행하세요. 열려 있던 브라우저 화면은 새로고침해야 합니다.
+
+## 개발 모드
+
+인프라만 컨테이너로 띄우고 앱은 직접 실행할 수 있습니다.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml up -d
+docker compose -f infra/docker/docker-compose.yml run --rm kafka-init   # 토픽 생성
+cd service && ./gradlew :app:console-api:bootRun                         # 앱별로 별도 터미널 (JDK 25 필요)
+cd client/web && npm ci && npm run dev                                   # 웹 (npm test: Vitest)
+```
+
+빌드·테스트: `cd service && ./gradlew build`. 앱 포트와 명령은 [CLAUDE.md](CLAUDE.md)의 빌드·실행 절에 있습니다.
+
+## 데이터 출처
+
+<img src="client/web/public/statsbomb-logo.png" alt="StatsBomb" height="48">
+
+**Data: StatsBomb.** 경기 데이터는 [StatsBomb Open Data](https://github.com/statsbomb/open-data)(2022 월드컵)입니다.
+이용 약관상 출처 표기(화면·README에 "StatsBomb"와 로고)가 필요하고, 원본 데이터와 변환 파일은 이 저장소에 포함하지 않습니다. 직접 받아 변환해 쓰세요.

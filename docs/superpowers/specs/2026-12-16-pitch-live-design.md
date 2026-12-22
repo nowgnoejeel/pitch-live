@@ -2,6 +2,7 @@
 
 - 작성일: 2026-12-16
 - 상태: **승인됨 (2026-12-17)** — [제안] 표기 항목도 문서 승인으로 함께 승인
+- 구현: 계획 1~7과 릴리스 전 백로그 정리 0~3단계 완료 — `v0.1.0` 기준(2026-12-22). 구현하며 정한 세부는 각 절의 "구현 결정"·"구현"·"실측" 항목에 있고, 결정 이력은 `docs/status.md`
 - 표기: **[결정]** 사용자가 승인한 내용 / **[제안]** 작성자가 채운 내용(승인 필요) / **[빌더]** 구현자가 정해도 되는 세부
 
 ## 1. 의도와 목적
@@ -10,12 +11,12 @@ FotMob을 레퍼런스로 한 **라이브 스코어 서비스**를 백엔드 직
 보여주려는 것은 "실시간 이벤트를 구독해 **중요 이벤트는 최소 지연으로**, **전체 이벤트는 집계해 통계로** 사용자 화면에 갱신하는 파이프라인"을 설계·구현하는 백엔드 역량이다.
 면접관에게 보여줄 장면은 "**실시간으로 스코어와 통계가 갱신되는 모습**"이다. [결정]
 
-Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2022 FIFA 월드컵, VAR 도입 이후 대회)를 Live API 형식으로 바꿔 재생하는 **페이크 Hudl StatsBomb**를 함께 만든다. [결정]
+Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2022 FIFA 월드컵, VAR 도입 이후 대회)를 Live API 형식으로 바꿔 재생하는 자체 구현 **Hudl StatsBomb**(이하 Hudl. 실제 서비스는 "실제 Live API"로 구분)를 함께 만든다. [결정]
 
 ## 2. 목표 / 비목표 / 실패 기준
 
 ### 목표
-- 페이크 Hudl: 경기 일정 조회 + 라이브 매치 이벤트 구독을 Hasura 스타일 GraphQL로 제공 [결정]
+- Hudl: 경기 일정 조회 + 라이브 매치 이벤트 구독을 Hasura 스타일 GraphQL로 제공 [결정]
 - 수집기: 일정을 주기적으로 확인해 킥오프 1분 전에 이벤트 구독 시작 [결정]
 - 빠른 경로: 골·경고·퇴장·교체 등 중요 이벤트를 빠르게 정제해 화면에 전달 [결정]
 - 집계 경로: 모든 이벤트를 집계해 경기 통계를 화면에 전달 [결정]
@@ -31,7 +32,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 
 ### 실패 기준 (기술적으로 돌아가도 실패로 보는 것) [결정]
 - 중요 이벤트가 통계 갱신을 기다리느라 늦게 나오는 등, 두 경로가 실제로는 분리되지 않은 경우
-- 페이크 Hudl 쪽 구현이 본 서비스보다 커져서 포트폴리오의 초점이 흐려지는 경우
+- Hudl 쪽 구현이 본 서비스보다 커져서 포트폴리오의 초점이 흐려지는 경우
 - 지연을 숨기는 일괄 처리(예: 몇 초씩 모아 보내기)로 "실시간"처럼만 보이는 경우
 
 ## 3. 제약
@@ -49,7 +50,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 | B | Spring Boot + Redis Streams (브로커 없음) | 가볍고 빠름 | 파티션 순서 보장·상태 저장 집계 등 이야깃거리 감소 | 기각 |
 | C | Go + NATS | 저지연·저자원 | 국내 시장 적합도 낮음 | 기각 |
 
-페이크 Hudl 구현 방식
+Hudl 구현 방식
 
 | 안 | 장점 | 단점 | 결과 |
 |---|---|---|---|
@@ -67,7 +68,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
                                                ▼
                          live_match / live_match_event / live_lineup 테이블
                                                │
-                                        [Hasura GraphQL]  ← 페이크 Hudl StatsBomb 끝
+                                        [Hasura GraphQL]  ← Hudl StatsBomb 끝
 ─────────────────────────────────────────────────────────────────────────── 본 서비스
                                                │ 일정 쿼리(주기적) + 이벤트 구독(킥오프 1분 전~)
                                           [수집기]
@@ -83,7 +84,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
                                         [Next.js 웹]
 ```
 
-## 6. 페이크 Hudl StatsBomb
+## 6. Hudl StatsBomb
 
 ### 6.1 변환기 converter (Open Data → Live 형식)
 - **실행 후 종료되는 CLI**(상시 앱 아님). **Python** [결정]. 백엔드 관리 대상이 아닌 데이터 준비 도구이므로 서비스 모듈과 분리
@@ -132,14 +133,14 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 ### 6.3 재생기 + 콘솔 API (`service/app/console-api`)
 - Java Spring Boot 앱 하나 [결정]
 - `infra/hudl/event`를 읽기 전용으로 마운트해, 경기 목록 파일과 등록한 경기의 변환 파일을 읽는다. 등록 시 경기 하나(이벤트 약 2,300개)를 메모리에 올리고 시각에 맞춰 꺼내 쓴다 [결정]
-- 본 서비스 공통 모듈(`service/common`)을 쓰지 않는다 — 페이크와 본 서비스 사이 코드 의존 없음 [제안]
+- 본 서비스 공통 모듈(`service/common`)을 쓰지 않는다 — Hudl과 본 서비스 사이 코드 의존 없음 [제안]
 - 콘솔 API [결정: 데모 방식 B + 배속] — 경로 접두사 `/console/*` [결정]
   - `POST /console/replays` `{ matchId, kickoffAt, speed(최대 60) [결정] }` → 경기 등록 (kickoffAt 생략 시 "지금+2분" [제안 — 수집기 폴링 주기 10초를 감안해 1분 전 구독이 지켜지도록])
   - `GET /console/replays` → 등록된 재생 목록과 진행 상태
   - `GET /console/matches` → 사용 가능한 경기 목록(64경기) 조회 [제안]
   - 인증 없음(로컬 전용) [제안]
 - 등록 시 `live_match` 행 삽입: 킥오프 시각 = kickoffAt, 점수 0-0, `match_play_status` = 예정 [결정: 등록 경기만 일정에 노출]
-- 시간대: 실제 스키마는 `match_date` + `match_local_kick_off`(시간대 없음)뿐이므로, 페이크는 **UTC 기준**으로 채우고 수집기도 UTC로 해석한다. 스키마에 시각 컬럼을 추가하지 않는다 [제안]
+- 시간대: 실제 스키마는 `match_date` + `match_local_kick_off`(시간대 없음)뿐이므로, Hudl은 **UTC 기준**으로 채우고 수집기도 UTC로 해석한다. 스키마에 시각 컬럼을 추가하지 않는다 [제안]
 - 이벤트 송출 시각 [결정: 경기 시각을 배속으로 나눈 시점, 하프타임도 배속 압축]
   - 송출 시각 = kickoffAt + (앞선 기간들의 길이 + 기간 사이 휴식 + 이 이벤트의 timestamp) ÷ speed
   - 기간 길이 = 그 기간 마지막 이벤트(Half End)의 timestamp
@@ -163,7 +164,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
   - 결과 집합 재전송 방식이므로 **이벤트 id로 중복 제거**(메모리 Set, 경기 종료 시 해제) [결정: id 중복 제거]
   - 새 이벤트는 (period, index) 오름차순으로 정렬해 Kafka에 발행
   - 최대 배속 60배로 제한하므로 한 폴링 주기에 N개를 넘지 않는다 → 보충 조회 로직은 만들지 않는다 [결정]
-- 구독 종료: 마지막 기간의 `half-end` 수신 또는 `match_play_status`가 종료로 바뀌면 [제안]
+- 구독 종료: 일정에서 `Played`를 확인하고 유예 3초 뒤 구독 해제 [결정 2026-12-17: 계획 3 P4]. 경기 종료 판단은 수집기가 아니라 라이브 피드가 한다(7.3)
 - 프로토콜: Hasura의 WebSocket 구독 프로토콜(graphql-transport-ws 등 지원 버전은 구현 시 확인) [빌더]
 
 ### 7.2 Kafka 토픽 [제안]
@@ -185,6 +186,11 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 경기 상태(스코어, 진행 기간, 경기 시간, 타임라인, 라인업)를 Redis에 스냅샷으로 저장하고 변경분을 `pitchlive.match-updates`에 발행
 - 경기 시간 표시는 마지막 이벤트의 minute 기준 [제안]. 이벤트 사이에 시계를 화면에서 흘릴지는 [빌더]
 - 라인업: starting-xi로 포메이션·선발 구성, substitution으로 교체 반영, 이름은 lineup 데이터로 매핑
+- **경기 종료 판단** [결정 2026-12-17]: `half-end`이면서 `next_period`가 null. Hudl 규약상 half-end의 `next_period`는 다음 기간 id이고 마지막 기간이면 null(실제 API 값은 문서에 없어 추론). Hudl `next_period`를 integer로 고치고 변환기가 채운다. 수집기 종료 마커는 만들지 않는다
+- **판별 규칙 요약** [결정 2026-12-17]: 첫 이벤트로 `teams`(team_id·opposition_id) 0-0 초기화, 점수는 team_id 기준. 기간 첫 `half-start`→`LIVE`·PERIOD_START, 첫 `half-end`→`BREAK`(종료 조건이면 `FINISHED`)·PERIOD_END. `goal_for`(period≠5)→점수 +1, shot이면 GOAL(penalty 여부 포함). `own-goal-against`→OWN_GOAL(득점 인정 팀, 자책한 선수 id). period 5 shot→승부차기 점수·SHOOTOUT_KICK. `card`→YELLOW_CARD/SECOND_YELLOW/RED_CARD, substitution→SUBSTITUTION(나가는 선수·들어오는 선수). `tactical-shift`는 무시. FINISHED 뒤에는 상태 불변. 중복은 경기별 (period, index) 워터마크로 걸러 재시작 재전송에도 점수·version이 변하지 않는다
+- **갱신 메시지** [결정 2026-12-17]: `pitchlive.match-updates` 값 `MatchUpdate{match_id, version, kind, summary, timeline_entry?, lineups?, players?, event_created_at?}`. summary는 항상 포함, kind는 `SUMMARY`/`TIMELINE`/`LINEUP`. version은 경기별 1부터 1씩 증가하며, 한 이벤트가 여러 변화를 만들면 kind별로 나눈다(교체=TIMELINE 다음 LINEUP). 점수·타임라인·상태·라인업 변화나 minute 변경 때만 발행(경기당 약 130~190건). 소비자는 스냅샷 version 뒤로 이어 붙이고 빈 번호가 있으면 스냅샷을 다시 받는다
+- 갱신 메시지 보충: `summary`는 해당 이벤트를 적용한 뒤의 상태이고, PERIOD_START/PERIOD_END 항목에는 팀·선수 정보가 없다(null)
+- **Redis·결과 저장** [결정 2026-12-17]: 키 `pitchlive:feed:match:{id}`에 스냅샷 JSON(만료 없음, 타임라인은 선수 id만, 이름은 `players`). 종료 시 PostgreSQL `match_result`(match_id, finished_at, snapshot jsonb)와 `match_result_team`(match_id, team_id, score, penalty_score) 저장(Flyway, history `flyway_history_event_feed`)
 
 ### 7.4 통계 — 집계 경로 (stats)
 - Kafka Streams 앱. raw 이벤트를 match_id별 상태 저장소로 누적 [결정: 집계 서비스가 전체 이벤트 수집]
@@ -198,6 +204,15 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
   - 오프사이드: outcome=pass-offside인 pass 수 (Open Data의 단독 `Offside` 이벤트는 Live 이름 목록에 없어 변환 시 버려지므로 누락될 수 있음)
   - 경고 / 퇴장: card 값별 수 (second-yellow는 퇴장으로 셈)
 - 출력: 이벤트마다 갱신된 통계를 `pitchlive.match-stats`에 발행 + Redis 스냅샷. 경기 종료 시 PostgreSQL에 최종 통계 저장 [제안]
+- **구현 결정** [결정 2026-12-18, 계획 5]
+  - 처리: Streams DSL `groupByKey().aggregate()`, 저장소 `match-stats-store`(RocksDB + changelog `event-aggregator-match-stats-store-changelog`로 재시작 복원), application-id `event-aggregator`. 키가 match_id라 리파티션 없음
+  - 발행: 통계나 종료 여부가 바뀐 이벤트마다 1건(경기당 약 1,000~1,400건). Streams 기본 버퍼링 해제: `statestore.cache.max.bytes=0`, `producer.linger.ms=0`. 초당 1회 묶음은 api 몫
+  - 멱등·종료: 경기별 (period, index) 워터마크. 종료는 7.3과 같은 규칙(half-end + next_period null), 종료 메시지 1건 뒤 상태 불변
+  - 메시지: `MatchStats{match_id, version, finished, teams[], event_created_at}`, `TeamStats{team_id, possession, xg, shots, shots_on_target, passes, passes_completed, pass_accuracy, corners, fouls, offsides, yellow_cards, red_cards}`. 매번 전체 통계, version은 경기별 1부터. 퍼센트는 반올림 짝수(`rint`)로 두 팀 점유율 합 100
+  - 승부차기(period 5): 슈팅·xG 제외, 카드는 포함(64경기 중 period 5 경고 3·두 번째 경고 1)
+  - 저장: Redis `pitchlive:stats:match:{id}` = 마지막 `MatchStats`(만료 없음), PostgreSQL `match_stats(match_id, finished_at, stats jsonb)`(history `flyway_history_event_aggregator`)
+  - 지연: `pitchlive.stats.lag` = 싱크 처리 시각 − created_at, p95. Streams 출력 레코드 시각은 입력 레코드 시각을 물려받으므로 지연 측정에 쓰지 않는다
+  - 정답값: `infra/hudl/event-converter/stats_oracle.py`가 원본 Open Data JSON에서 같은 정의로 계산 → 64경기 모두 Java 계산과 정확히 일치(유효 슈팅 원본 표기는 `Saved to Post`)
 - 최종 스코어·타임라인은 라이브 피드가, 최종 통계는 통계 앱이 경기 종료 시 각각 PostgreSQL에 저장 [제안]
 
 ### 7.5 API 서버 (api)
@@ -205,9 +220,18 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - SSE: `GET /matches/stream`(목록용: 스코어·경기 시간), `GET /matches/{id}/stream`(상세용: 타임라인·통계·라인업 갱신)
 - 갱신 토픽 두 개를 구독해 연결된 SSE 클라이언트로 즉시 전달. 통계는 경기당 최대 초당 1회로 묶어 보냄 [결정 — 빠른 경로는 묶지 않음]
 - 경기 목록 정보(팀·킥오프)는 수집기가 반영한 일정 테이블 사용
+- **구현 결정** [결정 2026-12-20, 계획 6]
+  - REST: `GET /matches` → `{live[], scheduled[], finished[]}`(한 줄 = `{match, summary}`), `GET /matches/{id}` → `{match, feed, stats}`, 없는 id 404. feed·stats는 Redis 우선, 없으면 `match_result.snapshot`·`match_stats.stats`
+  - 구역: feed 상태 LIVE·BREAK → LIVE, FINISHED → 종료, 그 밖·스냅샷 없음 → 예정(스냅샷 없이 `Played`면 종료). LIVE·예정은 킥오프 오름차순, 종료는 내림차순
+  - SSE: `SseEmitter` 시간 제한 없음, 하트비트 주석 15초. 목록 이벤트 `summary`(경기별로 바뀔 때만), 상세 이벤트 `update`(MatchUpdate, SSE id = version)·`stats`. 이어 붙이기(스냅샷 version 이후만 적용, 빈 번호면 다시 받기)는 웹 몫
+  - 통계 묶음: 경기별 직전 전송 1초 경과면 즉시, 아니면 최신 값만 보관해 직전 전송 + 1초에 전송(`finished` 포함), 낮은 version은 버림
+  - 경로 분리: 두 토픽을 서로 다른 리스너 컨테이너로 소비, 통계 지연 전송은 전용 스케줄러(`stats-throttle-`), 하트비트는 Boot 기본 스케줄러. 그룹 `api`, 파티션 배정 시 끝으로 이동(재시작 시 지난 메시지 재전송 없음)
+  - 표시: 응답의 xG는 소수 둘째 자리 HALF_UP(원본은 그대로)
+  - 지연: `pitchlive.sse.lag`(태그 `stream` = update·stats) = SSE 송신 시각 − `event_created_at`, p95
+  - CORS: `pitchlive.web.allowed-origins`(기본 `http://localhost:3000`), GET만. api는 Flyway 없이 다른 앱 테이블을 읽기만 함
 
 ### 7.6 저장소 역할 [제안]
-- PostgreSQL(본 서비스용, 페이크와 별도 DB): 경기 일정, 최종 결과·통계
+- PostgreSQL(본 서비스용, Hudl과 별도 DB): 경기 일정, 최종 결과·통계
 - Redis: 진행 중 경기의 상태·통계 스냅샷(화면 첫 로딩용)
 
 ## 8. 웹 화면 (Next.js) [결정: 구성 / 시각 디자인은 빌더]
@@ -230,17 +254,41 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 표시 시간대 KST, 팀 이름은 Open Data 영문 그대로 [제안]
 - 화면과 README에 데이터 출처 "StatsBomb"와 로고 표기 (약관 1.4) [제안]
 
+### 8.1 구현 결정 (계획 7, 2026-12-20 승인·구현)
+- 브라우저가 api(8080)에 REST·SSE로 직접 연결(D1). 데이터 화면은 모두 클라이언트 컴포넌트, Next.js 서버는 정적 셸만. 스타일은 CSS Modules + 어두운 FotMob풍 CSS 변수(D2)
+- 상태 규칙은 React와 무관한 순수 TS(`client/web/src/lib/`)이며 Vitest로만 검증(D3). 상세는 SSE를 먼저 열고 스냅샷 수신 전 갱신은 쌓았다가 `version` 초과분만 순서대로 적용, 빈 번호면 스냅샷 재조회, feed 없는 스냅샷(킥오프 전)은 version 0에서 시작(D4·D5)
+- 목록은 `summary`로 구역(LIVE·BREAK→LIVE, FINISHED→종료, 그 밖→예정)을 옮기고, 처음 보는 경기이거나 30초가 지나면 REST 재조회(D6). 재연결은 `EventSource` 기본 동작 + 다시 `open`되면 재조회(D7)
+- 표시: 경기 시간 `minute+1`, 기간 한도(45·90·105·120) 초과분은 `45+2'`, 킥오프 전 KST `HH:mm`, `하프타임`·`휴식`·`승부차기`·`종료`, 승부차기 `3 (4)`, 포메이션 `352`→`3-5-2`, 선수 이름은 닉네임 우선, 타임라인은 최신이 위(D8)
+- 라인업 탭은 팀별 반 코트 + 교체 반영(들어온 선수 `↑분`) + 교체 아웃·벤치 목록(D9). 바뀐 값은 1.4초 초록 배경 강조, 첫 렌더는 제외(D10)
+- 출처 표기 "Data: StatsBomb"·로고(`client/web/public/statsbomb-logo.png`)는 모든 화면 하단과 README(D11)
+- 화면 시각 확인(모양·강조·새로고침 이어 붙이기·콘솔 오류)은 Playwright로 하고(B-38 완료), 단계마다 `docs/conventions/regression-check.md` 절차로 반복한다
+
 ## 9. 지연 측정 [제안 — 포트폴리오에서 "저지연"을 수치로 말하기 위함]
-- 각 이벤트에 단계별 시각을 남김: 페이크 삽입(created_at) → 수집기 수신 → Kafka 발행 → 라이브 피드 처리 → SSE 송신
+- 각 이벤트에 단계별 시각을 남김: Hudl 삽입(created_at) → 수집기 수신 → Kafka 발행 → 라이브 피드 처리 → SSE 송신
 - 앱별 Micrometer 타이머로 구간 지연을 기록하고 로그/액추에이터로 확인. Prometheus·Grafana는 넣지 않음(로컬 인프라 최소화)
-- 목표치(로컬): 중요 이벤트 페이크 삽입→SSE 송신 p95 1초 이내, 통계 2초 이내 [결정]
+- 목표치(로컬): 중요 이벤트 Hudl 삽입→SSE 송신 p95 1초 이내, 통계 2초 이내 [결정]
+- 구현: 모든 구간을 Hudl `created_at` 기준으로 잰다 — `pitchlive.collector.receive.lag`(수집기 수신), `pitchlive.feed.lag`(갱신 발행), `pitchlive.stats.lag`(통계 싱크), `pitchlive.sse.lag`(SSE 송신, 태그 `stream`=update·stats). 모두 p95 백분위 게이지(Micrometer 기본 창 약 2분)라 재생 중에 읽는다. 조회 방법은 `docs/conventions/regression-check.md` "지연 측정"
+- 실측(로컬 WSL2, 재생 중 서버 지표 p95) — **목표 달성**
+
+| 구간 | p95 | 목표 |
+|---|---|---|
+| 갱신 발행(라이브 피드, 타임라인 항목) | 0.20초 | — |
+| 통계 싱크(집계) | 0.21~0.23초 | — |
+| 중요 이벤트 SSE 송신(`update`) | 0.22~0.25초 | 1초 이내 |
+| 통계 SSE 송신(`stats`, 초당 1회 묶음 대기 포함) | 0.80~1.14초 | 2초 이내 |
+
+  출처: 계획 4·5·6·7 실측(`docs/status.md`). 클라이언트 쪽(curl 수신 시각 기준) 측정은 update p95 0.80초·stats 0.89초였으나 측정 셸 지연이 섞인 값이다
 
 ## 10. 실행 환경
-- docker compose 하나로: 페이크 Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
+- docker compose 하나로: Hudl Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
+- 구현(계획 7, D12): 인프라는 기본 프로필, 앱 5개(console-api·event-collector·event-feed·event-aggregator·api)와 웹은 프로필 `app`. 전체 실행 `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build`. Java 앱은 Dockerfile 하나(`infra/docker/service.Dockerfile`, 빌드 `eclipse-temurin:25-jdk`에서 `bootJar` 한 번 → 앱별 target은 `eclipse-temurin:25-jre`에 jar만), 웹은 `node:26-alpine` multi-stage. 백로그 3단계(B-34)에서 태그를 정확한 버전(`25.0.5.1_2-jdk/-jre`, `26.15.1-alpine`)으로 고정하고, Java 앱은 비 root 사용자(`app`, uid 10001)로 실행, 웹에 healthcheck 추가. 앱은 `kafka-init` 완료 뒤 시작, `stop_grace_period: 30s`. 변환 파일(`infra/hudl/event`)·`token.txt`는 읽기 전용 bind mount(이미지에 넣지 않음, 먼저 있어야 함). 인프라만 띄우고 `bootRun`하는 개발 방식도 그대로 가능
+- 데모(D15): `infra/docker/demo.sh [배속=20] [matchId...]` — 기본 개막전 3857286·3:3 3857259·결승 3869685를 킥오프 지금+2분으로 한꺼번에 등록. 20배속에서 약 8분 35초에 3경기 모두 종료(실측)
 ### 10.1 초기화 스크립트 [결정]
 - 실행 한 번으로, 잠깐 기다리면(수십 초 목표) 깨끗한 상태가 된다
-- 하는 일: 재생기 정지 → 페이크 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
+- 하는 일: 재생기 정지 → Hudl 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
 - 열려 있던 브라우저 화면은 새로고침해야 한다 [제안]
+- 구현(계획 7, D13·D14): `infra/docker/reset.sh` — 앱 컨테이너 정지·삭제 → Hudl 세 테이블 TRUNCATE → Kafka 토픽(`hudl.*`·`pitchlive.*`·`event-aggregator-*`)·컨슈머 그룹 삭제 후 `kafka-init` 재생성 → Redis `FLUSHALL` → 본 서비스 네 테이블 TRUNCATE(Flyway history 유지) → 앱 컨테이너 재생성(Streams 상태 디렉터리는 컨테이너 안이라 함께 삭제). 변환 파일·Hasura 메타데이터는 건드리지 않고 연속 두 번 실행해도 안전. Kafka 명령은 컨테이너 안에서만 실행. bootRun 앱은 직접 재시작. 토픽은 정규식 한 번으로 지우고(`--delete --if-exists`), 강제 종료된 앱이 그룹에 남아 있으면 15초까지 다시 시도한다(소비자 세션은 모든 앱 10초). 종료 정리: api는 종료 시작 때 열린 SSE를 모두 끝내고, event-aggregator는 `leaveGroupOnClose=true`
+- 실측: 36초·37초(Task 3 실측 47초·41초), 백로그 3단계 뒤 37초(토픽 삭제 단계 약 12초 → 2초). 목표 "수십 초" 달성
 
 ### 10.2 저장소 구조 [결정 — 사용자 설계]
 기준: `service/`는 Gradle로 빌드하는 Java 앱, `infra/`는 코드 없이 설정으로 띄우는 것과 도구, `client/`는 웹.
@@ -251,8 +299,8 @@ pitch-live/
     web/                     Next.js 웹 화면
   infra/
     docker/                  docker-compose.yml, 초기화 스크립트
-    hudl/                    페이크 Hudl StatsBomb
-      hasura/                Hasura metadata·migrations (페이크 Hudl API, 테이블 형식의 기준)
+    hudl/                    Hudl StatsBomb
+      hasura/                Hasura metadata·migrations (Hudl API, 테이블 형식의 기준)
       event-converter/       변환기 (Python)
       event/                 변환된 이벤트 파일 (git 제외)
   service/
@@ -260,7 +308,7 @@ pitch-live/
     platform/                의존성 버전 관리
     common/                  본 서비스 공통 (이벤트 모델 등) — console-api는 사용하지 않음
     app/
-      console-api/           재생기 + 콘솔 API (페이크 쪽)
+      console-api/           재생기 + 콘솔 API (Hudl 쪽)
       event-collector/       수집기
       event-feed/            라이브 피드 (빠른 경로)
       event-aggregator/      통계 (집계 경로)
@@ -273,6 +321,7 @@ pitch-live/
 - 통계 정답값: 공식/FotMob 수치가 아니라, 같은 정의로 Open Data 원본 JSON에서 직접 계산한 값과 **정확히 일치**하는지 비교 (점유율 정의·오프사이드 누락 때문에 공식 수치와는 다름) [제안]
 - 통합: Testcontainers(Kafka, Postgres)로 수집기→토픽→라이브 피드/통계 흐름
 - 수동 데모 시나리오: 개막전을 10배속으로 등록 → 목록·상세가 갱신되는지 확인
+- 구현: 앱마다 단위·Testcontainers 통합 테스트(`cd service && ./gradlew build`), 웹 상태 규칙은 Vitest(`client/web/src/lib`), 변환기·정답 계산기는 Python unittest. 통계는 `stats_oracle.py` 정답값과 64경기 모두 일치. 수동 데모는 `demo.sh`(3경기 20배속) + Playwright 화면 확인으로 바꿔 `docs/conventions/regression-check.md`에 절차로 남김(단계마다 반복)
 
 ## 12. 구현자에게 맡기는 것
 - Java/Spring Boot/Next.js/Kafka/Hasura 세부 버전, 라이브러리 선택(GraphQL 클라이언트 등)

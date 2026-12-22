@@ -1,0 +1,12 @@
+// 의존성 버전 관리: Spring Boot BOM을 가져온다
+plugins {
+    id 'java-platform'
+}
+
+javaPlatform {
+    allowDependencies()
+}
+
+dependencies {
+    api platform(libs.spring.boot.dependencies)
+}

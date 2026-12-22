@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: event-feed
+  datasource:
+    url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
+    username: pitchlive
+    password: pitchlive
+  flyway:
+    # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
+    table: flyway_history_event_feed
+    # 다른 앱이 만든 테이블이 있는 비어 있지 않은 스키마에서도 V1부터 적용한다 (기본 baseline 1이면 V1이 건너뛰어진다)
+    baseline-on-migrate: true
+    baseline-version: 0
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: event-feed
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        # 강제 종료된 멤버가 그룹에 남는 시간 (기본 45초). 집계와 같게 10초 → reset.sh 그룹 삭제가 막히지 않음
+        "[session.timeout.ms]": 10000
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # 일괄 전송으로 지연을 숨기지 않는다 (Kafka 4 기본 5ms)
+        linger.ms: 0
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+
+server:
+  port: 8083
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  metrics:
+    distribution:
+      percentiles:
+        # 피드 지연 p95 (Hudl created_at부터 갱신 발행까지)
+        pitchlive.feed.lag: 0.95

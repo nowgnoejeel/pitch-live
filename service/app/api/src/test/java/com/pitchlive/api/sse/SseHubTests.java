@@ -1,0 +1,237 @@
+package com.pitchlive.api.sse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.pitchlive.api.support.ApiIntegrationTest;
+import com.pitchlive.api.support.SseTestClient;
+import com.pitchlive.common.feed.MatchStatus;
+import com.pitchlive.common.feed.MatchSummary;
+import com.pitchlive.common.feed.MatchUpdate;
+import com.pitchlive.common.feed.TeamScore;
+import com.pitchlive.common.feed.UpdateKind;
+import com.pitchlive.common.stats.MatchStats;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+// 부모의 @SpringBootTest properties(스키마 등)를 가리지 않도록 속성은 @TestPropertySource로 준다
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = "pitchlive.sse.heartbeat=200ms")
+class SseHubTests extends ApiIntegrationTest {
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    SseHub hub;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    JsonMapper mapper;
+
+    private final List<SseTestClient> clients = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        jdbc.sql("delete from match_result_team").update();
+        jdbc.sql("delete from match_result").update();
+        jdbc.sql("delete from match_stats").update();
+        jdbc.sql("delete from match").update();
+        insert(1);
+        insert(2);
+    }
+
+    @AfterEach
+    void tearDown() {
+        clients.forEach(SseTestClient::close);
+    }
+
+    private void insert(int id) {
+        jdbc.sql("""
+                insert into match (match_id, match_name, home_team_id, home_team_name, away_team_id, away_team_name,
+                    kickoff_at, round_type_name, stadium_name, play_status, updated_at)
+                values (?, ?, ?, ?, ?, ?, '2022-11-20T10:00:00Z'::timestamptz, 'Group Stage', 'Stadium', 'InPlay', now())
+                """)
+                .params(id, "M" + id, id * 10, "Home" + id, id * 10 + 1, "Away" + id)
+                .update();
+    }
+
+    private SseTestClient connect(String path) {
+        var c = new SseTestClient("http://localhost:" + port + path);
+        clients.add(c);
+        return c;
+    }
+
+    private MatchSummary summary(int id) {
+        return new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0,
+                List.of(new TeamScore(id * 10, 1, 0), new TeamScore(id * 10 + 1, 0, 0)));
+    }
+
+    private MatchUpdate update(int id, long version) {
+        return new MatchUpdate(id, version, UpdateKind.SUMMARY, summary(id), null, null, null,
+                OffsetDateTime.parse("2022-11-20T10:00:00Z"));
+    }
+
+    private void awaitConnections(int n) {
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.connectionCount() == n);
+    }
+
+    @Test
+    void listStreamReceivesSummary() {
+        var client = connect("/matches/stream");
+        awaitConnections(1);
+
+        hub.sendSummary(summary(1));
+
+        var event = client.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.name()).isEqualTo("summary");
+        JsonNode json = mapper.readTree(event.data());
+        assertThat(json.get("match_id").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void matchStreamReceivesOnlyItsMatch() {
+        var client = connect("/matches/1/stream");
+        awaitConnections(1);
+
+        hub.sendUpdate(update(2, 3));
+        hub.sendUpdate(update(1, 5));
+
+        var event = client.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.name()).isEqualTo("update");
+        assertThat(event.id()).isEqualTo("5");
+        assertThat(mapper.readTree(event.data()).get("match_id").asInt()).isEqualTo(1);
+        assertThat(client.next(Duration.ofMillis(500))).isNull();
+    }
+
+    @Test
+    void statsEventOnMatchStream() {
+        var client = connect("/matches/1/stream");
+        awaitConnections(1);
+
+        hub.sendStats(new MatchStats(1, 2, false, List.of(), OffsetDateTime.parse("2022-11-20T10:00:00Z")));
+
+        var event = client.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.name()).isEqualTo("stats");
+    }
+
+    @Test
+    void unknownMatchStreamIs404() {
+        var client = connect("/matches/99/stream");
+        assertThat(client.status()).isEqualTo(404);
+    }
+
+    @Test
+    void heartbeatCommentsArrive() {
+        var client = connect("/matches/stream");
+        await().atMost(Duration.ofSeconds(2)).until(() -> client.commentCount() >= 2);
+    }
+
+    @Test
+    void closedClientIsRemovedAndOthersStillReceive() {
+        var closing = connect("/matches/1/stream");
+        var staying = connect("/matches/1/stream");
+        awaitConnections(2);
+
+        closing.close();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.connectionCount() == 1);
+        hub.sendUpdate(update(1, 7));
+        var event = staying.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.id()).isEqualTo("7");
+    }
+
+    @Test
+    void lastClientLeavingRemovesMatchEntry() {
+        var c = connect("/matches/1/stream");
+        awaitConnections(1);
+        assertThat(hub.matchStreamCount()).isEqualTo(1);
+
+        c.close();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.matchStreamCount() == 0);
+    }
+
+    @Test
+    void resubscribeAfterLastClientLeftReceivesUpdates() {
+        var first = connect("/matches/1/stream");
+        awaitConnections(1);
+        first.close();
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.matchStreamCount() == 0);
+
+        var second = connect("/matches/1/stream");
+        awaitConnections(1);
+        hub.sendUpdate(update(1, 7));
+
+        var event = second.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.name()).isEqualTo("update");
+        assertThat(event.id()).isEqualTo("7");
+    }
+
+    @Test
+    void eachClientReceivesEventOnceWithoutExtraBlankLines() throws Exception {
+        var list1 = connect("/matches/stream");
+        var list2 = connect("/matches/stream");
+        var list3 = connect("/matches/stream");
+        var m1 = connect("/matches/1/stream");
+        var m2 = connect("/matches/1/stream");
+        var m3 = connect("/matches/1/stream");
+        awaitConnections(6);
+
+        hub.sendSummary(summary(1));
+        hub.sendUpdate(update(1, 4));
+        // 하트비트도 몇 번 지나가게 한다
+        await().atMost(Duration.ofSeconds(3)).until(() -> list3.commentCount() >= 2 && m3.commentCount() >= 2);
+
+        for (var c : List.of(list1, list2, list3)) {
+            assertThat(c.next(Duration.ofSeconds(3)).name()).isEqualTo("summary");
+            assertThat(c.next(Duration.ofMillis(300))).isNull();
+            assertThat(c.strayBlankLines()).isZero();
+        }
+        for (var c : List.of(m1, m2, m3)) {
+            assertThat(c.next(Duration.ofSeconds(3)).name()).isEqualTo("update");
+            assertThat(c.next(Duration.ofMillis(300))).isNull();
+            assertThat(c.strayBlankLines()).isZero();
+        }
+    }
+
+    @Test
+    void closeAllEndsOpenStreams() {
+        var list = connect("/matches/stream");
+        var detail = connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.closeAll();
+
+        assertThat(list.awaitClosed(Duration.ofSeconds(2))).isTrue();
+        assertThat(detail.awaitClosed(Duration.ofSeconds(2))).isTrue();
+        assertThat(hub.connectionCount()).isZero();
+
+        // 허브는 계속 쓸 수 있다
+        var again = connect("/matches/1/stream");
+        awaitConnections(1);
+        hub.sendUpdate(update(1, 9));
+        var event = again.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.id()).isEqualTo("9");
+    }
+}

@@ -1,0 +1,96 @@
+.wrap {
+  padding: 8px 4px;
+}
+
+.possession {
+  padding: 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.possessionLabels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--surface-2);
+}
+
+.barHome {
+  background: var(--home);
+  transition: width 0.6s ease;
+}
+
+.barAway {
+  background: var(--away);
+  transition: width 0.6s ease;
+}
+
+.barEmpty .barHome,
+.barEmpty .barAway {
+  background: var(--surface-2);
+}
+
+.rows {
+  padding-top: 6px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 9px 8px;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 0 12px;
+}
+
+.value {
+  justify-self: start;
+  font-weight: 600;
+  min-width: 40px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.right {
+  justify-self: end;
+}
+
+/* 더 큰 쪽 값에 팀 색(FotMob 방식) */
+.homeLead {
+  background: var(--home);
+  color: #fff;
+}
+
+.awayLead {
+  background: var(--away);
+  color: #1a1d23;
+}
+
+.caption {
+  margin: 12px 0 4px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.empty {
+  margin: 32px 0;
+  text-align: center;
+  color: var(--muted);
+}

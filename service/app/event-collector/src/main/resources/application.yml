@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: event-collector
+  task:
+    scheduling:
+      pool:
+        # 일정 조회(HTTP)와 구독 해제 예약이 서로 막지 않게
+        size: 2
+  datasource:
+    url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
+    username: pitchlive
+    password: pitchlive
+  flyway:
+    # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
+    table: flyway_history_event_collector
+    # 다른 앱이 만든 테이블이 있는 비어 있지 않은 스키마에서도 V1부터 적용한다 (기본 baseline 1이면 V1이 건너뛰어진다)
+    baseline-on-migrate: true
+    baseline-version: 0
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # 일괄 전송으로 지연을 숨기지 않는다 (Kafka 4 기본 5ms)
+        linger.ms: 0
+
+hudl:
+  graphql-url: ${HUDL_GRAPHQL_URL:http://localhost:8090/v1/graphql}
+  graphql-ws-url: ${HUDL_GRAPHQL_WS_URL:ws://localhost:8090/v1/graphql}
+  # bootRun 작업 폴더(service/app/event-collector) 기준 상대 경로
+  token-file: ${HUDL_TOKEN_FILE:../../../infra/hudl/hasura/token.txt}
+  poll-interval: 10s
+  # 기동 후 첫 일정 조회까지 대기 (테스트는 크게 두어 주기 작업을 막는다)
+  poll-initial-delay: 0s
+  subscribe-lead: 1m
+  event-window: 100
+  close-grace: 3s
+  # 일정·라인업 HTTP 조회의 연결·읽기 타임아웃 (Hudl이 멈춰도 스케줄러 스레드가 묶이지 않게)
+  http-timeout: 5s
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  metrics:
+    distribution:
+      percentiles:
+        # 수신 지연 p95 (Micrometer 클라이언트 측 백분위)
+        pitchlive.collector.receive.lag: 0.95

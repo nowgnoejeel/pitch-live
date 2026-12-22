@@ -1,0 +1,8 @@
+table:
+  name: live_match
+  schema: public
+select_permissions:
+  - role: statsbomb
+    permission:
+      columns: '*'
+      filter: {}

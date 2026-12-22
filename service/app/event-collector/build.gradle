@@ -1,0 +1,30 @@
+plugins {
+    id 'pitchlive.spring-boot-app'
+}
+
+dependencies {
+    implementation project(':common')
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+    // Hudl GraphQL 클라이언트: 일정·라인업은 HTTP, 이벤트 구독은 WebSocket(graphql-transport-ws)
+    implementation 'org.springframework.graphql:spring-graphql'
+    implementation 'org.springframework:spring-webflux'
+    implementation 'io.projectreactor.netty:reactor-netty-http'
+    implementation 'org.springframework.boot:spring-boot-starter-kafka'
+
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
+}
+
+// Reactor Netty(Netty)가 네이티브 전송(epoll)을 읽을 때 나는 JDK 경고를 끈다
+tasks.named('test') {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // 테스트가 읽는 저장소 밖 파일. 바뀌면 테스트가 다시 돌도록 입력에 넣는다(B-17)
+    inputs.files(fileTree('../../../infra/hudl/hasura') { include 'migrations/**', 'metadata/**' })
+            .withPropertyName('hudlHasura')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}

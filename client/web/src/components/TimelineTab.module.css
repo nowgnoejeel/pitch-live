@@ -1,0 +1,107 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.home {
+  flex-direction: row;
+  padding-right: 45%;
+}
+
+.away {
+  flex-direction: row-reverse;
+  padding-left: 45%;
+  text-align: right;
+}
+
+.time {
+  flex: none;
+  min-width: 46px;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.home .time {
+  text-align: left;
+}
+
+.away .time {
+  text-align: right;
+}
+
+.icon {
+  flex: none;
+  width: 22px;
+  text-align: center;
+}
+
+/* 한국어 낱말(성공·실패 등) 안에서 끊지 않는다 */
+.text {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.goal {
+  font-weight: 700;
+}
+
+.period {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.periodPill {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 새로 붙은 항목: 나타날 때 한 번 강조(D10) */
+.fresh {
+  animation: fresh 1.4s ease-out;
+}
+
+@keyframes fresh {
+  0%,
+  35% {
+    background: var(--flash);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.empty {
+  margin: 32px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .home {
+    padding-right: 12%;
+  }
+  .away {
+    padding-left: 12%;
+  }
+}

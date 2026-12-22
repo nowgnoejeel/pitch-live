@@ -1,0 +1,23 @@
+plugins {
+    id 'pitchlive.spring-boot-app'
+}
+
+dependencies {
+    implementation project(':common')
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    runtimeOnly 'org.postgresql:postgresql'
+    implementation 'org.springframework.boot:spring-boot-starter-kafka'
+
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
+}
+
+// 테스트 스키마는 다른 앱의 마이그레이션을 그대로 실행한다 (C10). 바뀌면 테스트가 다시 돌도록 입력에 넣는다
+tasks.named('test') {
+    inputs.dir('../event-collector/src/main/resources/db/migration')
+    inputs.dir('../event-feed/src/main/resources/db/migration')
+    inputs.dir('../event-aggregator/src/main/resources/db/migration')
+}

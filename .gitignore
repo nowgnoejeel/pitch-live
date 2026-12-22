@@ -6,3 +6,17 @@ infra/hudl/event/
 
 # IDE
 .idea/
+*.iml
+
+# Gradle
+.gradle/
+build/
+
+# Next.js
+node_modules/
+.next/
+client/web/AGENTS.md
+
+# Python
+.venv/
+__pycache__/

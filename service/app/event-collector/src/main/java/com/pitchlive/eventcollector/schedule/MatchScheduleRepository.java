@@ -1,0 +1,81 @@
+package com.pitchlive.eventcollector.schedule;
+
+import java.sql.Timestamp;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** 본 서비스 DB의 match 테이블 저장소. */
+@Repository
+public class MatchScheduleRepository {
+
+    private final JdbcClient jdbc;
+
+    public MatchScheduleRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 경기를 넣거나, 이미 있으면 바뀐 값이 있을 때만 갱신한다. updated_at은 실제로 바뀐 시각. */
+    public void upsert(ScheduledMatch m) {
+        jdbc.sql("""
+                INSERT INTO match (match_id, competition_id, season_id, match_name,
+                    home_team_id, home_team_name, away_team_id, away_team_name,
+                    kickoff_at, round_type_name, stadium_name, play_status, updated_at)
+                VALUES (:matchId, :competitionId, :seasonId, :matchName,
+                    :homeTeamId, :homeTeamName, :awayTeamId, :awayTeamName,
+                    :kickoffAt, :roundTypeName, :stadiumName, :playStatus, now())
+                ON CONFLICT (match_id) DO UPDATE SET
+                    competition_id = EXCLUDED.competition_id,
+                    season_id = EXCLUDED.season_id,
+                    match_name = EXCLUDED.match_name,
+                    home_team_id = EXCLUDED.home_team_id,
+                    home_team_name = EXCLUDED.home_team_name,
+                    away_team_id = EXCLUDED.away_team_id,
+                    away_team_name = EXCLUDED.away_team_name,
+                    kickoff_at = EXCLUDED.kickoff_at,
+                    round_type_name = EXCLUDED.round_type_name,
+                    stadium_name = EXCLUDED.stadium_name,
+                    play_status = EXCLUDED.play_status,
+                    updated_at = now()
+                WHERE (match.competition_id, match.season_id, match.match_name,
+                        match.home_team_id, match.home_team_name, match.away_team_id, match.away_team_name,
+                        match.kickoff_at, match.round_type_name, match.stadium_name, match.play_status)
+                    IS DISTINCT FROM
+                      (EXCLUDED.competition_id, EXCLUDED.season_id, EXCLUDED.match_name,
+                        EXCLUDED.home_team_id, EXCLUDED.home_team_name, EXCLUDED.away_team_id, EXCLUDED.away_team_name,
+                        EXCLUDED.kickoff_at, EXCLUDED.round_type_name, EXCLUDED.stadium_name, EXCLUDED.play_status)
+                """)
+                .param("matchId", m.matchId())
+                .param("competitionId", m.competitionId())
+                .param("seasonId", m.seasonId())
+                .param("matchName", m.matchName())
+                .param("homeTeamId", m.homeTeamId())
+                .param("homeTeamName", m.homeTeamName())
+                .param("awayTeamId", m.awayTeamId())
+                .param("awayTeamName", m.awayTeamName())
+                .param("kickoffAt", Timestamp.from(m.kickoffAt()))
+                .param("roundTypeName", m.roundTypeName())
+                .param("stadiumName", m.stadiumName())
+                .param("playStatus", m.playStatus())
+                .update();
+    }
+
+    public Optional<ScheduledMatch> find(int matchId) {
+        return jdbc.sql("SELECT * FROM match WHERE match_id = :id")
+                .param("id", matchId)
+                .query((rs, n) -> new ScheduledMatch(
+                        rs.getInt("match_id"),
+                        rs.getString("match_name"),
+                        rs.getInt("home_team_id"),
+                        rs.getString("home_team_name"),
+                        rs.getInt("away_team_id"),
+                        rs.getString("away_team_name"),
+                        rs.getTimestamp("kickoff_at").toInstant(),
+                        rs.getString("play_status"),
+                        (Integer) rs.getObject("competition_id"),
+                        (Integer) rs.getObject("season_id"),
+                        rs.getString("round_type_name"),
+                        rs.getString("stadium_name")))
+                .optional();
+    }
+}
