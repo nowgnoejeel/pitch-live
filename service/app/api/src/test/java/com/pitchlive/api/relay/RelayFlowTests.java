@@ -28,11 +28,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.event.ListenerContainerIdleEvent;
+import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,7 +46,9 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
         "spring.kafka.listener.auto-startup=true",
-        "pitchlive.sse.stats-interval=1s"
+        "pitchlive.sse.stats-interval=1s",
+        // 재시작 뒤 poll이 돌아왔음을 idle 이벤트로 알 수 있게 한다(ignoresMessagesPublishedBeforeStart)
+        "spring.kafka.listener.idle-event-interval=100ms"
 })
 class RelayFlowTests extends ApiIntegrationTest {
 
@@ -56,6 +64,23 @@ class RelayFlowTests extends ApiIntegrationTest {
         @Bean
         NewTopic matchStatsTopic() {
             return TopicBuilder.name(Topics.MATCH_STATS).partitions(1).replicas(1).build();
+        }
+
+        @Bean
+        IdleEvents idleEvents() {
+            return new IdleEvents();
+        }
+    }
+
+    /** api-updates 컨테이너의 idle 이벤트 수. 이벤트는 poll이 돌아온 뒤 소비자 스레드에서 나간다. */
+    static class IdleEvents {
+        final AtomicInteger count = new AtomicInteger();
+
+        @EventListener
+        void on(ListenerContainerIdleEvent e) {
+            if (e.getListenerId().startsWith("api-updates")) {
+                count.incrementAndGet();
+            }
         }
     }
 
@@ -79,6 +104,9 @@ class RelayFlowTests extends ApiIntegrationTest {
 
     @Autowired
     MeterRegistry meters;
+
+    @Autowired
+    IdleEvents idle;
 
     private final List<SseTestClient> clients = new ArrayList<>();
     private int id;
@@ -108,8 +136,18 @@ class RelayFlowTests extends ApiIntegrationTest {
         }
     }
 
-    private static void waitForAssignment(org.springframework.kafka.listener.MessageListenerContainer container) {
+    private static void waitForAssignment(MessageListenerContainer container) {
         await().atMost(Duration.ofSeconds(30)).until(() -> !container.getAssignedPartitions().isEmpty());
+    }
+
+    /**
+     * spring-kafka는 seek보다 먼저 배정 목록을 채우고, seekToEnd는 다음 poll에서야 끝 위치를 정한다.
+     * 배정을 본 뒤 poll이 한 번 더 돌아왔으면(idle 이벤트) 위치가 확정된 것이다.
+     */
+    private void awaitPositioned(MessageListenerContainer container) {
+        waitForAssignment(container);
+        int seen = idle.count.get();
+        await().atMost(Duration.ofSeconds(10)).until(() -> idle.count.get() > seen);
     }
 
     private SseTestClient connect(String path) {
@@ -222,7 +260,7 @@ class RelayFlowTests extends ApiIntegrationTest {
         produceUpdate(1, UpdateKind.SUMMARY);
         kafka.flush();
         container.start();
-        waitForAssignment(container);
+        awaitPositioned(container);
         produceUpdate(2, UpdateKind.TIMELINE);
 
         var e = detail.next(Duration.ofSeconds(5));
@@ -254,10 +292,10 @@ class RelayFlowTests extends ApiIntegrationTest {
     }
 
     @Test
-    void throttleSchedulerIsSeparateFromBootTaskScheduler(@Autowired org.springframework.context.ApplicationContext ctx) {
+    void throttleSchedulerIsSeparateFromBootTaskScheduler(@Autowired ApplicationContext ctx) {
         // 통계 전용 스케줄러는 TaskScheduler 빈이 아니어야 Boot의 기본 스케줄러(하트비트용)가 만들어진다
-        assertThat(ctx.getBeansOfType(org.springframework.scheduling.TaskScheduler.class)).containsOnlyKeys("taskScheduler");
-        var boot = ctx.getBean("taskScheduler", org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler.class);
+        assertThat(ctx.getBeansOfType(TaskScheduler.class)).containsOnlyKeys("taskScheduler");
+        var boot = ctx.getBean("taskScheduler", ThreadPoolTaskScheduler.class);
         assertThat(boot.getThreadNamePrefix()).isEqualTo("scheduling-");
         assertThat(ctx.getBean("statsThrottleScheduler")).isInstanceOf(RelayConfig.ThrottleScheduler.class);
     }
