@@ -44,4 +44,11 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
         // 정상 종료 때 그룹을 떠나야 재시작 직후 바로 파티션이 배정된다
         assertThat(ReflectionTestUtils.getField(streamsFactory, "leaveGroupOnClose")).isEqualTo(true);
     }
+
+    @Test
+    void streamsSessionTimeoutIsTenSeconds() {
+        assertThat(String.valueOf(streamsFactory.getStreamsConfiguration().get("session.timeout.ms")))
+                .isEqualTo("10000");
+        assertThat(streamsFactory.getStreamsConfiguration()).doesNotContainKey("group.instance.id");
+    }
 }
