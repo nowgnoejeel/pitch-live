@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 1~7 모두 병합 완료** (PR #7 web-and-demo 병합 2026-12-20). **릴리스 전 백로그 정리 진행 중** — 0단계(안전망) PR #8 병합(2026-12-21). 1단계(화면) 구현·회귀 점검·최종 리뷰 반영 완료(`feature/backlog-screen`), PR 대기. 순서·보류는 아래 2026-12-21 결정
+**계획 1~7 모두 병합 완료** (PR #7 web-and-demo 병합 2026-12-20). **릴리스 전 백로그 정리 진행 중** — 0단계(안전망) PR #8 병합(2026-12-21). 1단계(화면) PR #9 병합(2026-12-21). **2단계(백엔드 버그 위험) 계획 초안** `docs/superpowers/plans/2026-12-22-backlog-backend.md`(결정 E1~E12) 승인(2026-12-22, 커밋 메시지 일괄 승인, 실행 방식 Native), 브랜치 1 `feature/backlog-console-api` 진행 중. 순서·보류는 아래 2026-12-21 결정
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -49,6 +49,8 @@
 - 2026-12-21 0단계 결과: B-17(test 입력 선언, 변경 시 재실행·폴더 없음 확인), B-7(mock 스케줄러, 수정 전 실패 확인), B-14 grace 테스트(대기 교체, 3회 반복 통과), B-36 일부(웹 테스트 4개, 4개 모두 해당 동작을 뺀 구현 변형에서 실패 확인 — 같은 구역 재정렬 테스트는 최종 리뷰 지적으로 입력을 고쳐 정렬 삭제 변형을 잡게 함). 회귀 점검 절차 `docs/conventions/regression-check.md`. **기준 실행 통과**: `./gradlew build`·`npm test` 통과, 3경기 20배속 최종 점수 공식 스코어 일치(0:2, 3:3, 3:3 승부차기 4:2), 목록 예정→LIVE→종료 이동, 결승 60배속 상세에서 경기 중 새로고침(경기 중 1회, 다른 1회는 킥오프 전) 뒤 최종 화면 = 새로 연 화면, 타임라인·통계(xG 2.76/2.27)·라인업 탭, 갱신 강조(목록·상세), 콘솔 오류 0. 알려진 문제: B-41(라인업 배지 겹침, 모바일 `Arge…`), 새로 발견한 모바일 타임라인 줄바꿈은 B-41에 추가. 스크린샷 `.superpowers/screens/backlog-0/`
 - 2026-12-21 1단계 계획 `docs/superpowers/plans/2026-12-21-backlog-screen.md` 승인(결정 U1~U13), 실행 방식 Native, 브랜치 `feature/backlog-screen`. 계획 중 사용자 지적으로 라인업 배치(B-43)를 범위에 추가: 실제 데이터의 원톱 포지션 `center-forward`가 웹 위치 표에 없어 미드필더 자리로 가던 문제. 결정(U13): 경기 중 포메이션 변경(`tactical-shift`)은 이번에 반영하지 않음(피드 무시 결정 유지, B-44)
 - 2026-12-21 1단계 결과: B-36·B-37·B-40·B-41·B-43 처리. `npm test`(55개)·lint·tsc·`next build`·`./gradlew build` 통과. **회귀 점검 통과**(3경기 20배속): 최종 점수 공식 스코어 일치(0:2, 3:3, 3:3 승부차기 4:2), 목록 예정→LIVE→종료 이동, 결승 상세 경기 중 새로고침 2회(26'·48') 뒤 최종 화면 = 새로 연 화면(헤더·타임라인·통계·라인업 탭 텍스트 동일), 콘솔 오류 0. 1단계 항목: 라인업 3경기 6팀 데스크톱·모바일 겹침 0·피치 밖 0·줄별 인원 = 포메이션(3-5-2·4-4-2·4-3-3·3-4-2-1·4-2-3-1), 모바일 헤더 `Argentina 3 - 3 France` + `승부차기 4 - 2`, 타임라인 `실패` 한 줄, 키보드 탭(→→ 라인업, Home 타임라인, ← 순환) 포커스·패널 일치, 파울·오프사이드·경고·퇴장 우세 표시 없음. 404 회복: 초기화 직후 미등록 경기 상세(SSE 닫힘 확인) → 등록 뒤 5초 안에 상세 표시. 조회 실패 회복: api 중지 상태로 상세 → "다시 시도합니다" → api 시작 약 8초 뒤 표시. 참고: 404 대기 중에는 5초마다 브라우저가 404 네트워크 기록을 콘솔 오류로 남김(앱 오류 아님). 스크린샷 `.superpowers/screens/backlog-1/`. 최종 리뷰(Critical 0·Important 1·Minor 4): Important(타임아웃 뒤 늦게 열린 SSE의 재조회가 진행 중 조회에 막혀 버려짐)는 `SingleFlight`(조회 중 요청은 끝난 뒤 한 번 더)로 상세·목록 모두 수정, Minor 3건은 B-45(목록 재조회 생략 Minor는 같은 수정으로 해결)
+- 2026-12-22 2단계 계획 `docs/superpowers/plans/2026-12-22-backlog-backend.md` 승인(결정 E1~E12), 실행 방식 Native, 브랜치 5개 순차(console-api → collector → feed → api → aggregator). B-31의 `StatsThrottle`·`SummaryChangeFilter` 상태 삭제는 보류(E9 c)
+- 2026-12-22 2단계 브랜치 1(`feature/backlog-console-api`) 결과: B-4(재생 실패 `FAILED`·`error`), B-5(읽을 수 없는 본문 400 ProblemDetail·필드 이름) 처리. `ReplayFailureTests`, `ConsoleControllerTests` 4개 추가(구현 전 실패 확인), `./gradlew build` 통과
 - 계획 7 문서: 루트 `README.md` 신규, 설계 문서 8·10·10.1 갱신, 백로그 B-2·B-16·B-24·B-25·B-30 완료·B-1·B-11·B-26 부분 처리 메모·B-33~B-38 추가(리뷰에서 미룬 Minor를 영역별로 묶음), CLAUDE.md 빌드·실행 절 갱신
 - 2026-12-17 결정(B-24): 계획 4 테스트 누수로 남은 로컬 오염 데이터는 지금 수동 정리하지 않고 계획 7 초기화 스크립트로 정리(토픽 재생성 필요, B-25 예전 레코드도 함께 제거)
 - 계획 2 구현 중 결정: 변환기 테스트는 unittest(이 PC에 pip/venv 없음, 변환기는 표준 라이브러리만), 변환기는 패키지 없이 convert.py·transform.py로 펼침(사용자 결정: event-converter/event_converter 이름 혼동), JWT iat는 과거값(2026-01-01), hudl.event-dir는 문자열 바인딩(상대 경로 버그 수정)
@@ -91,7 +93,7 @@
 - (결정됨) 정정 범위 = A. 정정 없음
 
 ## 다음 할 일
-- **현재(2026-12-21)**: 1단계 PR(`feature/backlog-screen` → `develop`) → 2단계(백엔드 버그 위험, 모듈별 브랜치) 계획. 이후 2·3단계, 그다음 `release/0.1.0`. 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
+- **현재(2026-12-22)**: 2단계 브랜치 1(`feature/backlog-console-api`) PR → 승인 병합 뒤 브랜치 2(collector) → feed → api → aggregator(회귀 점검). 이후 3단계, 그다음 `release/0.1.0`. 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
 - 웹 화면: 비주얼 컴패니언 수락. 서버 시작 스크립트: superpowers brainstorming `scripts/start-server.sh --project-dir <repo> --open` (목업은 `.superpowers/brainstorm/`에 보존, .gitignore 필요)
 - 목업 1 `match-layout.html` 결과(2026-12-16 결정): **C 경기 목록 스코어보드 + 상세는 A 탭형(타임라인/통계/라인업)**
 - 화면 구성 승인(2026-12-16):
