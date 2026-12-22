@@ -15,7 +15,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** 다른 앱의 테이블이 이미 있는 DB에서도 이 앱의 V1이 적용되는지 확인한다. 공유 DB와 분리된 별도 DB를 쓴다. */
-@SpringBootTest(properties = {"hudl.poll-interval=1h", "hudl.poll-initial-delay=1h"})
+@SpringBootTest(properties = {"hudl.poll-interval=1h", "hudl.poll-initial-delay=1h", "collector.verify-raw-topics=false"})
 class FlywaySharedDatabaseTests {
 
     @ServiceConnection

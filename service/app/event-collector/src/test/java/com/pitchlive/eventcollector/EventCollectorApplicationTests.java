@@ -13,7 +13,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 // 주기 일정 조회가 테스트 중 실제 Hudl(localhost:8090)에 붙지 않게 첫 실행을 미룬다
-@SpringBootTest(properties = {"hudl.poll-interval=1h", "hudl.poll-initial-delay=1h"})
+@SpringBootTest(properties = {"hudl.poll-interval=1h", "hudl.poll-initial-delay=1h", "collector.verify-raw-topics=false"})
 @AutoConfigureMockMvc
 class EventCollectorApplicationTests {
 
