@@ -23,7 +23,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 웹 화면: 경기 목록 스코어보드 + 탭형 경기 상세 [결정]
 
 ### 비목표
-- 장애 상황 처리(재연결, 재처리, 고가용성) — Hudl(외부 공급자) 장애 없음 가정, 서비스 내부 장애 대응은 일부만 구현 [결정]
+- 장애 상황 처리(재연결, 재처리, 고가용성) — Hudl(외부 공급자) 장애 없음 가정, 서비스 내부 장애 대응은 일부만 구현(event-feed 발행 경로는 처리함, 7.3) [결정]
 - 이벤트 정정(수정·삭제, 골 취소/VAR 번복) [결정]
 - 공개 배포 — 로컬 docker compose가 기본. 추후 Cloudflare Tunnel 예정(이번 범위 밖) [결정]
   - 메모: 공개 배포 시 외부인이 데이터 기반 화면을 보게 되므로, 약관 1.2.1의 "제3자 제공"에 해당하는지 그 단계에서 재검토 필요
@@ -191,6 +191,12 @@ Hudl 구현 방식
 - **갱신 메시지** [결정 2026-12-17]: `pitchlive.match-updates` 값 `MatchUpdate{match_id, version, kind, summary, timeline_entry?, lineups?, players?, event_created_at?}`. summary는 항상 포함, kind는 `SUMMARY`/`TIMELINE`/`LINEUP`. version은 경기별 1부터 1씩 증가하며, 한 이벤트가 여러 변화를 만들면 kind별로 나눈다(교체=TIMELINE 다음 LINEUP). 점수·타임라인·상태·라인업 변화나 minute 변경 때만 발행(경기당 약 130~190건). 소비자는 스냅샷 version 뒤로 이어 붙이고 빈 번호가 있으면 스냅샷을 다시 받는다
 - 갱신 메시지 보충: `summary`는 해당 이벤트를 적용한 뒤의 상태이고, PERIOD_START/PERIOD_END 항목에는 팀·선수 정보가 없다(null)
 - **Redis·결과 저장** [결정 2026-12-17]: 키 `pitchlive:feed:match:{id}`에 스냅샷 JSON(만료 없음, 타임라인은 선수 id만, 이름은 `players`). 종료 시 PostgreSQL `match_result`(match_id, finished_at, snapshot jsonb)와 `match_result_team`(match_id, team_id, score, penalty_score) 저장(Flyway, history `flyway_history_event_feed`)
+- **저장·발행 실패 처리** [결정 2026-12-22, v0.1.2]
+  - 스냅샷과 그 스냅샷을 만든 갱신 목록(outbox, 키 `pitchlive:feed:outbox:{id}`, event-feed 내부용)을 `MSET` 한 번으로 저장한다
+  - 순서: 스냅샷·outbox 저장 → 발행하고 브로커 확인 대기 → (종료면) 결과 저장 → (종료면) outbox 삭제. 경기 중에는 다음 저장이 outbox를 덮어쓴다
+  - 어느 단계든 실패하면 그 경기의 메모리 상태를 버리고 레코드를 다시 처리한다. 상태를 Redis에서 복원할 때 outbox가 있으면 먼저 다시 발행한다. 재시작도 같은 경로라 진행 중인 경기의 마지막 갱신이 한 번 더 나갈 수 있다. 같은 version·같은 내용이므로 소비자가 거른다
+  - 재시도: Redis·Kafka·PostgreSQL 실패는 1초 간격으로 회복될 때까지, 그 밖의 오류는 10번 시도 뒤 건너뛴다. 원인은 첫 시도와 10번째마다 WARN으로 남긴다
+  - Kafka 트랜잭션을 쓰지 않는 이유: Redis가 트랜잭션에 들어가지 않아 Redis 저장과 발행 사이의 유실을 막지 못한다
 
 ### 7.4 통계 — 집계 경로 (stats)
 - Kafka Streams 앱. raw 이벤트를 match_id별 상태 저장소로 누적 [결정: 집계 서비스가 전체 이벤트 수집]
