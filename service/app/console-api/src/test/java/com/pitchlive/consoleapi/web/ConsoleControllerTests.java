@@ -182,6 +182,12 @@ class ConsoleControllerTests extends ConsoleApiIntegrationTest {
     }
 
     @Test
+    void fractionalMatchIdIs400() {
+        assertThat(register("{\"matchId\": 1.5}")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .hasPathSatisfying("$.detail", v -> assertThat(v).isEqualTo("요청 본문 형식이 잘못되었습니다: matchId"));
+    }
+
+    @Test
     void kickoffWithoutZoneNamesField() {
         assertThat(register("""
                 {"matchId": 1, "kickoffAt": "2026-12-17T10:05:00"}""")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()

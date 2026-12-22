@@ -5,6 +5,10 @@ spring:
     url: ${HUDL_DATASOURCE_URL:jdbc:postgresql://localhost:5433/hudl}
     username: hudl
     password: hudl
+  jackson:
+    deserialization:
+      # {"matchId": 1.5}가 1로 잘려 등록되지 않게 400으로 거절한다
+      accept-float-as-int: false
 
 server:
   port: 8081

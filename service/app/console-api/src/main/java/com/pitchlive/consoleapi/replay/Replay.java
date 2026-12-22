@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.TaskScheduler;
 
 /** 경기 하나의 재생. 묶음 i를 송출 시각에 삽입한 뒤 묶음 i+1을 예약한다(연쇄 예약). */
@@ -55,12 +56,22 @@ class Replay {
             tables.emit(match.matchId(), batch.events(), state);
         } catch (RuntimeException e) {
             log.error("재생 중단: match {} 묶음 {}/{}", match.matchId(), i + 1, batches.size(), e);
-            error = "묶음 " + (i + 1) + "/" + batches.size() + " 삽입 실패: " + e.getMessage();
+            error = "묶음 " + (i + 1) + "/" + batches.size() + " 삽입 실패: " + reason(e);
             return;
         }
         insertedEvents.addAndGet(batch.events().size());
         emittedBatches = i + 1;
         scheduleNext();
+    }
+
+    /** 가장 안쪽 원인의 메시지 첫 줄. 메시지가 없으면 그 예외의 클래스 이름(DB 오류의 여러 줄 SQL을 그대로 싣지 않게). */
+    private static String reason(Throwable e) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+        String message = cause.getMessage();
+        if (message == null || message.isBlank()) {
+            return cause.getClass().getSimpleName();
+        }
+        return message.lines().findFirst().orElse("").strip();
     }
 
     ReplayView view() {
