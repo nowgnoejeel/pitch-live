@@ -3,10 +3,6 @@ package com.pitchlive.api.relay;
 import com.pitchlive.api.sse.SseHub;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.kafka.Topics;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import org.apache.kafka.common.TopicPartition;
 import org.slf4j.Logger;
@@ -25,13 +21,11 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
     private final JsonMapper json;
     private final SseHub hub;
     private final SummaryChangeFilter summaryFilter;
-    private final Timer lag;
 
-    public UpdateRelay(JsonMapper json, SseHub hub, SummaryChangeFilter summaryFilter, MeterRegistry meters) {
+    public UpdateRelay(JsonMapper json, SseHub hub, SummaryChangeFilter summaryFilter) {
         this.json = json;
         this.hub = hub;
         this.summaryFilter = summaryFilter;
-        this.lag = RelayConfig.lagTimer(meters, "update");
     }
 
     @Override
@@ -62,13 +56,6 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
             }
         } catch (RuntimeException e) {
             log.warn("update 중계 실패(목록 summary) matchId={} version={}", update.matchId(), update.version(), e);
-        }
-        try {
-            if (update.eventCreatedAt() != null) {
-                lag.record(Duration.between(update.eventCreatedAt().toInstant(), Instant.now()));
-            }
-        } catch (RuntimeException e) {
-            log.warn("update 중계 실패(지표) matchId={} version={}", update.matchId(), update.version(), e);
         }
     }
 }

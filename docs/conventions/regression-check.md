@@ -71,6 +71,7 @@ curl -s 'localhost:8080/actuator/metrics/pitchlive.sse.lag.percentile?tag=phi:0.
 
 - `pitchlive.sse.lag`는 `stream` 태그(`update`·`stats`)마다 따로 기록된다. 태그를 좁히지 않으면 actuator가 두 값을 **더해** 보여 주므로 `&tag=stream:update`(또는 `stats`)를 붙인다.
 
+- `pitchlive.sse.lag`는 **상세 화면(SSE)이 열려 있어야** 기록된다. 연결마다 송신이 끝난 뒤 한 번씩 센다(v0.2.0부터).
 - **p95는 재생 중에** 읽는다. 백분위 게이지(`pitchlive.*.lag.percentile`, `phi=0.95`)는 최근 약 2분 창이라 재생이 끝나고 2분쯤 지나면 0이 된다.
 - **평균**(TOTAL_TIME ÷ COUNT)은 앱이 뜬 뒤 누적이다. `reset.sh` 직후(앱 재생성 뒤) 시작한 재생에서만 그 재생의 값이고, 그렇지 않으면 이전 재생의 레코드가 섞인다.
 

@@ -39,7 +39,15 @@ class RawTopicsCheckTests {
         admin.createOrModifyTopics(TopicBuilder.name("present-only").partitions(1).replicas(1).build());
         assertThatThrownBy(() -> RawTopicsCheck.verify(admin, "present-only", "absent"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Kafka 토픽이 없음");
+                .hasMessageContaining("Kafka 토픽이 없음: [absent]")
+                .hasMessageNotContaining("present-only");
+    }
+
+    @Test
+    void allMissingTopicsAreListed() {
+        assertThatThrownBy(() -> RawTopicsCheck.verify(admin, "absent-a", "absent-b"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("[absent-a, absent-b]");
     }
 
     @Test

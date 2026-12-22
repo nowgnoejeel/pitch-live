@@ -1,6 +1,5 @@
 package com.pitchlive.api.relay;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -13,7 +12,6 @@ import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.feed.UpdateKind;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,8 +21,7 @@ class UpdateRelayTests {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SseHub hub = mock(SseHub.class);
-    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final UpdateRelay relay = new UpdateRelay(mapper, hub, new SummaryChangeFilter(), meters);
+    private final UpdateRelay relay = new UpdateRelay(mapper, hub, new SummaryChangeFilter());
 
     private String updateJson(int id, long version) {
         var summary = new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0,
@@ -47,13 +44,5 @@ class UpdateRelayTests {
 
         assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
         verify(hub).sendSummary(any());
-    }
-
-    @Test
-    void lagStillRecordedWhenSummarySendFails() {
-        doThrow(new IllegalStateException("boom")).when(hub).sendSummary(any());
-
-        assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
-        assertThat(meters.get("pitchlive.sse.lag").tag("stream", "update").timer().count()).isEqualTo(1);
     }
 }
