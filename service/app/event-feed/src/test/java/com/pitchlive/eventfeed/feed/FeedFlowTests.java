@@ -3,6 +3,9 @@ package com.pitchlive.eventfeed.feed;
 import static com.pitchlive.eventfeed.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 
 import com.pitchlive.common.feed.FeedRedisKeys;
 import com.pitchlive.common.feed.MatchSnapshot;
@@ -14,6 +17,7 @@ import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.common.kafka.Topics;
+import com.pitchlive.eventfeed.store.SnapshotStore;
 import com.pitchlive.eventfeed.support.Events;
 import com.pitchlive.eventfeed.support.FeedContainers;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -37,17 +41,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 /** raw 토픽 소비 → 상태 적용 → Redis·Postgres 저장 → match-updates 발행을 컨테이너로 확인한다. */
-@SpringBootTest
+@SpringBootTest(properties = "pitchlive.feed.retry-interval=50ms")
 class FeedFlowTests {
 
     @ServiceConnection
@@ -90,6 +96,9 @@ class FeedFlowTests {
 
     @Autowired
     FeedService feed;
+
+    @MockitoSpyBean
+    SnapshotStore snapshots;
 
     @Autowired
     StringRedisTemplate redis;
@@ -247,5 +256,28 @@ class FeedFlowTests {
         produce(ev(m, 1, 1, "half-start").minute(0).build());
 
         awaitUpdate(m, u -> u.summary().status() == MatchStatus.LIVE);
+    }
+
+    @Test
+    void redisOutageLongerThanDefaultRetriesLosesNothing() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        AtomicInteger failures = new AtomicInteger();
+        // 첫 레코드 하나가 기본 한도(10번 시도)보다 많이 실패한다. 한 토픽만 써서 실패가 여러 레코드로 나뉘지 않게 한다
+        doAnswer(call -> {
+            if (failures.getAndIncrement() < 15) {
+                throw new RedisConnectionFailureException("테스트 장애");
+            }
+            return call.callRealMethod();
+        }).when(snapshots).save(argThat(s -> s != null && s.matchId() == m), anyList());
+
+        produce(ev(m, 1, 1, "half-start").minute(0).build());
+        produce(ev(m, 1, 30, "shot").goal(10, 20).player(7).minute(12).build());
+        awaitUpdate(m, FeedFlowTests::isGoal);
+
+        assertThat(failures.get()).isGreaterThan(15);
+        List<MatchUpdate> ups = updates(m);
+        assertThat(ups).extracting(MatchUpdate::version).containsExactly(1L, 2L);
+        assertThat(ups).extracting(u -> u.timelineEntry().kind())
+                .containsExactly(TimelineKind.PERIOD_START, TimelineKind.GOAL);
     }
 }

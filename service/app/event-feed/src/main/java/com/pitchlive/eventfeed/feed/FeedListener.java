@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 두 raw 토픽을 단일 스레드로 소비해 {@link FeedService}로 넘긴다.
- * 역직렬화에 실패한 레코드는 로그만 남기고 건너뛴다(재시도·DLQ 없음).
+ * 역직렬화에 실패한 레코드는 로그만 남기고 건너뛴다(DLQ 없음). 처리 실패는 {@link FeedErrorHandling}이 재시도한다.
  */
 @Component
 public class FeedListener {
