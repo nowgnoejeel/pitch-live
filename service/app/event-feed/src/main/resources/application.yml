@@ -35,6 +35,11 @@ spring:
 server:
   port: 8083
 
+pitchlive:
+  feed:
+    # Redis·Kafka·PostgreSQL 실패 때 같은 레코드를 다시 처리하는 간격 (회복될 때까지 반복)
+    retry-interval: 1s
+
 management:
   endpoints:
     web:

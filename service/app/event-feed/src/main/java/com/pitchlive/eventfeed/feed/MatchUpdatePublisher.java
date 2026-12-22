@@ -7,20 +7,18 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.time.Instant;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 경기 갱신을 pitchlive.match-updates에 발행한다. 키는 match_id 문자열, 값은 snake_case JSON.
- * 전송은 비동기이고 실패는 로그만 남긴다. TIMELINE 갱신은 피드 지연(created_at → 발행)을 기록한다.
+ * 브로커 확인까지 기다리고 실패하면 예외를 던진다. TIMELINE 갱신은 피드 지연(created_at → 발행)을 기록한다.
  */
 @Component
 public class MatchUpdatePublisher {
-
-    private static final Logger log = LoggerFactory.getLogger(MatchUpdatePublisher.class);
 
     private final KafkaTemplate<String, String> kafka;
 
@@ -37,15 +35,28 @@ public class MatchUpdatePublisher {
                 .register(meters);
     }
 
-    public void publish(MatchUpdate update) {
-        String key = String.valueOf(update.matchId());
-        if (update.kind() == UpdateKind.TIMELINE && update.eventCreatedAt() != null) {
+    /** 한 이벤트가 만든 갱신들을 순서대로 보내고 모두 확인될 때까지 기다린다. */
+    public void publish(List<MatchUpdate> updates) {
+        send(updates, true);
+    }
+
+    /** 복원 때 다시 발행한다. 이미 나간 갱신일 수 있어 피드 지연에는 넣지 않는다. */
+    public void republish(List<MatchUpdate> updates) {
+        send(updates, false);
+    }
+
+    private void send(List<MatchUpdate> updates, boolean recordLag) {
+        CompletableFuture<?>[] acks = updates.stream()
+                .map(update -> send(update, recordLag))
+                .toArray(CompletableFuture<?>[]::new);
+        // 상한은 producer의 delivery.timeout.ms(기본 2분)가 정한다
+        CompletableFuture.allOf(acks).join();
+    }
+
+    private CompletableFuture<?> send(MatchUpdate update, boolean recordLag) {
+        if (recordLag && update.kind() == UpdateKind.TIMELINE && update.eventCreatedAt() != null) {
             feedLag.record(Duration.between(update.eventCreatedAt().toInstant(), Instant.now()));
         }
-        kafka.send(Topics.MATCH_UPDATES, key, json.writeValueAsString(update)).whenComplete((result, error) -> {
-            if (error != null) {
-                log.error("Kafka 발행 실패 (topic={}, key={}): {}", Topics.MATCH_UPDATES, key, error.toString());
-            }
-        });
+        return kafka.send(Topics.MATCH_UPDATES, String.valueOf(update.matchId()), json.writeValueAsString(update));
     }
 }
