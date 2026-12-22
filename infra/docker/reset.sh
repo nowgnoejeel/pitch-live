@@ -24,30 +24,57 @@ step "Hudl 테이블 비우기"
 psql_hudl -c 'TRUNCATE live_match_event, live_lineup, live_match'
 
 step "Kafka 토픽 삭제"
-# 없으면 건너뛴다 (오류는 무시)
-kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --topic "$TOPIC_REGEX" 2>&1 || true
+# 있는 토픽만 지운다. 목록 조회나 삭제가 실패하면 멈춘다 (|| true는 grep의 "맞는 줄 없음"에만)
+list_topics() { kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --list; }
+all_topics="$(list_topics)"
+topics="$(grep -E "$TOPIC_REGEX" <<<"$all_topics" || true)"
+for t in $topics; do
+  kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --delete --topic "$t"
+done
 
 step "Kafka 컨슈머 그룹 삭제"
-existing_groups="$(kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --list || true)"
+existing_groups="$(kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --list)"
 for g in $existing_groups; do
   # 지정한 세 그룹과 api가 쓰는 파생 그룹(api-*)
   case "$g" in
     api-*) ;;
     *) printf '%s\n' "${GROUPS_TO_DELETE[@]}" | grep -qx -- "$g" || continue ;;
   esac
-  kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --delete --group "$g" 2>&1 || true
+  # 강제 종료된 앱의 멤버는 세션이 끝날 때까지(집계 10초) 그룹에 남아 삭제가 실패한다 → 15초까지 다시 시도.
+  # 이 도구는 삭제가 실패해도 종료 코드 0을 내므로 출력으로 판정한다
+  deadline=$((SECONDS + 15))
+  while :; do
+    out="$(kafka "$KAFKA_BIN/kafka-consumer-groups.sh" --bootstrap-server localhost:9092 --delete --group "$g" 2>&1 || true)"
+    case "$out" in
+      *"was successful"*) break ;;
+      *GroupIdNotFoundException*) break ;;  # 목록 조회 뒤 브로커가 빈 그룹을 먼저 정리함
+      *GroupNotEmptyException*) ;;
+      *) echo "$out" >&2; echo "그룹 $g 삭제 실패" >&2; exit 1 ;;
+    esac
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "$out" >&2
+      echo "그룹 $g 삭제 실패: 앱이 아직 그룹에 남아 있습니다" >&2
+      echo "  → 강제 종료된 앱은 세션이 끝날 때까지(최대 45초) 기다리고, bootRun으로 띄운 앱은 멈춘 뒤 reset.sh를 다시 실행하세요." >&2
+      exit 1
+    fi
+    echo "  그룹 $g 삭제 대기 (멤버 남음), 1초 뒤 다시 시도"
+    sleep 1
+  done
 done
 
 step "토픽 삭제 완료 대기 (최대 30초)"
-for _ in $(seq 1 30); do
-  left="$(kafka "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server localhost:9092 --list | grep -Ec '^(hudl\.|pitchlive\.|event-aggregator-)' || true)"
+left=""
+deadline=$((SECONDS + 30))
+while :; do
+  all_topics="$(list_topics)"
+  left="$(grep -Ec "$TOPIC_REGEX" <<<"$all_topics" || true)"
   [ "$left" = "0" ] && break
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "토픽 삭제가 30초 안에 끝나지 않았습니다 (남은 토픽 $left개)." >&2
+    exit 1
+  fi
   sleep 1
 done
-if [ "$left" != "0" ]; then
-  echo "토픽 삭제가 30초 안에 끝나지 않았습니다." >&2
-  exit 1
-fi
 
 step "토픽 다시 생성"
 "${COMPOSE[@]}" run --rm kafka-init

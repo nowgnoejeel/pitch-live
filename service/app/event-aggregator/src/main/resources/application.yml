@@ -20,6 +20,9 @@ spring:
       state-store-cache-max-size: 0          # 캐시가 갱신을 모아 보내지 않게
       properties:
         "[producer.linger.ms]": 0            # Streams 기본 100ms
+        # 강제 종료 뒤 이전 멤버 세션 만료 대기를 줄인다 (기본 45초, B-26).
+        # 정적 멤버십(group.instance.id)은 정지 뒤에도 멤버가 남아 reset.sh의 그룹 삭제를 막으므로 쓰지 않는다
+        "[session.timeout.ms]": 10000
   data:
     redis:
       host: ${REDIS_HOST:localhost}
