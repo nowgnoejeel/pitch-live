@@ -16,6 +16,7 @@
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | 보류 (필요 시) |
 | B-44 | 백로그 1단계 계획(U13) | 라인업 탭이 경기 중 포메이션 변경(`tactical-shift`, 64경기 244회)을 반영하지 않음: 선발 포메이션 기준이고 교체 선수는 나간 선수 자리를 이어받음. 반영하려면 event-feed가 `tactical-shift`를 처리하고(2026-12-17 무시 결정 변경) `:common` `TeamLineup` 계약·웹 라인업 기준을 함께 바꿔야 함 | 미정 |
 | B-50 | 백로그 3단계 브랜치 1 최종 리뷰 | Minor: `RelayFlowTests`의 idle 1회 대기는 리밸런스가 poll 타이머 끝 무렵 끝나면 ListOffsets 완료 전에 v2를 보낼 이론상 틈(idle 2회 대기·`atMost` 연장). `RawTopicsCheck`의 `Admin.close()` 시간 미지정, 토픽 없음과 연결 실패 문구 미구분. `Replay.reason`이 줄바꿈으로 시작하는 메시지면 빈 이유(비어 있지 않은 첫 줄). `accept-float-as-int`로 `speed: 1.5`도 400인데 테스트 없음. 종료 중 poll 루프 안에서도 `closing` 확인. `UpdateRelay` summary 단계 실패 뒤 지표 기록 테스트 없음 | 미정 |
+| B-51 | 백로그 3단계 브랜치 2 최종 리뷰 | Minor: `reset.sh`의 `TOPIC_REGEX`와 `KAFKA_TOPIC_REGEX`가 같은 패턴을 두 번 적음(한쪽만 고치면 삭제 대상과 대기 대상이 어긋남 — 한쪽에서 만들기). `service.Dockerfile`의 `useradd -r`는 홈 디렉터리를 만들지 않아 `user.home`이 없는 경로(지금은 쓰는 곳 없음, `-d /tmp` 또는 `-m`) | 미정 |
 
 ## 완료
 
