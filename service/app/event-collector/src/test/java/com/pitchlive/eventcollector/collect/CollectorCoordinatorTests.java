@@ -193,6 +193,19 @@ class CollectorCoordinatorTests {
 
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void closeAllDuringSubscribeLeavesNoSubscription() {
+        // poll이 구독을 여는 도중 종료가 시작된다: closeAll은 아직 목록에 없는 이 구독을 보지 못한다
+        fake.onSubscribe(coordinator::closeAll);
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closeAllDisposesSubscriptions() {
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
         coordinator.poll();

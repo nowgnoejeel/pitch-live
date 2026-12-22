@@ -23,6 +23,8 @@ public class FakeHudlClient implements HudlClient {
 
     private volatile boolean failNextFetch;
 
+    private volatile Runnable onSubscribe = () -> { };
+
     /** 일정 전체를 바꾼다. */
     public void schedule(ScheduledMatch... matches) {
         schedule.clear();
@@ -53,6 +55,11 @@ public class FakeHudlClient implements HudlClient {
         failNextFetch = true;
     }
 
+    /** 구독을 연 직후(구독을 돌려주기 전)에 실행할 일. 종료가 poll 도중에 시작되는 상황을 흉내 낸다. */
+    public void onSubscribe(Runnable hook) {
+        onSubscribe = hook;
+    }
+
     /** 경기 구독이 열려 있는지 (해제되면 false). */
     public boolean subscribed(int matchId) {
         return subscriptions.containsKey(matchId);
@@ -75,6 +82,7 @@ public class FakeHudlClient implements HudlClient {
     @Override
     public Disposable subscribeEvents(int matchId, int window, Consumer<List<LiveMatchEvent>> onWindow) {
         subscriptions.put(matchId, onWindow);
+        onSubscribe.run();
         return () -> subscriptions.remove(matchId, onWindow);
     }
 }

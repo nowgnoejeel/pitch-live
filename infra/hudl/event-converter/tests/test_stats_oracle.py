@@ -53,11 +53,11 @@ class StatsOracleTest(unittest.TestCase):
         events = [ev(2, 1, HOME, "Shot", statsbomb_xg=0.3), ev(1, 1, HOME, "Shot", statsbomb_xg=0.2)]
         self.assertEqual(compute_stats(events, HOME, AWAY)["teams"][0]["xg"], 0.2 + 0.3)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_percent_rounds_half_to_even(self):
         # 12.5 → 12 (Java Math.rint와 같은 반올림 짝수)
         self.assertEqual(_percent(1, 8), 12)
         self.assertEqual(_percent(3, 8), 38)
+
+
+if __name__ == "__main__":
+    unittest.main()

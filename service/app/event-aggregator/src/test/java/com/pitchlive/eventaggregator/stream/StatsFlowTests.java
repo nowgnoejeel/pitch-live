@@ -40,12 +40,15 @@ import org.springframework.kafka.config.KafkaStreamsConfiguration;
 import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Streams를 실제로 켜고 raw 토픽 → 집계 → 통계 토픽·Redis·Postgres 흐름을 컨테이너로 확인한다. */
+// 클래스가 끝나면 컨텍스트(Streams·RocksDB)를 닫는다: 열린 채로 @TempDir state-dir을 지우면 정리가 실패할 수 있다
+@DirtiesContext
 class StatsFlowTests extends AggregatorIntegrationTest {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
