@@ -174,4 +174,31 @@ class ConsoleControllerTests extends ConsoleApiIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$[*].matchId", v -> assertThat(v).asList().containsExactly(2, 1));
     }
+
+    @Test
+    void malformedJsonIs400ProblemDetail() {
+        assertThat(register("{\"matchId\": 1,")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .hasPathSatisfying("$.detail", v -> assertThat(v).isEqualTo("요청 본문 형식이 잘못되었습니다"));
+    }
+
+    @Test
+    void kickoffWithoutZoneNamesField() {
+        assertThat(register("""
+                {"matchId": 1, "kickoffAt": "2026-12-17T10:05:00"}""")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .hasPathSatisfying("$.detail", v -> assertThat(v).isEqualTo("요청 본문 형식이 잘못되었습니다: kickoffAt"));
+    }
+
+    @Test
+    void nonNumericSpeedNamesField() {
+        assertThat(register("""
+                {"matchId": 1, "speed": "abc"}""")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .hasPathSatisfying("$.detail", v -> assertThat(v).isEqualTo("요청 본문 형식이 잘못되었습니다: speed"));
+    }
+
+    @Test
+    void emptyBodyIs400ProblemDetail() {
+        assertThat(register("")).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .hasPathSatisfying("$.detail", v -> assertThat(v).isEqualTo("요청 본문 형식이 잘못되었습니다"));
+        assertThat(tables.matchExists(1)).isFalse();
+    }
 }

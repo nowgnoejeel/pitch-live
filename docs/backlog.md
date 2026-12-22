@@ -11,8 +11,6 @@
 |---|---|---|---|
 | B-1 | 계획 1 리뷰 (PR #1) | Java 25 툴체인 자동 다운로드(foojay) 미설정 → JDK 25 없는 PC에서 빌드 실패 | 보류 (2026-12-17 결정: 필요 시 README 안내나 컨테이너 빌드로 해결) / 계획 7 부분 처리: compose 실행(`up --build`)에는 호스트 JDK 불필요. 호스트 `./gradlew` 툴체인 다운로드는 그대로 |
 | B-3 | 계획 1·2 리뷰 | `.gitignore` 정리: `!gradle/wrapper/gradle-wrapper.jar`는 무효한 줄(*.jar 무시 규칙 없음), `.pytest_cache/`·`*.egg-info/`는 unittest 전환으로 불필요 | 미정 (잡무) |
-| B-4 | 계획 2 리뷰 | console-api: 재생 중 예외가 나면 로그만 남기고 멈춰 `GET /console/replays`가 계속 `IN_PLAY` → `FAILED` 상태 필요 | 미정 |
-| B-5 | 계획 2 리뷰 | console-api: 형식이 잘못된 본문(잘못된 JSON, 시간대 없는 kickoffAt, `speed:"abc"`)은 Spring 기본 400 — ProblemDetail·이유 없음 (`spring.mvc.problemdetails.enabled` 또는 `HttpMessageNotReadableException` 처리) | 미정 |
 | B-6 | 계획 2 리뷰 | `infra/hudl/hasura/watch-events.mjs`가 `next` 응답의 `payload.errors`를 무시 → 권한·쿼리 오류 시 `total=0`만 출력 | 미정 |
 | B-11 | 계획 3 리뷰 | 수집기: Kafka 토픽이 없으면(kafka-init 미실행) Netty 루프에서 `send`가 메타데이터 대기로 최대 60초 블로킹 → 기동 시 `KafkaAdmin`으로 두 raw 토픽 존재 확인 후 fail-fast | 미정 / 계획 7 부분 처리: compose에서는 `kafka-init` 완료 뒤 앱 시작. 앱 자체 fail-fast는 미처리 |
 | B-12 | 계획 3 리뷰 | 수집기: 일정 한 행의 null(`match_date`, 팀 id 등)이 `fetchMatches` 전체를 실패시킴(변환기가 항상 채우므로 현재 무해) / 동기 HTTP 클라이언트 읽기 타임아웃 없음(스케줄러 스레드 1개를 해제 작업과 공유) / 종료 시 구독 dispose 없음 | 미정 |
@@ -36,6 +34,7 @@
 | B-42 | 백로그 0단계 최종 리뷰 | event-aggregator test 입력이 `infra/hudl/event` 전체(약 202MB): 테스트가 쓰지 않는 파일(일정·라인업)이 바뀌어도 재실행되고 데몬이 차가울 때 해시 비용이 듦. `include '*.stats.json', '*.events.jsonl.gz'`로 좁힐 수 있음 | 3단계 (잡무) |
 | B-44 | 백로그 1단계 계획(U13) | 라인업 탭이 경기 중 포메이션 변경(`tactical-shift`, 64경기 244회)을 반영하지 않음: 선발 포메이션 기준이고 교체 선수는 나간 선수 자리를 이어받음. 반영하려면 event-feed가 `tactical-shift`를 처리하고(2026-12-17 무시 결정 변경) `:common` `TeamLineup` 계약·웹 라인업 기준을 함께 바꿔야 함 | 미정 |
 | B-45 | 백로그 1단계 최종 리뷰 | 웹 화면 Minor: 상세 탭 버튼의 `aria-controls`가 렌더하지 않은 패널 id도 가리킴(선택 탭에만 주거나 패널 3개를 `hidden`으로), 404 대기 화면이 확인한 detail을 버리고 새 상세가 같은 REST를 다시 부름(짧은 "불러오는 중"), `pitchRows`가 StatsBomb 포지션 템플릿에 기대고 정렬 키가 같을 때 순서가 정해지지 않음(`player_id`로 한 번 더 정렬) | 3단계 (잡무) |
+| B-46 | 백로그 2단계 브랜치 1 최종 리뷰 | console-api Minor: 재생 실패 `error`가 예외 메시지를 그대로 써서 메시지가 null이면 `…삽입 실패: null`, DB 오류면 여러 줄 SQL 전체가 들어감(`NestedExceptionUtils.getMostSpecificCause` 메시지·null이면 클래스 이름 검토). `Error`(`StackOverflowError` 등)는 잡지 않아 예전처럼 `IN_PLAY`에 멈춤(장애 없음 전제). 이번 변경 전부터: `{"matchId":1.5}`가 1로 잘려 등록됨(Jackson 기본값) | 3단계 (잡무) |
 
 ## 완료
 
@@ -61,3 +60,5 @@
 | B-40 | 계획 7 최종 리뷰 | 웹 상세 화면 정리: 첫 스냅샷 조회가 실패하면 다시 시도하지 않음(`matches/[id]/page.tsx` `load`의 `catch` — 다음 갱신·재연결 때만 다시 부르므로 종료된 경기는 계속 오류 화면. 재시도 버튼이나 타이머 검토), 없는 경기(NotFound)를 표시한 뒤에도 SSE 연결을 닫지 않음(404면 EventSource가 스스로 닫히지만 그 밖의 경우 명시적으로 닫는 처리 없음). 재검토 추가: `applySnapshot`의 "현재 feed 유지"가 `loaded`일 때만 적용돼, 재조회 중 빈 번호 갱신으로 `loaded:false`가 된 뒤 오래된 스냅샷이 오면 feed가 잠시 되돌아감(다음 재조회로 회복, `s.loaded &&` 조건 제거 검토). SSE가 open도 error도 내지 않고 멈추면 첫 조회가 일어나지 않음(상세는 "불러오는 중…" 유지, 목록은 30초 주기 조회까지 대기) | 백로그 1단계(`feature/backlog-screen`): 조회 실패 시 3초 뒤 재시도, 404면 SSE를 닫고 5초마다 확인해 등록되면 상세를 새로 엶, `applySnapshot` 현재 feed 유지에서 `s.loaded` 조건 제거, SSE가 5초 안에 open·error가 없으면 먼저 조회(늦게 열리면 재조회) |
 | B-41 | 계획 7 브라우저 확인 | 웹 화면 다듬기(브라우저 확인에서 발견): 라인업 피치의 교체 배지(`↑42'` 등)가 선수 이름과 겹치고 오른쪽 끝 배지(`↑120+1'`)가 잘림. 모바일(390px) 상세 헤더에서 팀 이름이 `Arge…`로 잘림. 모바일 타임라인에서 오른쪽(원정) 항목의 짧은 낱말이 줄바꿈됨(`Aurélien Tchouaméni 실/패`, 0단계 회귀 점검에서 발견). 수집기가 경기를 등록하기 전에 상세를 열면 404 "경기를 찾을 수 없습니다"에서 회복하지 않음(새로고침 필요, B-40의 NotFound 처리와 함께 검토) | 백로그 1단계(`feature/backlog-screen`): 교체 배지를 이름 아래 줄로, 상세 헤더 승부차기 점수를 아랫줄 `승부차기 4 - 2`로 분리·팀 이름 두 줄 줄바꿈, 타임라인 `word-break: keep-all`, 미등록 경기 상세는 등록되면 자동 표시(B-40) |
 | B-43 | 백로그 1단계 계획(사용자 지적) | 라인업 피치 배치 오류: 실제 데이터의 최전방 포지션 `center-forward`가 위치 표에 없어 중앙 미드필더 자리에 그려짐(4-3-3 원톱이 미드필더 줄, 4-2-3-1 원톱이 공격형 미드필더 아래), 고정 격자라 같은 줄 선수가 갈라짐 | 백로그 1단계(`feature/backlog-screen`): `center-forward` 추가, 줄을 포메이션 숫자로 나눔(`pitchRows`, 64경기 포메이션 10종 테스트), 맞지 않으면 포지션 줄별 대체 |
+| B-4 | 계획 2 리뷰 | console-api: 재생 중 예외가 나면 로그만 남기고 멈춰 `GET /console/replays`가 계속 `IN_PLAY` → `FAILED` 상태 필요 | 백로그 2단계(`feature/backlog-console-api`): 삽입이 실패한 재생은 `FAILED`, `ReplayView.error`에 `묶음 i/n 삽입 실패: 이유`. 다시 시도하지 않음(재등록은 409, `reset.sh`로 초기화) |
+| B-5 | 계획 2 리뷰 | console-api: 형식이 잘못된 본문(잘못된 JSON, 시간대 없는 kickoffAt, `speed:"abc"`)은 Spring 기본 400 — ProblemDetail·이유 없음 (`spring.mvc.problemdetails.enabled` 또는 `HttpMessageNotReadableException` 처리) | 백로그 2단계(`feature/backlog-console-api`): `HttpMessageNotReadableException`을 400 ProblemDetail로, Jackson 경로가 있으면 detail에 필드 이름(`요청 본문 형식이 잘못되었습니다: kickoffAt`) |

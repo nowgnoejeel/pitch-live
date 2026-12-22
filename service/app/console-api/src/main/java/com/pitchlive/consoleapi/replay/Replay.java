@@ -22,6 +22,8 @@ class Replay {
     private final TaskScheduler scheduler;
     private final AtomicInteger insertedEvents = new AtomicInteger();
     private volatile int emittedBatches;
+    /** 삽입 실패 이유. 실패하면 다시 시도하지 않는다(B-4). */
+    private volatile String error;
     private MatchState state = MatchState.scheduled();
 
     Replay(CatalogMatch match, Instant kickoffAt, int speed, List<ReplayBatch> batches,
@@ -53,6 +55,7 @@ class Replay {
             tables.emit(match.matchId(), batch.events(), state);
         } catch (RuntimeException e) {
             log.error("재생 중단: match {} 묶음 {}/{}", match.matchId(), i + 1, batches.size(), e);
+            error = "묶음 " + (i + 1) + "/" + batches.size() + " 삽입 실패: " + e.getMessage();
             return;
         }
         insertedEvents.addAndGet(batch.events().size());
@@ -62,9 +65,11 @@ class Replay {
 
     ReplayView view() {
         int emitted = emittedBatches;
-        ReplayStatus status = emitted == 0 ? ReplayStatus.SCHEDULED
+        String failure = error;
+        ReplayStatus status = failure != null ? ReplayStatus.FAILED
+                : emitted == 0 ? ReplayStatus.SCHEDULED
                 : emitted == batches.size() ? ReplayStatus.FINISHED : ReplayStatus.IN_PLAY;
         return new ReplayView(match.matchId(), match.matchName(), kickoffAt, speed, status,
-                insertedEvents.get(), totalEvents);
+                insertedEvents.get(), totalEvents, failure);
     }
 }
