@@ -206,6 +206,20 @@ class CollectorCoordinatorTests {
 
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void closingStopsRemainingMatchesInPoll() {
+        // 첫 경기 구독 중 종료가 시작되면 두 번째 경기는 건드리지 않는다
+        fake.onSubscribe(coordinator::closeAll);
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"), match(2, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(readAll(Topics.LINEUPS_RAW)).extracting(ConsumerRecord::key).containsExactly("1");
+        assertThat(repo.find(2)).isEmpty();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closeAllDisposesSubscriptions() {
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
         coordinator.poll();
