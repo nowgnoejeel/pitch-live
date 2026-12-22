@@ -2,6 +2,7 @@ package com.pitchlive.api.sse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.pitchlive.api.support.ApiIntegrationTest;
 import com.pitchlive.api.support.SseTestClient;
@@ -10,7 +11,12 @@ import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.feed.UpdateKind;
+import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.stats.MatchStats;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -42,6 +48,9 @@ class SseHubTests extends ApiIntegrationTest {
 
     @Autowired
     JsonMapper mapper;
+
+    @Autowired
+    MeterRegistry meters;
 
     private final List<SseTestClient> clients = new ArrayList<>();
 
@@ -233,5 +242,52 @@ class SseHubTests extends ApiIntegrationTest {
         var event = again.next(Duration.ofSeconds(3));
         assertThat(event).isNotNull();
         assertThat(event.id()).isEqualTo("9");
+    }
+
+    /** 소켓 버퍼를 빨리 채우려고 긴 이름으로 약 100KB를 만든다. */
+    private MatchUpdate bigUpdate(int id, long version) {
+        return new MatchUpdate(id, version, UpdateKind.LINEUP, summary(id), null, List.of(),
+                List.of(new LineupPlayer(id * 10, "Home", 1, "x".repeat(100_000), null, 1)),
+                OffsetDateTime.parse("2022-11-20T10:00:00Z"));
+    }
+
+    @Test
+    void stalledClientDoesNotDelayOthers() throws Exception {
+        try (var stalled = new Socket()) {
+            stalled.setReceiveBufferSize(4096);
+            stalled.connect(new InetSocketAddress("localhost", port));
+            stalled.getOutputStream().write("GET /matches/1/stream HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+            var healthy = connect("/matches/1/stream");
+            awaitConnections(2);
+
+            long start = System.nanoTime();
+            long version = 0;
+            while (hub.connectionCount() == 2 && version < 300) {
+                var update = bigUpdate(1, ++version);
+                assertTimeoutPreemptively(Duration.ofSeconds(3), () -> hub.sendUpdate(update));
+                var event = healthy.next(Duration.ofSeconds(3));
+                assertThat(event).isNotNull();
+                assertThat(event.id()).isEqualTo(String.valueOf(version));
+            }
+
+            assertThat(hub.connectionCount()).isEqualTo(1); // 막힌 연결만 끊긴다
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(30));
+        }
+    }
+
+    @Test
+    void lagRecordedPerSuccessfulSend() {
+        var lag = meters.get("pitchlive.sse.lag").tag("stream", "update").timer();
+        long before = lag.count();
+        hub.sendUpdate(update(1, 1)); // 연결이 없으면 기록하지 않는다
+        connect("/matches/1/stream");
+        connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.sendUpdate(update(1, 2));
+
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(3))
+                .until(() -> lag.count() == before + 2);
     }
 }
