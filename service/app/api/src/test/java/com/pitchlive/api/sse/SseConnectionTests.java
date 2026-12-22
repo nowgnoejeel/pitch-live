@@ -83,7 +83,11 @@ class SseConnectionTests {
     private final AtomicInteger acked = new AtomicInteger();
 
     private SseConnection connection(SseEmitter emitter, int maxPending) {
-        return new SseConnection(emitter, maxPending, c -> closed.incrementAndGet());
+        return connection(emitter, maxPending, Duration.ofHours(1));
+    }
+
+    private SseConnection connection(SseEmitter emitter, int maxPending, Duration stallTimeout) {
+        return new SseConnection(emitter, maxPending, stallTimeout, c -> closed.incrementAndGet());
     }
 
     /** 주석 한 줄(":값")짜리 메시지. */
@@ -116,12 +120,14 @@ class SseConnectionTests {
     @Test
     void concurrentOffersKeepOrder() {
         var e = new RecordingEmitter(false);
-        var c = connection(e, 5000);
+        var c = connection(e, 64);
 
         for (int i = 1; i <= 5000; i++) {
             c.offerUpdate(msg("" + i));
             if (i % 50 == 0) {
-                Thread.yield(); // 대기열이 비어 송신 스레드가 끝나고 다시 뜨는 경우도 섞는다
+                // 대기열이 비어 송신 스레드가 끝나고 다시 뜨는 경우도 섞는다
+                int offered = i;
+                await().pollInterval(Duration.ofMillis(1)).atMost(SOON).until(() -> acked.get() == offered);
             }
         }
 
@@ -146,9 +152,9 @@ class SseConnectionTests {
     }
 
     @Test
-    void overflowClosesOnlyAfterLimit() {
+    void overflowClosesStalledConnectionOnlyAfterLimit() {
         var e = new RecordingEmitter(true);
-        var c = connection(e, 3);
+        var c = connection(e, 3, Duration.ZERO);
         c.offerUpdate(msg("1"));
         awaitInSend(e);
 
@@ -163,6 +169,39 @@ class SseConnectionTests {
         e.gate.countDown();
         await().atMost(SOON).until(() -> e.completed.get() == 1);
         assertThat(e.sent).isEqualTo(lines(1, 1));
+    }
+
+    /** 복구 뒤처럼 갱신이 한꺼번에 몰려도, 송신이 멈춘 것이 아니면 끊지 않는다. */
+    @Test
+    void burstOverLimitKeepsConnectionThatIsNotStalled() {
+        var e = new RecordingEmitter(true);
+        var c = connection(e, 3);
+        for (int i = 1; i <= 200; i++) {
+            c.offerUpdate(msg("" + i));
+        }
+        assertThat(closed).hasValue(0);
+
+        e.gate.countDown();
+
+        await().atMost(SOON).until(() -> acked.get() == 200);
+        assertThat(e.sent).isEqualTo(lines(1, 200));
+    }
+
+    @Test
+    void hardLimitClosesEvenWithoutStall() {
+        var e = new RecordingEmitter(true);
+        var c = connection(e, 3);
+        c.offerUpdate(msg("0"));
+        awaitInSend(e);
+        for (int i = 1; i <= SseConnection.HARD_LIMIT; i++) {
+            c.offerUpdate(msg("" + i));
+        }
+        assertThat(closed).hasValue(0);
+
+        c.offerUpdate(msg("over"));
+
+        assertThat(closed).hasValue(1);
+        e.gate.countDown();
     }
 
     @Test

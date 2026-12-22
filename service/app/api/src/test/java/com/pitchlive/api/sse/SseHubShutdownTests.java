@@ -17,7 +17,7 @@ class SseHubShutdownTests {
         var ctx = new AnnotationConfigApplicationContext();
         ctx.registerBean(MeterRegistry.class, SimpleMeterRegistry::new);
         ctx.registerBean(ApiProperties.class, () -> new ApiProperties(null,
-                new ApiProperties.Sse(Duration.ofSeconds(15), Duration.ofSeconds(1), 64)));
+                new ApiProperties.Sse(Duration.ofSeconds(15), Duration.ofSeconds(1), 64, Duration.ofSeconds(5))));
         ctx.register(SseHub.class);
         ctx.refresh();
         var hub = ctx.getBean(SseHub.class);

@@ -35,12 +35,14 @@ public class SseHub {
     private final ConcurrentHashMap<Integer, CopyOnWriteArrayList<SseConnection>> matchConnections =
             new ConcurrentHashMap<>();
     private final int maxPending;
+    private final Duration stallTimeout;
     /** 이벤트 created_at부터 연결마다 송신이 끝날 때까지(설계 9). 연결이 없으면 기록되지 않는다. */
     private final Timer updateLag;
     private final Timer statsLag;
 
     public SseHub(ApiProperties props, MeterRegistry meters) {
         this.maxPending = props.sse().maxPending();
+        this.stallTimeout = props.sse().stallTimeout();
         this.updateLag = lagTimer(meters, "update");
         this.statsLag = lagTimer(meters, "stats");
     }
@@ -72,7 +74,7 @@ public class SseHub {
 
     private SseEmitter open(Consumer<SseConnection> add, Consumer<SseConnection> remove) {
         var emitter = new SseEmitter(0L);
-        var connection = new SseConnection(emitter, maxPending, remove);
+        var connection = new SseConnection(emitter, maxPending, stallTimeout, remove);
         // SseEmitter는 첫 데이터를 쓸 때까지 응답 헤더를 보내지 않는다. 웹은 EventSource open 뒤 스냅샷을 받으므로
         // 연결 직후 주석 한 줄로 헤더를 바로 내보낸다(없으면 첫 하트비트까지 화면이 기다린다).
         // 아직 소켓에 연결되지 않아 emitter가 보관만 하므로 여기서는 막히지 않는다

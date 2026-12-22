@@ -29,8 +29,9 @@ pitchlive:
   sse:
     heartbeat: 15s
     stats-interval: 1s
-    # 연결마다 밀릴 수 있는 갱신 수. 넘으면 그 연결만 끊는다(웹이 다시 연결해 스냅샷을 받음)
+    # 갱신이 max-pending건 넘게 밀리고 송신이 stall-timeout 넘게 멈춘 연결은 끊는다(웹이 다시 연결해 스냅샷을 받음)
     max-pending: 64
+    stall-timeout: 5s
 
 management:
   endpoints:

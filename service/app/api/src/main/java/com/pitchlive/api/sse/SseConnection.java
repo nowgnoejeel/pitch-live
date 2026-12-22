@@ -1,6 +1,7 @@
 package com.pitchlive.api.sse;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -21,7 +22,11 @@ final class SseConnection {
     }
 
     private final SseEmitter emitter;
+    /** 송신이 멈추지 않았어도 이만큼 밀리면 끊는다(메모리 상한). 한 경기의 갱신은 200건이 안 된다. */
+    static final int HARD_LIMIT = 1024;
+
     private final int maxPending;
+    private final Duration stallTimeout;
     private final Consumer<SseConnection> onClosed;
 
     /** 아래 상태를 지킨다. 이 락을 잡은 채 emitter나 onClosed를 부르지 않는다(막힌 송신에 함께 묶인다). */
@@ -30,27 +35,37 @@ final class SseConnection {
     private Message stats;
     private Message ping;
     private boolean draining;
+    /** 지금 보내는 메시지의 송신 시작 시각(nanoTime). sending이 참일 때만 의미가 있다. */
+    private long sendStartedAt;
+    private boolean sending;
     private boolean closed;
 
-    SseConnection(SseEmitter emitter, int maxPending, Consumer<SseConnection> onClosed) {
+    SseConnection(SseEmitter emitter, int maxPending, Duration stallTimeout,
+            Consumer<SseConnection> onClosed) {
         this.emitter = emitter;
         this.maxPending = maxPending;
+        this.stallTimeout = stallTimeout;
         this.onClosed = onClosed;
     }
 
-    /** 순서대로 보낸다. 이미 maxPending건이 밀려 있으면 연결을 끊는다(웹이 다시 연결해 스냅샷을 받는다). */
+    /**
+     * 순서대로 보낸다. 이미 maxPending건이 밀렸고 지금 송신이 stallTimeout 넘게 멈춰 있으면 연결을 끊는다
+     * (웹이 다시 연결해 스냅샷을 받는다). 수만 보면 갱신이 한꺼번에 몰릴 때 정상 연결까지 끊긴다.
+     */
     void offerUpdate(Message m) {
+        int pending;
         synchronized (lock) {
             if (closed) {
                 return;
             }
-            if (updates.size() < maxPending) {
+            pending = updates.size();
+            if (pending < maxPending || (pending < HARD_LIMIT && !stalled())) {
                 updates.add(m);
                 startDrain();
                 return;
             }
         }
-        log.warn("SSE 갱신이 {}건 넘게 밀려 연결을 끊습니다", maxPending);
+        log.warn("SSE 갱신이 {}건 밀려 연결을 끊습니다", pending);
         close();
     }
 
@@ -106,6 +121,10 @@ final class SseConnection {
         }
     }
 
+    private boolean stalled() {
+        return sending && System.nanoTime() - sendStartedAt >= stallTimeout.toNanos();
+    }
+
     private void startDrain() {
         if (!draining) {
             draining = true;
@@ -118,6 +137,8 @@ final class SseConnection {
             Message next;
             synchronized (lock) {
                 next = poll();
+                sending = next != null;
+                sendStartedAt = System.nanoTime();
                 if (next == null && !closed) {
                     draining = false;
                     return;

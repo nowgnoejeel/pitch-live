@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 부모의 @SpringBootTest properties(스키마 등)를 가리지 않도록 속성은 @TestPropertySource로 준다
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = "pitchlive.sse.heartbeat=200ms")
+@TestPropertySource(properties = {"pitchlive.sse.heartbeat=200ms", "pitchlive.sse.stall-timeout=500ms"})
 class SseHubTests extends ApiIntegrationTest {
 
     @LocalServerPort
@@ -62,6 +62,7 @@ class SseHubTests extends ApiIntegrationTest {
         jdbc.sql("delete from match").update();
         insert(1);
         insert(2);
+        awaitConnections(0); // 앞 테스트가 닫은 연결은 다음 송신이 실패해야 허브에서 빠진다
     }
 
     @AfterEach
@@ -263,7 +264,7 @@ class SseHubTests extends ApiIntegrationTest {
 
             long start = System.nanoTime();
             long version = 0;
-            while (hub.connectionCount() == 2 && version < 300) {
+            while (hub.connectionCount() == 2 && System.nanoTime() - start < 20_000_000_000L) {
                 var update = bigUpdate(1, ++version);
                 assertTimeoutPreemptively(Duration.ofSeconds(3), () -> hub.sendUpdate(update));
                 var event = healthy.next(Duration.ofSeconds(3));
@@ -289,5 +290,27 @@ class SseHubTests extends ApiIntegrationTest {
 
         await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(3))
                 .until(() -> lag.count() == before + 2);
+    }
+
+    @Test
+    void burstDoesNotDropHealthyClients() {
+        var burst = new ArrayList<SseTestClient>();
+        for (int i = 0; i < 20; i++) {
+            burst.add(connect("/matches/1/stream"));
+        }
+        awaitConnections(20);
+
+        for (int v = 1; v <= 200; v++) {
+            hub.sendUpdate(update(1, v));
+        }
+
+        for (var c : burst) {
+            for (int v = 1; v <= 200; v++) {
+                var event = c.next(Duration.ofSeconds(5));
+                assertThat(event).isNotNull();
+                assertThat(event.id()).isEqualTo(String.valueOf(v));
+            }
+        }
+        assertThat(hub.connectionCount()).isEqualTo(20);
     }
 }
