@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 # 앱 공통 실행 단계: root가 아닌 사용자로 실행한다
 FROM eclipse-temurin:25.0.5.1_2-jre AS runtime
-RUN useradd -r -u 10001 app
+RUN useradd -r -m -u 10001 app
 USER app
 
 FROM runtime AS console-api

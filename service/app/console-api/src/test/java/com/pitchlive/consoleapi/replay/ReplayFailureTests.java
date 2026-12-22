@@ -75,6 +75,12 @@ class ReplayFailureTests extends ConsoleApiIntegrationTest {
     }
 
     @Test
+    void reasonSkipsLeadingBlankLines() {
+        String error = failWith(new IllegalStateException("\n  \n 실제 이유 \n다음 줄"));
+        assertThat(error).isEqualTo("묶음 1/" + batchCount(3) + " 삽입 실패: 실제 이유");
+    }
+
+    @Test
     void reasonFallsBackToClassName() {
         String error = failWith(new NullPointerException());
         assertThat(error).isEqualTo("묶음 1/" + batchCount(3) + " 삽입 실패: NullPointerException");

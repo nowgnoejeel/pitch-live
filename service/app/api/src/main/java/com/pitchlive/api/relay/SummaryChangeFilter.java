@@ -3,7 +3,11 @@ package com.pitchlive.api.relay;
 import com.pitchlive.common.feed.MatchSummary;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 경기별로 직전에 통과시킨 summary와 같으면 막는다(목록 SSE의 중복 전송 방지). */
+/**
+ * 경기별로 직전에 통과시킨 summary와 같으면 막는다(목록 SSE의 중복 전송 방지).
+ * 경기별 상태는 일부러 지우지 않는다: 지우면 종료 뒤 늦게 온 중복을 막을 기준이 사라진다.
+ * 경기 수는 최대 64라 쌓여도 작다(B-31).
+ */
 public class SummaryChangeFilter {
 
     private final ConcurrentHashMap<Integer, MatchSummary> last = new ConcurrentHashMap<>();

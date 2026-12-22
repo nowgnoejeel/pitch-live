@@ -8,9 +8,10 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE=(docker compose -f "$DIR/docker-compose.yml")
 APPS=(console-api event-collector event-feed event-aggregator api)
 KAFKA_BIN=/opt/kafka/bin
-TOPIC_REGEX='^(hudl\..*|pitchlive\..*|event-aggregator-.*)$'
-# kafka-topics.sh --topic 정규식은 토픽 이름 전체와 맞춰 본다(^·$ 없이 같은 대상)
+# kafka-topics.sh --topic 정규식은 토픽 이름 전체와 맞춰 본다(^·$ 없이 적는다)
 KAFKA_TOPIC_REGEX='hudl\..*|pitchlive\..*|event-aggregator-.*'
+# grep용. 삭제 대상과 대기 대상이 같도록 위 패턴에서 만든다
+TOPIC_REGEX="^(${KAFKA_TOPIC_REGEX})\$"
 GROUPS_TO_DELETE=(event-feed event-aggregator api)
 START=$SECONDS
 
