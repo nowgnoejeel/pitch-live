@@ -5,6 +5,7 @@ import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.eventcollector.hudl.HudlClient;
 import com.pitchlive.eventcollector.hudl.HudlProperties;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
+import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,13 @@ public class CollectorCoordinator {
                 log.error("경기 처리 실패 (match_id={}): {}", match.matchId(), e.toString());
             }
         }
+    }
+
+    /** 종료 직전에 모든 경기의 이벤트 구독을 해제하고 목록을 비운다(B-12). */
+    @PreDestroy
+    public void closeAll() {
+        collections.values().forEach(MatchCollection::close);
+        collections.clear();
     }
 
     /** 구독 중인 경기 수 (해제 예약됐지만 아직 닫히지 않은 경기 포함). */

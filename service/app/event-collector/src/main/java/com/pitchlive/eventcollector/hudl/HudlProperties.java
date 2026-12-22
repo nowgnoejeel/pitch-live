@@ -16,6 +16,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param subscribeLead 킥오프 몇 분 전부터 구독할지
  * @param eventWindow   구독 창 크기 (최신 N개)
  * @param closeGrace    일정에서 Played를 본 뒤 구독을 닫기까지 유예
+ * @param httpTimeout   HTTP 조회(일정·라인업)의 연결·읽기 타임아웃
  */
 @ConfigurationProperties("hudl")
 public record HudlProperties(
@@ -25,7 +26,8 @@ public record HudlProperties(
         Duration pollInterval,
         Duration subscribeLead,
         int eventWindow,
-        Duration closeGrace) {
+        Duration closeGrace,
+        Duration httpTimeout) {
 
     /**
      * 토큰 파일을 읽어 앞뒤 공백을 뗀 토큰을 돌려준다.

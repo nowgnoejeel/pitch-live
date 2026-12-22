@@ -4,10 +4,14 @@ import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import com.pitchlive.eventcollector.schedule.KickoffTimes;
+import java.net.http.HttpClient;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +19,9 @@ import org.springframework.graphql.client.HttpSyncGraphQlClient;
 import org.springframework.graphql.client.WebSocketGraphQlClient;
 import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.socket.client.ReactorNettyWebSocketClient;
 import org.springframework.web.reactive.socket.client.WebSocketClient;
 import reactor.core.Disposable;
@@ -26,7 +32,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 /**
  * Spring for GraphQL 기반 Hudl 클라이언트.
  * 일정·라인업은 HTTP({@link HttpSyncGraphQlClient}), 이벤트는 WebSocket(graphql-transport-ws)으로 구독한다.
- * 토큰은 생성 시 한 번 읽고, 파일이 없으면 기동을 실패시킨다.
+ * 토큰은 생성 시 한 번 읽고, 파일이 없으면 기동을 실패시킨다. HTTP 조회에는 연결·읽기 타임아웃을 둔다.
  */
 @Component
 public class GraphqlHudlClient implements HudlClient {
@@ -43,7 +49,10 @@ public class GraphqlHudlClient implements HudlClient {
 
     public GraphqlHudlClient(HudlProperties properties) {
         String token = properties.readToken();
-        this.http = HttpSyncGraphQlClient.builder()
+        var requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(properties.httpTimeout()).build());
+        requestFactory.setReadTimeout(properties.httpTimeout());
+        this.http = HttpSyncGraphQlClient.builder(RestClient.builder().requestFactory(requestFactory))
                 .url(properties.graphqlUrl())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .build();
@@ -52,13 +61,20 @@ public class GraphqlHudlClient implements HudlClient {
         this.connectionInit = new BearerConnectionInit(token);
     }
 
+    /** 필수 값이 빠진 행은 경고만 남기고 건너뛴다. 한 행 때문에 전체 일정 갱신이 멈추지 않게 한다(B-12). */
     @Override
     public List<ScheduledMatch> fetchMatches() {
         return http.document(HudlQueries.MATCHES)
                 .retrieveSync("live_match")
                 .toEntityList(MatchRow.class)
                 .stream()
-                .map(MatchRow::toScheduledMatch)
+                .flatMap(row -> {
+                    Optional<ScheduledMatch> match = row.toScheduledMatch();
+                    if (match.isEmpty()) {
+                        log.warn("일정 행 건너뜀 (match_id={}): 필수 값 없음", row.matchId());
+                    }
+                    return match.stream();
+                })
                 .toList();
     }
 
@@ -98,11 +114,11 @@ public class GraphqlHudlClient implements HudlClient {
     /** live_match 한 행. 날짜·현지 킥오프를 UTC 시각으로 바꿔 {@link ScheduledMatch}로 만든다. */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     record MatchRow(
-            int matchId,
+            Integer matchId,
             String matchName,
-            int matchHomeTeamId,
+            Integer matchHomeTeamId,
             String matchHomeTeamName,
-            int matchAwayTeamId,
+            Integer matchAwayTeamId,
             String matchAwayTeamName,
             LocalDate matchDate,
             LocalTime matchLocalKickOff,
@@ -112,10 +128,15 @@ public class GraphqlHudlClient implements HudlClient {
             String roundTypeName,
             String stadiumName) {
 
-        ScheduledMatch toScheduledMatch() {
-            return new ScheduledMatch(matchId, matchName, matchHomeTeamId, matchHomeTeamName, matchAwayTeamId,
+        /** 본 서비스 match 테이블의 NOT NULL 열에 해당하는 값이 하나라도 없으면 empty. */
+        Optional<ScheduledMatch> toScheduledMatch() {
+            if (Stream.of(matchId, matchName, matchHomeTeamId, matchHomeTeamName, matchAwayTeamId,
+                    matchAwayTeamName, matchDate, matchLocalKickOff, matchPlayStatus).anyMatch(Objects::isNull)) {
+                return Optional.empty();
+            }
+            return Optional.of(new ScheduledMatch(matchId, matchName, matchHomeTeamId, matchHomeTeamName, matchAwayTeamId,
                     matchAwayTeamName, KickoffTimes.toInstant(matchDate, matchLocalKickOff), matchPlayStatus,
-                    competitionId, seasonId, roundTypeName, stadiumName);
+                    competitionId, seasonId, roundTypeName, stadiumName));
         }
     }
 }

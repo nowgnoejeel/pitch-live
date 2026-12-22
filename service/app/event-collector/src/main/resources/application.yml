@@ -1,6 +1,11 @@
 spring:
   application:
     name: event-collector
+  task:
+    scheduling:
+      pool:
+        # 일정 조회(HTTP)와 구독 해제 예약이 서로 막지 않게
+        size: 2
   datasource:
     url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
     username: pitchlive
@@ -31,6 +36,8 @@ hudl:
   subscribe-lead: 1m
   event-window: 100
   close-grace: 3s
+  # 일정·라인업 HTTP 조회의 연결·읽기 타임아웃 (Hudl이 멈춰도 스케줄러 스레드가 묶이지 않게)
+  http-timeout: 5s
 
 server:
   port: 8082

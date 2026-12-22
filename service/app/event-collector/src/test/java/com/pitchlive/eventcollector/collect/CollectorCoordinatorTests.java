@@ -167,6 +167,18 @@ class CollectorCoordinatorTests {
     }
 
     @Test
+    void closeAllDisposesSubscriptions() {
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isTrue();
+
+        coordinator.closeAll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
     void doesNotSubscribeEarlierThanOneMinute() {
         fake.schedule(match(1, now.plus(Duration.ofMinutes(5)), "Scheduled"));
         coordinator.poll();
