@@ -64,14 +64,14 @@ class Replay {
         scheduleNext();
     }
 
-    /** 가장 안쪽 원인의 메시지 첫 줄. 메시지가 없으면 그 예외의 클래스 이름(DB 오류의 여러 줄 SQL을 그대로 싣지 않게). */
+    /** 가장 안쪽 원인의 메시지에서 비어 있지 않은 첫 줄. 메시지가 없으면 그 예외의 클래스 이름(DB 오류의 여러 줄 SQL을 그대로 싣지 않게). */
     private static String reason(Throwable e) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
         String message = cause.getMessage();
         if (message == null || message.isBlank()) {
             return cause.getClass().getSimpleName();
         }
-        return message.lines().findFirst().orElse("").strip();
+        return message.lines().filter(line -> !line.isBlank()).findFirst().orElseThrow().strip();
     }
 
     ReplayView view() {
