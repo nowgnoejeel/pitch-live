@@ -36,7 +36,7 @@ class StatsThrottleTests {
             new StatsThrottle(Duration.ofSeconds(1), clock, (task, at) -> scheduled.add(new Scheduled(task, at)), sent::add);
 
     private static MatchStats stats(int matchId, long version, boolean finished) {
-        return new MatchStats(matchId, version, finished, List.of(), OffsetDateTime.now());
+        return new MatchStats(matchId, version, finished, List.of(), OffsetDateTime.parse("2026-12-20T00:00:00Z"));
     }
 
     private List<Long> versions() {
@@ -86,6 +86,8 @@ class StatsThrottleTests {
         throttle.offer(stats(1, 1, false));
         clock.set(300);
         throttle.offer(stats(1, 2, true));
+        assertThat(scheduled).singleElement()
+                .extracting(Scheduled::at).isEqualTo(Instant.parse("2026-12-20T00:00:01Z"));
         runNextScheduled();
         assertThat(sent.get(sent.size() - 1).finished()).isTrue();
         assertThat(versions()).containsExactly(1L, 2L);
@@ -96,6 +98,15 @@ class StatsThrottleTests {
         throttle.offer(stats(1, 3, false));
         clock.set(1500);
         throttle.offer(stats(1, 2, false));
+        assertThat(versions()).containsExactly(3L);
+        assertThat(scheduled).isEmpty();
+    }
+
+    @Test
+    void sameVersionIsIgnored() {
+        throttle.offer(stats(1, 3, false));
+        clock.set(1500);
+        throttle.offer(stats(1, 3, false));
         assertThat(versions()).containsExactly(3L);
         assertThat(scheduled).isEmpty();
     }

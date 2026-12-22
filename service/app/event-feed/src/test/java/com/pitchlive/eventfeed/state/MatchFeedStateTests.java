@@ -121,6 +121,8 @@ class MatchFeedStateTests {
         assertThat(a.get(0).timelineEntry().scored()).isTrue();
         var b = s.apply(event(5, 2, "shot").team(20, 10).outcome("saved").player(4).minute(120).build());
         assertThat(b.get(0).timelineEntry().scored()).isFalse();
+        assertThat(List.of(a.get(0).timelineEntry(), b.get(0).timelineEntry()))
+                .extracting(TimelineEntry::kind).containsOnly(TimelineKind.SHOOTOUT_KICK);
         s.apply(event(5, 3, "half-end").team(10, 20).minute(120).build());
         assertThat(s.finished()).isTrue();
     }
@@ -150,6 +152,33 @@ class MatchFeedStateTests {
         assertThat(ups.get(0).lineups().get(0).formation()).isEqualTo(442);
         assertThat(ups.get(0).lineups().get(0).startingXi()).hasSize(11);
         assertThat(ups.get(0).summary().status()).isEqualTo(MatchStatus.PRE_MATCH);
+    }
+
+    @Test
+    void secondHalfEndWithNextPeriodThreeIsBreak() {
+        var s = started();
+        s.apply(event(2, 90, "half-end").nextPeriod(3).team(10, 20).minute(90).build());
+        assertThat(s.snapshot().summary().status()).isEqualTo(MatchStatus.BREAK);
+        assertThat(s.finished()).isFalse();
+        assertThat(s.snapshot().timeline()).extracting(TimelineEntry::kind)
+                .containsExactly(TimelineKind.PERIOD_START, TimelineKind.PERIOD_END);
+    }
+
+    @Test
+    void restoredStateDoesNotRepeatSummaryForSameMinute() {
+        var s = started();
+        s.apply(event(1, 2, "pass").team(10, 20).minute(7).build());
+        var restored = MatchFeedState.from(s.snapshot());
+        assertThat(restored.apply(event(1, 3, "pass").team(10, 20).minute(7).build())).isEmpty();
+    }
+
+    @Test
+    void restoredBreakIgnoresSamePeriodHalfEnd() {
+        var s = started();
+        s.apply(event(1, 90, "half-end").nextPeriod(2).team(10, 20).minute(45).build());
+        var restored = MatchFeedState.from(s.snapshot());
+        assertThat(restored.apply(event(1, 91, "half-end").nextPeriod(2).team(10, 20).minute(45).build())).isEmpty();
+        assertThat(restored.snapshot().timeline()).isEqualTo(s.snapshot().timeline());
     }
 
     @Test

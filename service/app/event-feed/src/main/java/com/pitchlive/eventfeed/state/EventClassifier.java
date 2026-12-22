@@ -4,7 +4,7 @@ import com.pitchlive.common.feed.TimelineKind;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import java.util.Optional;
 
-/** 이벤트가 타임라인 항목이 되는지, 되면 어떤 종류인지 판별한다(기간 시작/종료의 중복 판단은 상태 쪽). */
+/** 기간 경계가 아닌 이벤트가 타임라인 항목이 되는지, 되면 어떤 종류인지 판별한다. 기간 시작·종료(half-start·half-end)는 상태(MatchFeedState)가 직접 처리한다. */
 public final class EventClassifier {
 
     /** 승부차기 기간 id. */
@@ -19,8 +19,6 @@ public final class EventClassifier {
             return Optional.empty();
         }
         return switch (name) {
-            case "half-start" -> Optional.of(TimelineKind.PERIOD_START);
-            case "half-end" -> Optional.of(TimelineKind.PERIOD_END);
             case "own-goal-against" -> Optional.of(TimelineKind.OWN_GOAL);
             case "substitution" -> Optional.of(TimelineKind.SUBSTITUTION);
             case "shot" -> shot(e);

@@ -2,8 +2,8 @@ package com.pitchlive.eventcollector.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import com.pitchlive.eventcollector.support.PitchlivePostgres;
+import java.sql.Timestamp;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +42,26 @@ class MatchScheduleRepositoryTests {
         repo.upsert(match(1, "InPlay"));
         assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("InPlay");
         assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isEqualTo(1);
+    }
+
+    private Instant updatedAt(int id) {
+        return jdbc.sql("SELECT updated_at FROM match WHERE match_id = :id").param("id", id)
+                .query(Timestamp.class).single().toInstant();
+    }
+
+    @Test
+    void upsertUpdatesChangedColumnsOnly() {
+        repo.upsert(match(1, "Scheduled"));
+        Instant first = updatedAt(1);
+
+        repo.upsert(match(1, "Scheduled"));
+        assertThat(updatedAt(1)).as("값이 같으면 updated_at 유지").isEqualTo(first);
+
+        ScheduledMatch changed = new ScheduledMatch(1, "A v C", 1, "A", 2, "B", Instant.parse("2026-12-17T11:00:00Z"),
+                "Played", 43, 106, "Group Stage", "Lusail");
+        repo.upsert(changed);
+        assertThat(repo.find(1)).contains(changed);
+        assertThat(updatedAt(1)).isAfter(first);
     }
 
     @Test

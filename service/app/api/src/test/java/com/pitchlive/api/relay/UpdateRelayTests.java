@@ -28,7 +28,7 @@ class UpdateRelayTests {
         var summary = new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0,
                 List.of(new TeamScore(id * 10, 1, 0), new TeamScore(id * 10 + 1, 0, 0)));
         return mapper.writeValueAsString(
-                new MatchUpdate(id, version, UpdateKind.SUMMARY, summary, null, null, null, OffsetDateTime.now()));
+                new MatchUpdate(id, version, UpdateKind.SUMMARY, summary, null, null, null, OffsetDateTime.parse("2022-11-20T10:00:00Z")));
     }
 
     @Test
@@ -37,5 +37,13 @@ class UpdateRelayTests {
 
         assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
         verify(hub).sendUpdate(any());
+    }
+
+    @Test
+    void summaryStillSentWhenDetailSendFails() {
+        doThrow(new IllegalStateException("boom")).when(hub).sendUpdate(any());
+
+        assertThatNoException().isThrownBy(() -> relay.onMessage(updateJson(1, 5)));
+        verify(hub).sendSummary(any());
     }
 }

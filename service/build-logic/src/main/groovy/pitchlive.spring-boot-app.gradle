@@ -10,3 +10,8 @@ dependencies {
 
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
+
+// Netty·RocksDB가 네이티브 라이브러리를 읽을 때 나는 JDK 경고를 bootRun에서도 끈다(컨테이너 ENTRYPOINT와 같게)
+tasks.named('bootRun') {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

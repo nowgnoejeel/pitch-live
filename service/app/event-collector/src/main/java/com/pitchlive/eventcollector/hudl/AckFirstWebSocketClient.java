@@ -24,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Hasura v2는 connection_init 직후 connection_ack보다 먼저 {@code ping}(keepalive)을 보내는데,
  * Spring for GraphQL 2.1은 ack 전 메시지를 프로토콜 위반으로 보고 구독을 끊는다.
  * 그래서 ack를 받기 전에 온 {@code ping}만 버리고, 나머지는 그대로 넘긴다.
+ * 버린 ack 전 ping에는 pong하지 않는다: Hasura는 ack 전 pong을 요구하지 않는다.
  * (ack 이후 ping에는 Spring이 pong으로 응답한다.)
  */
 final class AckFirstWebSocketClient implements WebSocketClient {

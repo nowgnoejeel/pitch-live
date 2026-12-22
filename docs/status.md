@@ -4,7 +4,7 @@
 > 용어: 아래 이력의 "페이크 Hudl"·"페이크"는 2026-12-17부터 "Hudl"로 부른다 (같은 대상).
 
 ## 현재 단계
-**계획 1~7 모두 병합 완료** (PR #7 web-and-demo 병합 2026-12-20). **릴리스 전 백로그 정리 진행 중** — 0단계(안전망) PR #8 병합(2026-12-21). 1단계(화면) PR #9 병합(2026-12-21). **2단계(백엔드 버그 위험) 계획 초안** `docs/superpowers/plans/2026-12-22-backlog-backend.md`(결정 E1~E12) 승인(2026-12-22, 커밋 메시지 일괄 승인, 실행 방식 Native), 브랜치 1 PR #10·브랜치 2 PR #11·브랜치 3 PR #12·브랜치 4 PR #13 병합, 브랜치 5 `feature/backlog-aggregator` PR 대기(병합하면 2단계 완료 → 3단계(잡무) 계획). 실행 기록(ledger) `.superpowers/sdd/2026-12-22-backlog-backend/progress.md`. 순서·보류는 아래 2026-12-21 결정
+**계획 1~7 모두 병합 완료** (PR #7 web-and-demo 병합 2026-12-20). **릴리스 전 백로그 정리 진행 중** — 0단계(안전망) PR #8 병합(2026-12-21). 1단계(화면) PR #9 병합(2026-12-21). **2단계(백엔드 버그 위험) 계획 초안** `docs/superpowers/plans/2026-12-22-backlog-backend.md`(결정 E1~E12) 승인(2026-12-22, 커밋 메시지 일괄 승인, 실행 방식 Native), 브랜치 1 PR #10·브랜치 2 PR #11·브랜치 3 PR #12·브랜치 4 PR #13 병합, 브랜치 5 PR #14 병합 → **2단계 완료**. **3단계(잡무) 계획 초안** `docs/superpowers/plans/2026-12-22-backlog-chores.md`(결정 C1~C17, 항목별 함/종결 표) 승인(2026-12-22, 커밋 메시지 일괄 승인, 실행 방식 Native). 브랜치 1 `feature/backlog-chores-service` PR 대기, 그다음 브랜치 2 `feature/backlog-chores-infra`. 실행 기록 `.superpowers/sdd/2026-12-22-backlog-chores/progress.md`. 실행 기록(ledger) `.superpowers/sdd/2026-12-22-backlog-backend/progress.md`. 순서·보류는 아래 2026-12-21 결정
 
 ## 구현 계획 (2026-12-17)
 - 계획 7개로 분할, 순서대로: 1 foundation / 2 hudl / 3 event-collector / 4 event-feed / 5 event-aggregator / 6 api / 7 web-and-demo. 파일 `docs/superpowers/plans/2026-12-17-<이름>.md`, 브랜치 `feature/<이름>`
@@ -95,9 +95,10 @@
 - **근거 확인(common-queries.html "Tracking Event Status")**: "events such as shots are available before all their accompanying data is available" / "The event's status will be set to "COMPLETE" once an event contains all the accompanying data." / "When an event has status "COMPLETE" and all previous events in that match period are complete, then the event field finished is marked true" → 최신 finished=true 이벤트가 "모든 정보가 수집된 지점"
   - 결론: status는 경기 중(라이브)에 COMPLETE로 바뀜. "스트리밍 중 전부 null" 가정은 문서와 맞지 않음. 경기 후 검수는 별도 사후 데이터 이야기로 봄
 - (결정됨) 정정 범위 = A. 정정 없음
+- 2026-12-22 3단계 브랜치 1(`feature/backlog-chores-service`) 결과: B-13·B-14·B-15·B-19·B-20·B-27·B-32·B-33·B-42·B-46·B-47·B-48 처리(세부 중 하지 않은 것은 백로그 "완료"에 `3단계 종결(하지 않음): 이유`). **B-32 flake 원인**: spring-kafka 4.2.0은 seek보다 먼저 배정 목록을 채우고 `seekToEnd`는 다음 poll에서 위치를 정함 → 재시작 뒤 idle 이벤트를 한 번 더 기다린 다음 전송. 수정 전 단독 10회에서는 재현 0회였고, 수정 뒤 클래스 20회 연속·`./gradlew build --rerun-tasks` 3회 연속 통과. 새 테스트는 구현 전 실패 또는 해당 동작을 뺀 변형에서 실패 확인. 계획과 다른 점: 404 본문 단언은 하지 않음(MockMvc는 Boot 오류 본문을 렌더하지 않고 ProblemDetail로 바꾸면 응답 형식 변경), api에는 리플렉션이 없어 접근자 교체는 집계 쪽만(configurer 빈을 mock 팩토리에 적용해 확인), bootRun 경고 확인은 프로세스 인자로(poll을 막으면 Netty가 로드되지 않아 판별 불가). 커밋 d411d4e 본문의 "404 본문·접근자" 문구는 실제와 다름(승인된 문구 그대로 사용). 최종 리뷰 Critical 0·Important 3 바로 수정(정답 계산기 반올림 테스트가 수집되지 않던 위치, closeAll과 구독이 겹치는 경로 테스트, `StatsFlowTests` 클래스 끝 컨텍스트 종료), Minor 6건은 B-50
 
 ## 다음 할 일
-- **현재(2026-12-22)**: 2단계 브랜치 5(`feature/backlog-aggregator`) PR → 승인 병합하면 2단계 완료 → 3단계(잡무) 계획 작성(백로그 확인, B-32 RelayFlowTests flake 포함). 그다음 `release/0.1.0`. 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
+- **현재(2026-12-22)**: 3단계 브랜치 1(`feature/backlog-chores-service`) PR → 승인 병합 → 브랜치 2 `feature/backlog-chores-infra`(Task 9~13, 회귀 점검 포함). 그다음 `release/0.1.0`. 아래는 2026-12-16 초기 메모로 지금 할 일이 아님
 - 웹 화면: 비주얼 컴패니언 수락. 서버 시작 스크립트: superpowers brainstorming `scripts/start-server.sh --project-dir <repo> --open` (목업은 `.superpowers/brainstorm/`에 보존, .gitignore 필요)
 - 목업 1 `match-layout.html` 결과(2026-12-16 결정): **C 경기 목록 스코어보드 + 상세는 A 탭형(타임라인/통계/라인업)**
 - 화면 구성 승인(2026-12-16):

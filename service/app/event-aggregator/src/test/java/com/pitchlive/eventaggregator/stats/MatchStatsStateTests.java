@@ -26,6 +26,16 @@ class MatchStatsStateTests {
     }
 
     @Test
+    void unknownOrNullTeamIsNotCounted() {
+        MatchStatsState s = MatchStatsState.empty().apply(event(1, 1, "starting-xi").team(10, 20).build())
+                .apply(event(1, 2, "pass").team(99, 10).outcome("complete").build())
+                .apply(event(1, 3, "pass").outcome("complete").build());
+        assertThat(s.teams()).containsExactly(TeamTally.zero(10), TeamTally.zero(20));
+        assertThat(s.version()).isZero();
+        assertThat(s.appliedIndex()).isEqualTo(3);
+    }
+
+    @Test
     void changingEventBumpsVersion() {
         MatchStatsState s = MatchStatsState.empty().apply(event(1, 1, "starting-xi").team(10, 20).build())
                 .apply(event(1, 2, "pass").team(10, 20).outcome("complete").build());

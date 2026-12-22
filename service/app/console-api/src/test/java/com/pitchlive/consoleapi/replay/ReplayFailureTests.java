@@ -60,4 +60,23 @@ class ReplayFailureTests extends ConsoleApiIntegrationTest {
         assertThat(mvc.post().uri("/console/replays").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"matchId\": 3}")).hasStatus(HttpStatus.CONFLICT);
     }
+
+    private String failWith(RuntimeException e) {
+        doThrow(e).when(tables).emit(eq(3), anyList(), any());
+        replays.register(3, Instant.now().plusSeconds(1), 60);
+        await().atMost(Duration.ofSeconds(30)).until(() -> view(3).status() == ReplayStatus.FAILED);
+        return view(3).error();
+    }
+
+    @Test
+    void reasonIsMostSpecificCauseFirstLine() {
+        String error = failWith(new IllegalStateException("겉", new RuntimeException("속 첫 줄\n둘째 줄")));
+        assertThat(error).isEqualTo("묶음 1/" + batchCount(3) + " 삽입 실패: 속 첫 줄");
+    }
+
+    @Test
+    void reasonFallsBackToClassName() {
+        String error = failWith(new NullPointerException());
+        assertThat(error).isEqualTo("묶음 1/" + batchCount(3) + " 삽입 실패: NullPointerException");
+    }
 }

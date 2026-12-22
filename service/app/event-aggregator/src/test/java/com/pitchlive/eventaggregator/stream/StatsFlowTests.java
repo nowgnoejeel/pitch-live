@@ -11,8 +11,6 @@ import com.pitchlive.eventaggregator.store.StatsSnapshotStore;
 import com.pitchlive.eventaggregator.support.AggregatorIntegrationTest;
 import com.pitchlive.eventaggregator.support.Events;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -20,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -30,6 +29,7 @@ import org.apache.kafka.streams.KafkaStreams;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -40,22 +40,26 @@ import org.springframework.kafka.config.KafkaStreamsConfiguration;
 import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Streams를 실제로 켜고 raw 토픽 → 집계 → 통계 토픽·Redis·Postgres 흐름을 컨테이너로 확인한다. */
+// 클래스가 끝나면 컨텍스트(Streams·RocksDB)를 닫는다: 열린 채로 @TempDir state-dir을 지우면 정리가 실패할 수 있다
+@DirtiesContext
 class StatsFlowTests extends AggregatorIntegrationTest {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
 
     private static final AtomicInteger NEXT_MATCH_ID = new AtomicInteger(2000);
 
-    private static Path stateDir;
+    @TempDir
+    static Path stateDir;
 
     @DynamicPropertySource
-    static void streamsProperties(DynamicPropertyRegistry registry) throws IOException {
-        stateDir = Files.createTempDirectory("event-aggregator-state");
+    static void streamsProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.kafka.streams.auto-startup", () -> "true");
         registry.add("spring.kafka.streams.state-dir", () -> stateDir.toString());
         // Streams는 닫을 때 그룹을 떠나지 않아, 재시작 뒤 리밸런스가 이전 멤버의 세션 만료(기본 45초)를 기다린다
@@ -160,7 +164,7 @@ class StatsFlowTests extends AggregatorIntegrationTest {
 
         List<MatchStats> all = stats(m);
         assertThat(all).extracting(MatchStats::version)
-                .isEqualTo(java.util.stream.LongStream.rangeClosed(1, all.size()).boxed().toList());
+                .isEqualTo(LongStream.rangeClosed(1, all.size()).boxed().toList());
         MatchStats last = all.get(all.size() - 1);
         assertThat(last.teams().stream().filter(t -> t.teamId() == 10).findFirst().orElseThrow().shots())
                 .isEqualTo(1);
@@ -201,6 +205,37 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         assertThat(passes(before)).isEqualTo(2);
 
         streams.stop();
+        streams.start();
+        await().atMost(WAIT).until(() -> streams.getKafkaStreams() != null
+                && streams.getKafkaStreams().state() == KafkaStreams.State.RUNNING);
+
+        produce(p1);
+        produce(p2);
+        produce(ev(m, 1, 4, "pass").type("pass").outcome("complete").minute(2).build());
+        awaitStats(m, countBefore + 1);
+
+        List<MatchStats> all = stats(m);
+        assertThat(all).hasSize(countBefore + 1);
+        MatchStats last = all.get(all.size() - 1);
+        assertThat(passes(last)).isEqualTo(3);
+        assertThat(last.version()).isEqualTo(before.version() + 1);
+    }
+
+    @Test
+    void restoresFromChangelogAfterRestartWithEmptyStateDir() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        produce(ev(m, 1, 1, "half-start").minute(0).build());
+        LiveMatchEvent p1 = ev(m, 1, 2, "pass").type("pass").outcome("complete").minute(1).build();
+        LiveMatchEvent p2 = ev(m, 1, 3, "pass").type("pass").outcome("complete").minute(1).build();
+        produce(p1);
+        produce(p2);
+        awaitStats(m, 2);
+        MatchStats before = stats(m).get(stats(m).size() - 1);
+        int countBefore = stats(m).size();
+
+        streams.stop();
+        // 로컬 상태를 모두 지운다: 재시작 뒤 상태는 changelog 토픽에서만 되살아난다
+        FileSystemUtils.deleteRecursively(stateDir.toFile());
         streams.start();
         await().atMost(WAIT).until(() -> streams.getKafkaStreams() != null
                 && streams.getKafkaStreams().state() == KafkaStreams.State.RUNNING);

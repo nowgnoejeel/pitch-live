@@ -13,6 +13,7 @@ import com.pitchlive.common.feed.UpdateKind;
 import com.pitchlive.common.stats.MatchStats;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +43,7 @@ class SseHubTests extends ApiIntegrationTest {
     @Autowired
     JsonMapper mapper;
 
-    private final java.util.List<SseTestClient> clients = new java.util.ArrayList<>();
+    private final List<SseTestClient> clients = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -82,7 +83,7 @@ class SseHubTests extends ApiIntegrationTest {
 
     private MatchUpdate update(int id, long version) {
         return new MatchUpdate(id, version, UpdateKind.SUMMARY, summary(id), null, null, null,
-                OffsetDateTime.now());
+                OffsetDateTime.parse("2022-11-20T10:00:00Z"));
     }
 
     private void awaitConnections(int n) {
@@ -124,7 +125,7 @@ class SseHubTests extends ApiIntegrationTest {
         var client = connect("/matches/1/stream");
         awaitConnections(1);
 
-        hub.sendStats(new MatchStats(1, 2, false, List.of(), OffsetDateTime.now()));
+        hub.sendStats(new MatchStats(1, 2, false, List.of(), OffsetDateTime.parse("2022-11-20T10:00:00Z")));
 
         var event = client.next(Duration.ofSeconds(3));
         assertThat(event).isNotNull();

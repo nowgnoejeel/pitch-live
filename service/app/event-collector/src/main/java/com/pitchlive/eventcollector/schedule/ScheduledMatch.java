@@ -1,4 +1,4 @@
-package com.pitchlive.eventcollector.collect;
+package com.pitchlive.eventcollector.schedule;
 
 import java.time.Instant;
 

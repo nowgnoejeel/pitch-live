@@ -7,6 +7,7 @@ import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.PitchliveHeaders;
 import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import com.pitchlive.eventcollector.support.FakeHudlClient;
 import com.pitchlive.eventcollector.support.PitchlivePostgres;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -39,6 +40,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
         // 주기 작업이 테스트 도중 돌지 않도록 하고 poll()을 직접 부른다
         "hudl.poll-interval=1h",
         "hudl.poll-initial-delay=1h",
-        "hudl.close-grace=500ms"})
+        "hudl.close-grace=2s"})
 class CollectorCoordinatorTests {
 
     @ServiceConnection
@@ -167,6 +169,43 @@ class CollectorCoordinatorTests {
     }
 
     @Test
+    void pollContinuesAfterFetchFailure() {
+        fake.schedule(match(1, now.plus(Duration.ofMinutes(5)), "Scheduled"));
+        fake.failNextFetch();
+        coordinator.poll();
+        assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isZero();
+
+        coordinator.poll();
+        assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void subscribeAfterCloseAllIsDisposed() {
+        coordinator.closeAll();
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void closeAllDuringSubscribeLeavesNoSubscription() {
+        // poll이 구독을 여는 도중 종료가 시작된다: closeAll은 아직 목록에 없는 이 구독을 보지 못한다
+        fake.onSubscribe(coordinator::closeAll);
+        fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
+
+        coordinator.poll();
+
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closeAllDisposesSubscriptions() {
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
         coordinator.poll();

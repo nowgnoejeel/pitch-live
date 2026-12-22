@@ -1,6 +1,5 @@
 package com.pitchlive.eventcollector.schedule;
 
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import java.sql.Timestamp;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,7 +15,7 @@ public class MatchScheduleRepository {
         this.jdbc = jdbc;
     }
 
-    /** 경기를 넣거나, 이미 있으면 갱신한다. updated_at은 호출 시각. */
+    /** 경기를 넣거나, 이미 있으면 바뀐 값이 있을 때만 갱신한다. updated_at은 실제로 바뀐 시각. */
     public void upsert(ScheduledMatch m) {
         jdbc.sql("""
                 INSERT INTO match (match_id, competition_id, season_id, match_name,
@@ -38,6 +37,13 @@ public class MatchScheduleRepository {
                     stadium_name = EXCLUDED.stadium_name,
                     play_status = EXCLUDED.play_status,
                     updated_at = now()
+                WHERE (match.competition_id, match.season_id, match.match_name,
+                        match.home_team_id, match.home_team_name, match.away_team_id, match.away_team_name,
+                        match.kickoff_at, match.round_type_name, match.stadium_name, match.play_status)
+                    IS DISTINCT FROM
+                      (EXCLUDED.competition_id, EXCLUDED.season_id, EXCLUDED.match_name,
+                        EXCLUDED.home_team_id, EXCLUDED.home_team_name, EXCLUDED.away_team_id, EXCLUDED.away_team_name,
+                        EXCLUDED.kickoff_at, EXCLUDED.round_type_name, EXCLUDED.stadium_name, EXCLUDED.play_status)
                 """)
                 .param("matchId", m.matchId())
                 .param("competitionId", m.competitionId())

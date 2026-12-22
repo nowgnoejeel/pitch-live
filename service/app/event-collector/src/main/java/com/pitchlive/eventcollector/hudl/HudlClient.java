@@ -2,7 +2,7 @@ package com.pitchlive.eventcollector.hudl;
 
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.util.List;
 import java.util.function.Consumer;
 import reactor.core.Disposable;

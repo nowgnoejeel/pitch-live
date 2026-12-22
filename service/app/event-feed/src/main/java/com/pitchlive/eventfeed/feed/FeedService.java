@@ -63,7 +63,10 @@ public class FeedService {
         }
     }
 
-    /** 메모리 상태만 버린다 (재시작 흉내, 테스트용). */
+    /**
+     * 메모리 상태만 버린다 (재시작 흉내, 테스트 전용).
+     * states는 리스너 스레드만 쓰는 HashMap이므로 리스너가 메시지를 처리하지 않는 동안에만 부른다.
+     */
     void forget(int matchId) {
         states.remove(matchId);
     }
