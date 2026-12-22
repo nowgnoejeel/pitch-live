@@ -5,6 +5,7 @@ import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.stats.MatchStats;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -104,7 +105,7 @@ public class SseHub {
     /** 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다. */
     @EventListener(ContextClosedEvent.class)
     public void closeAll() {
-        var all = new java.util.ArrayList<>(listEmitters);
+        var all = new ArrayList<>(listEmitters);
         matchEmitters.values().forEach(all::addAll);
         listEmitters.clear();
         matchEmitters.clear();

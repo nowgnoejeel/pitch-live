@@ -49,17 +49,26 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
             log.warn("match-updates 메시지를 읽지 못해 버립니다", e);
             return;
         }
-        // 예외가 리스너 밖으로 나가면 컨테이너가 같은 레코드를 다시 처리해 이미 보낸 update를 또 보낸다
+        // 예외가 리스너 밖으로 나가면 컨테이너가 같은 레코드를 다시 처리해 이미 보낸 update를 또 보낸다.
+        // 단계마다 따로 감싸 한 단계가 실패해도 다음 단계는 돈다
         try {
             hub.sendUpdate(update);
+        } catch (RuntimeException e) {
+            log.warn("update 중계 실패(상세 송신) matchId={} version={}", update.matchId(), update.version(), e);
+        }
+        try {
             if (update.summary() != null && summaryFilter.changed(update.summary())) {
                 hub.sendSummary(update.summary());
             }
+        } catch (RuntimeException e) {
+            log.warn("update 중계 실패(목록 summary) matchId={} version={}", update.matchId(), update.version(), e);
+        }
+        try {
             if (update.eventCreatedAt() != null) {
                 lag.record(Duration.between(update.eventCreatedAt().toInstant(), Instant.now()));
             }
         } catch (RuntimeException e) {
-            log.warn("update 중계 실패 matchId={} version={}", update.matchId(), update.version(), e);
+            log.warn("update 중계 실패(지표) matchId={} version={}", update.matchId(), update.version(), e);
         }
     }
 }

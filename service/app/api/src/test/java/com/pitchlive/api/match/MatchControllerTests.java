@@ -112,6 +112,23 @@ class MatchControllerTests extends ApiIntegrationTest {
     }
 
     @Test
+    void listSortsLiveAscendingAndFinishedDescending() {
+        insert(1, "2022-11-20T10:00:00Z", "InPlay");
+        insert(5, "2022-11-20T08:00:00Z", "InPlay");
+        insert(4, "2022-11-20T09:00:00Z", "Played");
+        insert(6, "2022-11-20T11:00:00Z", "Played");
+        feed(1, 5, MatchStatus.LIVE);
+        feed(5, 3, MatchStatus.BREAK);
+        feed(4, 9, MatchStatus.FINISHED);
+        feed(6, 9, MatchStatus.FINISHED);
+
+        assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson()
+                .extractingPath("$.live[*].match.match_id").isEqualTo(List.of(5, 1));
+        assertThat(mvc.get().uri("/matches")).bodyJson()
+                .extractingPath("$.finished[*].match.match_id").isEqualTo(List.of(6, 4));
+    }
+
+    @Test
     void unknownMatchIs404() {
         assertThat(mvc.get().uri("/matches/9")).hasStatus(404);
     }
