@@ -200,7 +200,8 @@ class FeedFlowTests {
         produce(ev(m, 1, 40, "shot").goal(10, 20).player(7).minute(20).build());
 
         awaitUpdate(m, u -> isGoal(u) && u.summary().teams().stream().anyMatch(t -> t.score() == 2));
-        List<MatchUpdate> ups = updates(m);
+        // 재시작하면 마지막 갱신이 같은 내용으로 한 번 더 나갈 수 있다. 내용까지 같은 중복만 거른다
+        List<MatchUpdate> ups = updates(m).stream().distinct().toList();
         assertThat(ups.stream().filter(FeedFlowTests::isGoal)).hasSize(2);
         assertThat(ups).extracting(MatchUpdate::version)
                 .isEqualTo(java.util.stream.LongStream.rangeClosed(1, ups.size()).boxed().toList());
