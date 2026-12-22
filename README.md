@@ -8,6 +8,48 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵 Open Data를 
 - 화면: 경기 목록 스코어보드(LIVE·예정·종료) + 탭형 상세(타임라인·통계·라인업)
 - 전체 구조·결정 근거: [설계 문서](docs/superpowers/specs/2026-12-16-pitch-live-design.md), 작업 현황: [docs/status.md](docs/status.md)
 
+## 구조
+
+```mermaid
+flowchart LR
+  subgraph Hudl["Hudl StatsBomb (자체 구현)"]
+    conv["변환기 (Python, 1회)"] --> files[("변환 파일")]
+    files --> console["console-api<br/>재생기 + 콘솔 API"]
+    console --> hpg[("Postgres")]
+    hpg --> hasura["Hasura GraphQL<br/>구독"]
+  end
+  hasura -->|"일정 폴링 + 이벤트 구독"| collector["event-collector<br/>수집기"]
+  collector -->|"hudl.match-events.raw<br/>key = match_id"| kafka[["Kafka"]]
+  kafka -->|"빠른 경로"| feed["event-feed<br/>중요 이벤트·경기 상태"]
+  kafka -->|"집계 경로"| agg["event-aggregator<br/>Kafka Streams 통계"]
+  feed -->|"pitchlive.match-updates"| api["api<br/>REST + SSE"]
+  agg -->|"pitchlive.match-stats"| api
+  feed --> redis[("Redis 스냅샷")]
+  agg --> redis
+  feed --> pg[("PostgreSQL 최종 결과")]
+  agg --> pg
+  redis --> api
+  pg --> api
+  api -->|"SSE"| web["Next.js 웹"]
+```
+
+## 설계 포인트
+
+- **두 경로를 구조로 분리**: 원본 이벤트 토픽 하나를 라이브 피드와 통계가 **서로 다른 컨슈머 그룹**으로 독립 소비합니다. 통계가 밀려도 골·카드·교체는 기다리지 않습니다.
+- **순서와 멱등성**: 키를 `match_id`로 둬 경기 안 순서를 보장하고, 두 경로 모두 경기별 `(period, index)` 워터마크로 재전송을 걸러 재시작해도 점수·version이 변하지 않습니다.
+- **상태 저장 집계**: 통계는 Kafka Streams `aggregate`(RocksDB + changelog)로 누적해 재시작 때 복원합니다. 지연을 숨기는 묶음 처리는 하지 않고(캐시 0, `linger.ms` 0), 화면 전송만 경기당 초당 1회로 묶습니다.
+- **빈틈 없는 화면 갱신**: 갱신마다 경기별 version을 붙여, 웹이 스냅샷 뒤로 이어 붙이고 빈 번호가 보이면 스냅샷을 다시 받습니다. 경기 중 새로고침해도 끝난 화면이 처음부터 연 화면과 같습니다.
+- **정확성 검증**: 통계는 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 64경기 모두 일치합니다.
+
+## 지연 (로컬 실측, 서버 지표 p95)
+
+| 구간 (Hudl 삽입 시각부터) | p95 | 목표 |
+|---|---|---|
+| 중요 이벤트 → SSE 송신 | 0.22~0.25초 | 1초 이내 |
+| 통계 → SSE 송신 (초당 1회 묶음 대기 포함) | 0.80~1.14초 | 2초 이내 |
+
+측정 방법은 [회귀 점검 절차](docs/conventions/regression-check.md)의 "지연 측정"에 있습니다.
+
 ## 준비물
 
 - Docker (compose v2)
