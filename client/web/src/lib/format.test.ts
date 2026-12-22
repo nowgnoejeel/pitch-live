@@ -117,8 +117,8 @@ describe("format", () => {
   });
 
   test("formationText", () => {
-    expect(formationText(352)).toBe("3-5-2");
-    expect(formationText(4231)).toBe("4-2-3-1");
+    expect(formationText("352")).toBe("3-5-2");
+    expect(formationText("4231")).toBe("4-2-3-1");
     expect(formationText(undefined)).toBe("");
   });
 

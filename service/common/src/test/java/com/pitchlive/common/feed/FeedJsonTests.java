@@ -25,7 +25,7 @@ class FeedJsonTests {
                 null);
         TimelineEntry kick = new TimelineEntry(UUID.randomUUID(), TimelineKind.SHOOTOUT_KICK, 5, 120, 0, 200, 21,
                 null, null, false);
-        TeamLineup lineup = new TeamLineup(100, 433, List.of(new LineupSlot("Goalkeeper", 1), new LineupSlot("Striker", 9)),
+        TeamLineup lineup = new TeamLineup(100, "433", List.of(new LineupSlot("Goalkeeper", 1), new LineupSlot("Striker", 9)),
                 List.of(new SubstitutionRecord(2, 70, 9, 15)));
         LineupPlayer player = new LineupPlayer(100, "Argentina", 9, "Julian Alvarez", "Alvarez", 9);
         MatchSnapshot snapshot = new MatchSnapshot(7, 42L, summary(), List.of(goal, kick), List.of(lineup),
@@ -36,6 +36,14 @@ class FeedJsonTests {
         assertThat(json).contains("\"applied_period\":2", "\"applied_index\":345", "\"timeline\":",
                 "\"penalty_score\":3", "\"status\":\"LIVE\"", "\"kind\":\"GOAL\"", "\"starting_xi\"");
         assertThat(JSON.readValue(json, MatchSnapshot.class)).isEqualTo(snapshot);
+    }
+
+    @Test
+    void readsNumericFormation() {
+        TeamLineup lineup = JSON.readValue(
+                "{\"team_id\":100,\"formation\":433,\"starting_xi\":[],\"substitutions\":[]}", TeamLineup.class);
+
+        assertThat(lineup.formation()).isEqualTo("433");
     }
 
     @Test

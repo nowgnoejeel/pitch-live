@@ -13,7 +13,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TeamLineup(
         int teamId,
-        Integer formation,
+        String formation,
         List<LineupSlot> startingXi,
         List<SubstitutionRecord> substitutions) {
 }

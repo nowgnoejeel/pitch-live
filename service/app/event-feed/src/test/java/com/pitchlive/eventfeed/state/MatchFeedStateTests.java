@@ -147,9 +147,9 @@ class MatchFeedStateTests {
         for (int i = 1; i <= 11; i++) {
             xi.add(new LineupSlot("P" + i, 100 + i));
         }
-        var ups = s.apply(event(1, 1, "starting-xi").team(10, 20).formation(442).lineup(xi).minute(0).build());
+        var ups = s.apply(event(1, 1, "starting-xi").team(10, 20).formation("442").lineup(xi).minute(0).build());
         assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.LINEUP);
-        assertThat(ups.get(0).lineups().get(0).formation()).isEqualTo(442);
+        assertThat(ups.get(0).lineups().get(0).formation()).isEqualTo("442");
         assertThat(ups.get(0).lineups().get(0).startingXi()).hasSize(11);
         assertThat(ups.get(0).summary().status()).isEqualTo(MatchStatus.PRE_MATCH);
     }

@@ -67,7 +67,7 @@ function byCol(row: OnPitchPlayer[]): OnPitchPlayer[] {
  */
 export function pitchRows(
   onPitch: OnPitchPlayer[],
-  formation: number | undefined,
+  formation: string | undefined,
 ): OnPitchPlayer[][] {
   const keepers = onPitch.filter((p) => gridCell(p.position).line === 0);
   const field = onPitch
@@ -80,7 +80,7 @@ export function pitchRows(
     });
 
   const digits =
-    formation === undefined ? [] : String(formation).split("").map(Number);
+    formation === undefined ? [] : formation.split("").map(Number);
   const fits =
     digits.length > 0 &&
     digits.every((d) => d > 0) &&

@@ -46,7 +46,7 @@ public record LiveMatchEvent(
         Double endX,
         Double endY,
         Double endZ,
-        Integer formation,
+        String formation,
         List<LineupSlot> lineup,
         OffsetDateTime createdAt) {
 

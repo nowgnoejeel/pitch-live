@@ -69,7 +69,7 @@ export interface SubstitutionRecord {
 
 export interface TeamLineup {
   team_id: number;
-  formation?: number;
+  formation?: string;
   starting_xi: LineupSlot[];
   substitutions: SubstitutionRecord[];
 }

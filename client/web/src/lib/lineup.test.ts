@@ -116,7 +116,7 @@ describe("pitchRows", () => {
 
   test("pitchRows splits every observed formation by its digits", () => {
     for (const [f, positions] of Object.entries(FORMATIONS)) {
-      const rows = pitchRows(deepFreeze(onPitchOf(positions)), Number(f));
+      const rows = pitchRows(deepFreeze(onPitchOf(positions)), f);
       expect(rows.map((r) => r.length)).toEqual([1, ...f.split("").map(Number)]);
       for (const r of rows) {
         const cols = r.map((p) => gridCell(p.position).col);
@@ -126,13 +126,13 @@ describe("pitchRows", () => {
   });
 
   test("pitchRows places 433 and 4231 like the final", () => {
-    expect(posRows(pitchRows(onPitchOf(FORMATIONS[433]), 433))).toEqual([
+    expect(posRows(pitchRows(onPitchOf(FORMATIONS[433]), "433"))).toEqual([
       ["goalkeeper"],
       ["left-back", "left-center-back", "right-center-back", "right-back"],
       ["left-center-midfield", "center-defensive-midfield", "right-center-midfield"],
       ["left-wing", "center-forward", "right-wing"],
     ]);
-    expect(posRows(pitchRows(onPitchOf(FORMATIONS[4231]), 4231)).slice(2)).toEqual([
+    expect(posRows(pitchRows(onPitchOf(FORMATIONS[4231]), "4231")).slice(2)).toEqual([
       ["left-defensive-midfield", "right-defensive-midfield"],
       ["left-wing", "center-attacking-midfield", "right-wing"],
       ["center-forward"],
@@ -141,7 +141,7 @@ describe("pitchRows", () => {
 
   test("pitchRows falls back to lines when formation does not fit", () => {
     const nine = onPitchOf(FORMATIONS[433].filter((p) => p !== "right-wing"));
-    expect(posRows(pitchRows(nine, 433))).toEqual([
+    expect(posRows(pitchRows(nine, "433"))).toEqual([
       ["goalkeeper"],
       ["left-back", "left-center-back", "right-center-back", "right-back"],
       ["center-defensive-midfield"],

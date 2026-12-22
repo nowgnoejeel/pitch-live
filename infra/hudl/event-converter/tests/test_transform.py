@@ -97,7 +97,7 @@ class TransformTests(unittest.TestCase):
 
     def test_starting_xi_lineup_and_formation(self):
         r = convert_events([ev(1, "Starting XI", tactics={"formation": 352, "lineup": [{"player": {"id": 9}, "position": {"name": "Left Center Back"}, "jersey_number": 4}]})], MATCH)[0]
-        self.assertEqual(r["formation"], 352)
+        self.assertEqual(r["formation"], "352")
         self.assertEqual(r["lineup"], [{"position": "left-center-back", "player_id": 9}])
 
     def test_substitution_and_status_fields(self):
@@ -127,8 +127,8 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(m["match_name"], "Home FC vs Away FC")
         self.assertEqual(m["round_type_name"], "Group Stage")
         self.assertNotIn("match_date", m)
-        l = convert_lineups([{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "player_nickname": "AB", "jersey_number": 4, "country": {"name": "X"}}]}], 1)
-        self.assertEqual(l, [{"match_id": 1, "team_id": HOME, "team_name": "Home FC", "player_id": 9, "player_name": "A B", "player_nickname": "AB", "lineup_jersey": 4, "player_nationality": "X"}])
+        l = convert_lineups([{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "player_nickname": "AB", "jersey_number": 4, "country": {"id": 61, "name": "X"}}]}], 1)
+        self.assertEqual(l, [{"match_id": 1, "team_id": HOME, "team_name": "Home FC", "player_id": 9, "player_name": "A B", "player_nickname": "AB", "lineup_jersey": 4, "player_nationality": 61}])
 
 
 if __name__ == "__main__":
