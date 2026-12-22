@@ -222,6 +222,14 @@ services:
         NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
     ports:
       - "3000:3000"
+    # restart 정책은 다른 앱처럼 지정하지 않는다(기본 no)
+    healthcheck:
+      # Next.js는 0.0.0.0(IPv4)에만 열리므로 localhost(::1일 수 있음) 대신 127.0.0.1
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ > /dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
 
 volumes:
   pitchlive-postgres-data:
