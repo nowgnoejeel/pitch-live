@@ -159,6 +159,34 @@ class SseHubTests extends ApiIntegrationTest {
     }
 
     @Test
+    void lastClientLeavingRemovesMatchEntry() {
+        var c = connect("/matches/1/stream");
+        awaitConnections(1);
+        assertThat(hub.matchStreamCount()).isEqualTo(1);
+
+        c.close();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.matchStreamCount() == 0);
+    }
+
+    @Test
+    void resubscribeAfterLastClientLeftReceivesUpdates() {
+        var first = connect("/matches/1/stream");
+        awaitConnections(1);
+        first.close();
+        await().atMost(Duration.ofSeconds(5)).until(() -> hub.matchStreamCount() == 0);
+
+        var second = connect("/matches/1/stream");
+        awaitConnections(1);
+        hub.sendUpdate(update(1, 7));
+
+        var event = second.next(Duration.ofSeconds(3));
+        assertThat(event).isNotNull();
+        assertThat(event.name()).isEqualTo("update");
+        assertThat(event.id()).isEqualTo("7");
+    }
+
+    @Test
     void eachClientReceivesEventOnceWithoutExtraBlankLines() throws Exception {
         var list1 = connect("/matches/stream");
         var list2 = connect("/matches/stream");
