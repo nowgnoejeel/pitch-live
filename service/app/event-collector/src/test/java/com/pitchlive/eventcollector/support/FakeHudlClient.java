@@ -2,8 +2,8 @@ package com.pitchlive.eventcollector.support;
 
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import com.pitchlive.eventcollector.hudl.HudlClient;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +20,8 @@ public class FakeHudlClient implements HudlClient {
     private final List<ScheduledMatch> schedule = new CopyOnWriteArrayList<>();
 
     private final Map<Integer, Consumer<List<LiveMatchEvent>>> subscriptions = new ConcurrentHashMap<>();
+
+    private volatile boolean failNextFetch;
 
     /** 일정 전체를 바꾼다. */
     public void schedule(ScheduledMatch... matches) {
@@ -46,6 +48,11 @@ public class FakeHudlClient implements HudlClient {
         onWindow.accept(window);
     }
 
+    /** 다음 fetchMatches 한 번을 실패시킨다. */
+    public void failNextFetch() {
+        failNextFetch = true;
+    }
+
     /** 경기 구독이 열려 있는지 (해제되면 false). */
     public boolean subscribed(int matchId) {
         return subscriptions.containsKey(matchId);
@@ -53,6 +60,10 @@ public class FakeHudlClient implements HudlClient {
 
     @Override
     public List<ScheduledMatch> fetchMatches() {
+        if (failNextFetch) {
+            failNextFetch = false;
+            throw new IllegalStateException("Hudl 일정 조회 실패(테스트)");
+        }
         return List.copyOf(schedule);
     }
 

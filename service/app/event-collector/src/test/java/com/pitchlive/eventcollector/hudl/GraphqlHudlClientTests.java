@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import com.pitchlive.eventcollector.support.HudlHasura;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;

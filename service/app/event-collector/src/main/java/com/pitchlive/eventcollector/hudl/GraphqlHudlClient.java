@@ -2,8 +2,8 @@ package com.pitchlive.eventcollector.hudl;
 
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
-import com.pitchlive.eventcollector.collect.ScheduledMatch;
 import com.pitchlive.eventcollector.schedule.KickoffTimes;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.net.http.HttpClient;
 import java.time.LocalDate;
 import java.time.LocalTime;

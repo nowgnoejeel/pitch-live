@@ -5,6 +5,7 @@ import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.eventcollector.hudl.HudlClient;
 import com.pitchlive.eventcollector.hudl.HudlProperties;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.List;
@@ -39,6 +40,9 @@ public class CollectorCoordinator {
 
     private final Map<Integer, MatchCollection> collections = new ConcurrentHashMap<>();
 
+    /** closeAll 뒤에는 새 구독을 열지 않는다(종료 중 돌던 poll이 연 구독이 남지 않게, B-47). */
+    private volatile boolean closing;
+
     public CollectorCoordinator(HudlClient hudl, MatchScheduleRepository schedule, RawEventPublisher publisher,
             HudlProperties properties, TaskScheduler scheduler) {
         this.hudl = hudl;
@@ -52,6 +56,9 @@ public class CollectorCoordinator {
     /** 한 주기: 일정 조회 → 경기마다 upsert → 구독 시작·종료 판단. 오류는 로그만 남기고 다음 주기에 다시 한다. */
     @Scheduled(fixedDelayString = "${hudl.poll-interval}", initialDelayString = "${hudl.poll-initial-delay:0s}")
     public void poll() {
+        if (closing) {
+            return;
+        }
         List<ScheduledMatch> matches;
         try {
             matches = hudl.fetchMatches();
@@ -77,6 +84,7 @@ public class CollectorCoordinator {
     /** 종료 직전에 모든 경기의 이벤트 구독을 해제하고 목록을 비운다(B-12). */
     @PreDestroy
     public void closeAll() {
+        closing = true;
         collections.values().forEach(MatchCollection::close);
         collections.clear();
     }
@@ -93,6 +101,12 @@ public class CollectorCoordinator {
         collection.attach(hudl.subscribeEvents(matchId, properties.eventWindow(),
                 window -> onWindow(collection, window)));
         collections.put(matchId, collection);
+        if (closing) {
+            // closeAll과 겹친 경우: closeAll이 이 구독을 보지 못했을 수 있다
+            collection.close();
+            collections.remove(matchId, collection);
+            return;
+        }
         log.info("구독 시작 (match_id={}, 구독 {}개)", matchId, collections.size());
     }
 

@@ -1,7 +1,16 @@
 package com.pitchlive.eventcollector.collect;
 
 import com.pitchlive.common.kafka.Topics;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -25,14 +34,27 @@ public class RawTopicsCheck implements SmartLifecycle {
         this.admin = admin;
     }
 
-    /** 토픽이 하나라도 없거나 확인할 수 없으면 kafka-init 안내와 함께 IllegalStateException. */
+    /** 확인 한 번의 제한 시간. KafkaAdmin 기본값(30초 + close 대기)이면 Kafka가 없을 때 실패까지 약 60초 걸린다. */
+    static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    /** 토픽이 하나라도 없거나 확인할 수 없으면(Kafka 연결 실패 포함) kafka-init 안내와 함께 IllegalStateException. */
     static void verify(KafkaAdmin admin, String... topics) {
-        try {
-            admin.describeTopics(topics);
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("Kafka 토픽 없음: " + Arrays.toString(topics)
-                    + " — docker compose -f infra/docker/docker-compose.yml run --rm kafka-init 먼저 실행", e);
+        Map<String, Object> config = new HashMap<>(admin.getConfigurationProperties());
+        config.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
+        config.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
+        try (Admin client = Admin.create(config)) {
+            client.describeTopics(List.of(topics)).allTopicNames().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failure(topics, e);
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            throw failure(topics, e);
         }
+    }
+
+    private static IllegalStateException failure(String[] topics, Exception cause) {
+        return new IllegalStateException("Kafka 토픽이 없거나 Kafka에 연결할 수 없음: " + Arrays.toString(topics)
+                + " — docker compose -f infra/docker/docker-compose.yml run --rm kafka-init 먼저 실행", cause);
     }
 
     @Override

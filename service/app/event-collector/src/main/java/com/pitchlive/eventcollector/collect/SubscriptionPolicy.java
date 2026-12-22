@@ -1,5 +1,6 @@
 package com.pitchlive.eventcollector.collect;
 
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.time.Duration;
 import java.time.Instant;
 

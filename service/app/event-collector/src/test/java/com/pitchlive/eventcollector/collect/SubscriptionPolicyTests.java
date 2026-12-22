@@ -3,6 +3,7 @@ package com.pitchlive.eventcollector.collect;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pitchlive.eventcollector.collect.SubscriptionPolicy.Action;
+import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
