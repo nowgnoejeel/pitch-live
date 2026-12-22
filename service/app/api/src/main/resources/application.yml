@@ -1,6 +1,9 @@
 spring:
   application:
     name: api
+  lifecycle:
+    # 막힌 SSE 연결은 쓰기 타임아웃(60초)까지 끝나지 않는다. compose의 stop_grace_period(30초) 안에 종료되게 기본 30초를 줄인다
+    timeout-per-shutdown-phase: 10s
   datasource:
     url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
     username: pitchlive

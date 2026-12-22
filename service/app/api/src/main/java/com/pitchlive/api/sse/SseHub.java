@@ -128,7 +128,10 @@ public class SseHub {
         matchConnections.values().forEach(list -> list.forEach(c -> c.offerPing(ping)));
     }
 
-    /** 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다. */
+    /**
+     * 종료가 시작될 때 열린 SSE를 모두 끝낸다. 열린 연결이 서버 종료를 붙잡지 않게 한다. 이후 구독은 그대로 받는다.
+     * 막힌 연결은 끝나지 못하므로 timeout-per-shutdown-phase만큼만 기다린다.
+     */
     @EventListener(ContextClosedEvent.class)
     public void closeAll() {
         var all = new ArrayList<>(listConnections);
