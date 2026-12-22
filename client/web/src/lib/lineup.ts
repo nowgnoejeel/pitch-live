@@ -1,4 +1,4 @@
-// 라인업 탭 계산: 포지션 → 반 코트 좌표, 교체 반영, 벤치.
+// 라인업 탭 계산: 포지션 → 반 코트 좌표, 지금 자리, 벤치.
 import type { LineupPlayer, TeamLineup } from "@/lib/types";
 
 /** line 0 골키퍼 → 5 공격, col -2(왼쪽) ~ 2(오른쪽), 공격 방향 기준 */
@@ -67,7 +67,7 @@ function byCol(row: OnPitchPlayer[]): OnPitchPlayer[] {
  */
 export function pitchRows(
   onPitch: OnPitchPlayer[],
-  formation: number | undefined,
+  formation: string | undefined,
 ): OnPitchPlayer[][] {
   const keepers = onPitch.filter((p) => gridCell(p.position).line === 0);
   const field = onPitch
@@ -80,7 +80,7 @@ export function pitchRows(
     });
 
   const digits =
-    formation === undefined ? [] : String(formation).split("").map(Number);
+    formation === undefined ? [] : formation.split("").map(Number);
   const fits =
     digits.length > 0 &&
     digits.every((d) => d > 0) &&
@@ -106,39 +106,32 @@ export function pitchRows(
   return [keepers, ...rows].filter((r) => r.length > 0).map(byCol);
 }
 
-/** 선발 슬롯에서 시작해 교체 기록 순서대로 자리를 바꾼다(포지션 유지). */
+/** 지금 자리(on_pitch)에 교체로 들어온 분을 붙인다. 나간 선수는 교체 기록 순서대로. */
 export function currentLineup(team: TeamLineup): {
   onPitch: OnPitchPlayer[];
   subbedOff: SubbedOffPlayer[];
 } {
-  let onPitch: OnPitchPlayer[] = team.starting_xi.map((s) => ({
-    position: s.position,
-    player_id: s.player_id,
+  const onPitch = team.on_pitch.map((slot): OnPitchPlayer => {
+    const sub = team.substitutions.find(
+      (s) => s.player_on_id === slot.player_id,
+    );
+    return sub ? { ...slot, subbed_in_minute: sub.minute } : { ...slot };
+  });
+  const subbedOff = team.substitutions.map((sub) => ({
+    player_id: sub.player_off_id,
+    minute: sub.minute,
   }));
-  const subbedOff: SubbedOffPlayer[] = [];
-  for (const sub of team.substitutions) {
-    subbedOff.push({ player_id: sub.player_off_id, minute: sub.minute });
-    onPitch = onPitch.flatMap((slot) => {
-      if (slot.player_id !== sub.player_off_id) return [slot];
-      if (sub.player_on_id === undefined) return [];
-      return [
-        {
-          position: slot.position,
-          player_id: sub.player_on_id,
-          subbed_in_minute: sub.minute,
-        },
-      ];
-    });
-  }
   return { onPitch, subbedOff };
 }
 
-/** 그 팀 명단 중 선발도 교체 투입도 아닌 선수, 등번호 오름차순(번호 없으면 뒤) */
+/** 그 팀 명단 중 선발도 교체 투입도 아니고 코트에도 없는 선수, 등번호 오름차순(번호 없으면 뒤) */
 export function bench(
   team: TeamLineup,
   players: LineupPlayer[],
 ): LineupPlayer[] {
-  const used = new Set<number>(team.starting_xi.map((s) => s.player_id));
+  const used = new Set<number>(
+    [...team.starting_xi, ...team.on_pitch].map((s) => s.player_id),
+  );
   for (const sub of team.substitutions) {
     if (sub.player_on_id !== undefined) used.add(sub.player_on_id);
   }

@@ -13,6 +13,9 @@ python3 convert.py --match-id 3857286  # 한 경기만
 python3 -m unittest discover -s tests -t .      # 테스트
 ```
 
+v0.1.x에서 만든 파일은 v0.2.0부터 쓸 수 없습니다(국적이 이름에서 숫자 id로 바뀜). 올리는 순서는
+[루트 README](../../../README.md)의 "v0.1.x에서 올릴 때"를 따르세요.
+
 ## 정답값 계산 (통계 검증용)
 `stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계를 계산합니다(설계 11, 계획 5 A6 규칙).
 `convert.py`로 raw 캐시를 만든 뒤 실행하며, event-aggregator의 `OracleStatsTests`가 이 결과와 정확히 비교합니다.

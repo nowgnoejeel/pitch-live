@@ -92,6 +92,18 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
 
+### v0.1.x에서 올릴 때
+
+변환 파일 형식과 라인업 데이터가 바뀌었습니다. 변환을 다시 하고(받아 둔 원본을 재사용), Hasura와 앱을 새로 띄운 뒤 초기화하세요.
+다시 변환하지 않으면 재생 등록이 실패합니다. `reset.sh`는 저장된 경기 결과를 모두 지웁니다. 생략하면 이전 경기의 라인업에는 교체만 반영되고 전술 변경은 반영되지 않습니다.
+
+```bash
+(cd infra/hudl/event-converter && python3 convert.py)
+docker compose -f infra/docker/docker-compose.yml up -d --force-recreate hasura   # 떠 있던 Hasura는 새로 만들어야 마이그레이션을 적용
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+infra/docker/reset.sh
+```
+
 ## 데모
 
 ```bash

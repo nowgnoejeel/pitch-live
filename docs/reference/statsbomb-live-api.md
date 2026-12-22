@@ -78,9 +78,9 @@ Hudl Postgres 컬럼 타입(`infra/hudl/hasura/migrations/default/*/up.sql`, nex
 | 테이블.컬럼 | Hudl | 공식 | 조치 |
 |---|---|---|---|
 | live_match_event.next_period | boolean → **integer로 수정 완료** (1797552000000_next_period_integer) | `Int` "id of the next period in the match" | 계획 4 Task 1에서 수정 |
-| live_match_event.formation | integer | `String` | 백로그 B-16 |
-| live_lineup.player_nationality | text | `Int` | 백로그 B-16 |
-| live_lineup.player_country_of_birth | text | `Int` | 백로그 B-16 |
+| live_match_event.formation | text | `String` | **수정 완료** (2026-12-23, `1797984000000_official_column_types`, B-39) |
+| live_lineup.player_nationality | integer | `Int` | **수정 완료** (같은 마이그레이션). 원본의 `country.id` |
+| live_lineup.player_country_of_birth | integer | `Int` | **수정 완료** (같은 마이그레이션). Open Data에 없어 값은 비어 있음 |
 
 - `live_match`: 불일치 없음 (`match_week`는 Hudl integer, 공식 smallint로 같은 Int 계열).
 - 호환으로 본 차이: `period` smallint↔Int, `created_at`/`updated_at` timestamptz↔Timestamp, `status` text↔`event_status` scalar(공식 주석: null 또는 complete).

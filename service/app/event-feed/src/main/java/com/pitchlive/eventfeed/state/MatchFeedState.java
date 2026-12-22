@@ -115,6 +115,8 @@ public final class MatchFeedState {
 
         if ("starting-xi".equals(name)) {
             lineupChanged = setStartingXi(e);
+        } else if ("tactical-shift".equals(name)) {
+            lineupChanged = shiftTactics(e);
         } else if ("half-start".equals(name)) {
             if (startedPeriods.add(e.period())) {
                 status = MatchStatus.LIVE;
@@ -201,7 +203,7 @@ public final class MatchFeedState {
         List<LineupSlot> xi = e.lineup() == null ? List.of() : List.copyOf(e.lineup());
         int i = lineupIndex(e.teamId());
         List<SubstitutionRecord> subs = i >= 0 ? lineups.get(i).substitutions() : List.of();
-        TeamLineup next = new TeamLineup(e.teamId(), e.formation(), xi, subs);
+        TeamLineup next = new TeamLineup(e.teamId(), e.formation(), xi, xi, subs);
         return putLineup(i, next);
     }
 
@@ -210,10 +212,29 @@ public final class MatchFeedState {
             return false;
         }
         int i = lineupIndex(e.teamId());
-        TeamLineup cur = i >= 0 ? lineups.get(i) : new TeamLineup(e.teamId(), null, List.of(), List.of());
+        TeamLineup cur = lineupOrEmpty(i, e.teamId());
         List<SubstitutionRecord> subs = new ArrayList<>(cur.substitutions());
-        subs.add(new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId()));
-        return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(), List.copyOf(subs)));
+        SubstitutionRecord sub = new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId());
+        subs.add(sub);
+        return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(),
+                sub.applyTo(cur.onPitch()), List.copyOf(subs)));
+    }
+
+    /** 전술 변경: 포메이션과 지금 자리를 통째로 바꾼다. 이벤트에 없는 값은 유지한다. */
+    private boolean shiftTactics(LiveMatchEvent e) {
+        if (e.teamId() == null) {
+            return false;
+        }
+        int i = lineupIndex(e.teamId());
+        TeamLineup cur = lineupOrEmpty(i, e.teamId());
+        String formation = e.formation() == null ? cur.formation() : e.formation();
+        List<LineupSlot> onPitch = e.lineup() == null || e.lineup().isEmpty()
+                ? cur.onPitch() : List.copyOf(e.lineup());
+        return putLineup(i, new TeamLineup(cur.teamId(), formation, cur.startingXi(), onPitch, cur.substitutions()));
+    }
+
+    private TeamLineup lineupOrEmpty(int index, int teamId) {
+        return index >= 0 ? lineups.get(index) : new TeamLineup(teamId, null, List.of(), List.of(), List.of());
     }
 
     private boolean putLineup(int index, TeamLineup next) {
