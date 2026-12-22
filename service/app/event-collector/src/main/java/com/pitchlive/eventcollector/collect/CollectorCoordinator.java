@@ -68,6 +68,9 @@ public class CollectorCoordinator {
         }
         Instant now = Instant.now();
         for (ScheduledMatch match : matches) {
+            if (closing) {
+                return;
+            }
             try {
                 schedule.upsert(match);
                 switch (policy.decide(match, now, collections.containsKey(match.matchId()))) {

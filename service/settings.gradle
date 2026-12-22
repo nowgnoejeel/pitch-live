@@ -2,6 +2,11 @@ pluginManagement {
     includeBuild('build-logic')
 }
 
+// JDK 25가 없으면 Gradle이 내려받는다. settings 플러그인은 버전 카탈로그를 쓸 수 없어 버전을 여기에 적는다
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 dependencyResolutionManagement {
     repositories {
         mavenCentral()

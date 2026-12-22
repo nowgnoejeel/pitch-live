@@ -99,7 +99,7 @@ infra/docker/reset.sh           # 초기화: 모든 저장소를 비우고 앱�
 ```bash
 docker compose -f infra/docker/docker-compose.yml up -d
 docker compose -f infra/docker/docker-compose.yml run --rm kafka-init   # 토픽 생성
-cd service && ./gradlew :app:console-api:bootRun                         # 앱별로 별도 터미널 (JDK 25 필요)
+cd service && ./gradlew :app:console-api:bootRun                         # 앱별로 별도 터미널 (JDK 17 이상, 25가 없으면 Gradle이 내려받음)
 cd client/web && npm ci && npm run dev                                   # 웹 (npm test: Vitest)
 ```
 

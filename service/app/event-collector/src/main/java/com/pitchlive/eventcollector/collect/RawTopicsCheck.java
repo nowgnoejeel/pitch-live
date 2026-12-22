@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -37,24 +38,40 @@ public class RawTopicsCheck implements SmartLifecycle {
     /** 확인 한 번의 제한 시간. KafkaAdmin 기본값(30초 + close 대기)이면 Kafka가 없을 때 실패까지 약 60초 걸린다. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
 
-    /** 토픽이 하나라도 없거나 확인할 수 없으면(Kafka 연결 실패 포함) kafka-init 안내와 함께 IllegalStateException. */
+    /** 확인이 끝난 뒤 Admin을 닫을 때 기다리는 최대 시간. */
+    static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(1);
+
+    /** 토픽이 하나라도 없으면 kafka-init 안내, 확인할 수 없으면(연결 실패 등) Kafka 기동 안내와 함께 IllegalStateException. */
     static void verify(KafkaAdmin admin, String... topics) {
         Map<String, Object> config = new HashMap<>(admin.getConfigurationProperties());
         config.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
         config.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, (int) TIMEOUT.toMillis());
-        try (Admin client = Admin.create(config)) {
+        Admin client = null;
+        try {
+            client = Admin.create(config);
             client.describeTopics(List.of(topics)).allTopicNames().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw failure(topics, e);
-        } catch (ExecutionException | TimeoutException | RuntimeException e) {
-            throw failure(topics, e);
+            throw unreachable(topics, e);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof UnknownTopicOrPartitionException ? missing(topics, e) : unreachable(topics, e);
+        } catch (TimeoutException | RuntimeException e) {
+            throw unreachable(topics, e);
+        } finally {
+            if (client != null) {
+                client.close(CLOSE_TIMEOUT);
+            }
         }
     }
 
-    private static IllegalStateException failure(String[] topics, Exception cause) {
-        return new IllegalStateException("Kafka 토픽이 없거나 Kafka에 연결할 수 없음: " + Arrays.toString(topics)
+    private static IllegalStateException missing(String[] topics, Exception cause) {
+        return new IllegalStateException("Kafka 토픽이 없음: " + Arrays.toString(topics)
                 + " — docker compose -f infra/docker/docker-compose.yml run --rm kafka-init 먼저 실행", cause);
+    }
+
+    private static IllegalStateException unreachable(String[] topics, Exception cause) {
+        return new IllegalStateException("Kafka에 연결할 수 없음: " + Arrays.toString(topics)
+                + " 확인 실패 — docker compose -f infra/docker/docker-compose.yml up -d로 Kafka 먼저 실행", cause);
     }
 
     @Override

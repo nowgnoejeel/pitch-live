@@ -28,9 +28,18 @@ class RawTopicsCheckTests {
     void missingTopicFailsWithKafkaInitHint() {
         assertThatThrownBy(() -> RawTopicsCheck.verify(admin, "no-such-topic"))
                 .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Kafka 토픽이 없음")
                 .hasMessageContaining("no-such-topic")
-                .hasMessageContaining("Kafka에 연결할 수 없음")
-                .hasMessageContaining("kafka-init");
+                .hasMessageContaining("kafka-init")
+                .hasMessageNotContaining("연결할 수 없음");
+    }
+
+    @Test
+    void oneMissingTopicFailsWithKafkaInitHint() {
+        admin.createOrModifyTopics(TopicBuilder.name("present-only").partitions(1).replicas(1).build());
+        assertThatThrownBy(() -> RawTopicsCheck.verify(admin, "present-only", "absent"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Kafka 토픽이 없음");
     }
 
     @Test
@@ -39,7 +48,9 @@ class RawTopicsCheckTests {
         long start = System.nanoTime();
         assertThatThrownBy(() -> RawTopicsCheck.verify(down, "any"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Kafka에 연결할 수 없음");
+                .hasMessageContaining("Kafka에 연결할 수 없음")
+                .hasMessageContaining("up -d")
+                .hasMessageNotContaining("kafka-init");
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(15));
     }
 

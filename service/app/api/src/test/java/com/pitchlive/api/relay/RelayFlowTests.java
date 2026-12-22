@@ -142,12 +142,13 @@ class RelayFlowTests extends ApiIntegrationTest {
 
     /**
      * spring-kafka는 seek보다 먼저 배정 목록을 채우고, seekToEnd는 다음 poll에서야 끝 위치를 정한다.
-     * 배정을 본 뒤 poll이 한 번 더 돌아왔으면(idle 이벤트) 위치가 확정된 것이다.
+     * 배정을 본 뒤 poll이 더 돌아왔으면(idle 이벤트) 위치가 확정된 것이다.
+     * 첫 idle은 위치 확정 전 poll의 것일 수 있어 두 번 기다린다.
      */
     private void awaitPositioned(MessageListenerContainer container) {
         waitForAssignment(container);
         int seen = idle.count.get();
-        await().atMost(Duration.ofSeconds(10)).until(() -> idle.count.get() > seen);
+        await().atMost(Duration.ofSeconds(20)).until(() -> idle.count.get() >= seen + 2);
     }
 
     private SseTestClient connect(String path) {
