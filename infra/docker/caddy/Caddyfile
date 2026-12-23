@@ -9,8 +9,8 @@
 }
 
 (routes) {
-	@matches path /api/matches /api/matches/*
-	handle @matches {
+	@api path /api/matches /api/matches/* /api/competitions /api/competitions/*
+	handle @api {
 		uri strip_prefix /api
 		reverse_proxy api:8080 {
 			# 화면과 같은 주소라 CORS가 필요 없다. 넘기면 api가 다른 출처로 보고 403을 준다.
