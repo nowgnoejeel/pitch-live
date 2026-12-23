@@ -1,0 +1,35 @@
+{
+	admin off
+	auto_https disable_redirects
+	# 종료할 때 열려 있는 SSE를 오래 기다리지 않는다
+	grace_period 3s
+	servers {
+		protocols h1 h2
+	}
+}
+
+(routes) {
+	@matches path /api/matches /api/matches/*
+	handle @matches {
+		uri strip_prefix /api
+		reverse_proxy api:8080
+	}
+	# 내부 지표(actuator) 등 나머지 api 경로는 공개하지 않는다
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+# 로컬 브라우저용
+https://localhost:8443 {
+	tls internal
+	import routes
+}
+
+# 추후 Cloudflare Tunnel용. 호스트에 열지 않는다
+http://:8088 {
+	import routes
+}

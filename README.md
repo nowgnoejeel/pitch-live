@@ -30,7 +30,9 @@ flowchart LR
   agg --> pg
   redis --> api
   pg --> api
-  api -->|"SSE"| web["Next.js 웹"]
+  api -->|"REST + SSE"| proxy["Caddy<br/>HTTP/2 진입점"]
+  web["Next.js 웹"] --> proxy
+  proxy --> browser["브라우저"]
 ```
 
 ## 설계 포인트
@@ -40,6 +42,7 @@ flowchart LR
 - **상태 저장 집계**: 통계는 Kafka Streams `aggregate`(RocksDB + changelog)로 누적해 재시작 때 복원합니다. 지연을 숨기는 묶음 처리는 하지 않고(캐시 0, `linger.ms` 0), 화면 전송만 경기당 초당 1회로 묶습니다.
 - **빈틈 없는 화면 갱신**: 갱신마다 경기별 version을 붙여, 웹이 스냅샷 뒤로 이어 붙이고 빈 번호가 보이면 스냅샷을 다시 받습니다. 경기 중 새로고침해도 끝난 화면이 처음부터 연 화면과 같습니다.
 - **느린 클라이언트 격리**: SSE 연결마다 송신 대기열과 가상 스레드를 둬, 막힌 연결이 자기 송신만 막습니다. 이전에는 공용 스레드가 소켓을 직접 써서 막힌 연결 1개가 모든 화면을 60초 멈췄습니다. 갱신이 64건 넘게 밀리고 송신이 5초 넘게 멈춘 연결은 끊고, 브라우저가 다시 연결해 스냅샷을 받습니다. WebFlux로도 풀 수 있지만 대기열·넘침 규칙은 똑같이 필요하고 1만 연결이 이미 목표 이내라, 바꿀 범위가 작은 쪽을 골랐습니다.
+- **내부 장애 복구**: Redis·PostgreSQL·Kafka가 잠시 멈춰도 앱을 재시작하지 않고 이어 갑니다. 수집기는 Kafka가 돌아올 때까지 발행을 재시도하고, 집계와 event-feed는 저장될 때까지 같은 이벤트를 붙들어 순서를 지킵니다. 20배속 4경기 재생 중 Redis 90초(데이터까지 비움), PostgreSQL 80초, Kafka 190초를 멈춘 실험에서 이벤트 9,952건의 누락·중복이 0이었고 점수와 통계가 정답과 같았습니다. 앱과 저장소가 함께 죽는 이중 장애는 다루지 않습니다.
 - **정확성 검증**: 통계는 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 64경기 모두 일치합니다.
 
 ## 지연 (로컬 실측, 서버 지표 p95)
@@ -60,6 +63,15 @@ flowchart LR
 | 정상 1천 + 막힌 연결 1개 | 57.3초 → 0.02초 | 0.23초(최대 60초) → 0.25초(최대 0.5초) |
 | 정상 1천 + 막힌 연결 100개 | 측정 안 함 → 0.03초 | 측정 안 함 → 0.23초 |
 | 정상 1만 (2회씩) | 0.28~0.30초 → 0.08초 | 0.31~0.35초 → 0.14초 |
+
+v0.2.1에서 api 앞에 Caddy를 두고 같은 도구로 다시 쟀습니다(클라이언트가 받은 시각 기준 p95, 목표는 갱신 1초·통계 2초).
+
+| 조건 | 갱신: 직접 → Caddy | 통계: 직접 → Caddy | Caddy 최대 메모리 |
+|---|---|---|---|
+| 정상 1만 (2회씩) | 0.10초 → 0.16~0.25초 | 0.24~0.28초 → 0.28~0.44초 | 1.11GiB |
+| 정상 1천 + 막힌 연결 100개 | 0.03초 → 0.05초 | 0.19초 → 0.24초 | 231MiB |
+
+모든 조건에서 정상 연결의 누락과 끊김은 0입니다. Caddy를 거치면 중간 버퍼가 먼저 차야 해서 막힌 연결을 끊는 시점이 늦어집니다(그동안에도 정상 연결은 영향 없음).
 
 ## 준비물
 
@@ -87,10 +99,19 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 
 | 대상 | 주소 |
 |---|---|
-| **웹 화면** | http://localhost:3000 |
+| **웹 화면** | https://localhost:8443 (HTTP/2, Caddy가 웹과 api를 한 주소로 묶음) |
+| 웹 화면 (인증서 경고 없음) | http://localhost:3000 — 한 브라우저에서 실시간 화면을 5개까지만 열 수 있음 |
 | api (REST·SSE) | http://localhost:8080 (`/matches`, `/matches/{id}`, `/matches/stream`, `/matches/{id}/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
+
+`https://localhost:8443`은 로컬 인증서를 쓰므로 처음 열 때 브라우저가 경고합니다. "고급 → 계속 진행"으로 넘기거나, 아래 명령으로 꺼낸 루트 인증서를 운영체제나 브라우저의 신뢰할 수 있는 루트 인증 기관에 등록하면 경고가 사라집니다.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ./pitch-live-root.crt
+```
+
+3000번 주소에 개수 제한이 있는 이유는 브라우저가 HTTP/1.1에서 서버당 연결을 6개까지만 열고 실시간 화면이 하나씩 차지하기 때문입니다. HTTP/2는 연결 하나를 나눠 쓰므로 제한이 없습니다. Caddy는 `/api/matches`만 api로 넘기고, 내부 지표(actuator)와 console-api는 공개하지 않습니다.
 
 ### v0.1.x에서 올릴 때
 

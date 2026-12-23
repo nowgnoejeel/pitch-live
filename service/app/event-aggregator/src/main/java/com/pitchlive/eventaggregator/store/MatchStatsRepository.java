@@ -19,13 +19,12 @@ public class MatchStatsRepository {
         this.mapper = mapper;
     }
 
-    /** 이미 있으면 덮어쓴다. */
+    /** 이미 있으면 통계만 덮어쓴다. 종료 시각은 처음 저장한 값을 유지한다. */
     public void save(MatchStats stats, Instant finishedAt) {
         jdbc.sql("""
                 INSERT INTO match_stats (match_id, finished_at, stats)
                 VALUES (:matchId, :finishedAt, CAST(:stats AS jsonb))
                 ON CONFLICT (match_id) DO UPDATE SET
-                    finished_at = EXCLUDED.finished_at,
                     stats = EXCLUDED.stats
                 """)
                 .param("matchId", stats.matchId())

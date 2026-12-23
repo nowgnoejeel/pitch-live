@@ -46,5 +46,5 @@ for id in "${MATCHES[@]}"; do
       ;;
   esac
 done
-[ "$status" -eq 0 ] && echo "웹 화면: http://localhost:3000"
+[ "$status" -eq 0 ] && echo "웹 화면: https://localhost:8443 (인증서 경고 없이 보려면 http://localhost:3000)"
 exit "$status"

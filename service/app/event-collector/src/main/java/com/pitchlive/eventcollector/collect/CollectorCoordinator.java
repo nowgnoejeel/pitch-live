@@ -99,6 +99,8 @@ public class CollectorCoordinator {
 
     /** 라인업을 먼저 발행하고 이벤트 구독을 연다. 라인업 조회가 실패하면 다음 주기에 다시 시도한다. */
     private void subscribe(int matchId) {
+        // 읽지 못하면 구독하지 않고 다음 주기에 다시 시도한다
+        publisher.loadTopicMetadata();
         publisher.publishLineup(new MatchLineup(matchId, hudl.fetchLineup(matchId)));
         MatchCollection collection = new MatchCollection(matchId);
         collection.attach(hudl.subscribeEvents(matchId, properties.eventWindow(),
@@ -119,7 +121,12 @@ public class CollectorCoordinator {
     private void onWindow(MatchCollection collection, List<LiveMatchEvent> window) {
         Instant collectedAt = Instant.now();
         try {
-            publisher.publishEvents(collection.matchId(), collection.fresh(window), collectedAt);
+            List<LiveMatchEvent> unsent =
+                    publisher.publishEvents(collection.matchId(), collection.fresh(window), collectedAt);
+            if (!unsent.isEmpty()) {
+                collection.forget(unsent);
+                log.warn("이벤트 {}개를 다음 창에서 다시 보냄 (match_id={})", unsent.size(), collection.matchId());
+            }
         } catch (RuntimeException e) {
             log.error("이벤트 발행 실패 (match_id={}): {}", collection.matchId(), e.toString());
         }
