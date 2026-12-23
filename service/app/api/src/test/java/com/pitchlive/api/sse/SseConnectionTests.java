@@ -225,10 +225,10 @@ class SseConnectionTests {
         var c = connection(e, 64);
         c.offerUpdate(msg("1"));
         awaitInSend(e);
-        c.offerStats(msg("s1"));
-        c.offerStats(msg("s2"));
+        c.offerLatest(msg("s1"));
+        c.offerLatest(msg("s2"));
         c.offerUpdate(msg("2"));
-        c.offerStats(msg("s3"));
+        c.offerLatest(msg("s3"));
 
         e.gate.countDown();
 
@@ -294,7 +294,7 @@ class SseConnectionTests {
         e.gate.countDown();
         await().atMost(SOON).until(() -> e.failed.get() == 1);
         c.offerUpdate(msg("3"));
-        c.offerStats(msg("s"));
+        c.offerLatest(msg("s"));
         c.offerPing(msg("p"));
 
         await().during(Duration.ofMillis(200)).atMost(SOON).until(() -> e.attempts.get() == 1);

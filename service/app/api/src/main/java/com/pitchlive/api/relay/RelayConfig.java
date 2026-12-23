@@ -2,6 +2,7 @@ package com.pitchlive.api.relay;
 
 import com.pitchlive.api.ApiProperties;
 import com.pitchlive.api.sse.SseHub;
+import com.pitchlive.common.feed.MatchSummary;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,8 +19,13 @@ public class RelayConfig {
     private static final Logger log = LoggerFactory.getLogger(RelayConfig.class);
 
     @Bean
-    SummaryChangeFilter summaryChangeFilter() {
-        return new SummaryChangeFilter();
+    ChangeFilter<MatchSummary> summaryChangeFilter() {
+        return new ChangeFilter<>();
+    }
+
+    @Bean
+    ChangeFilter<ScoreState> scoreChangeFilter() {
+        return new ChangeFilter<>();
     }
 
     /**
