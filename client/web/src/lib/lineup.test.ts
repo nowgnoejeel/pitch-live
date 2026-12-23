@@ -5,9 +5,15 @@ import {
   currentLineup,
   gridCell,
   pitchRows,
+  sentOff,
   type OnPitchPlayer,
 } from "@/lib/lineup";
-import type { LineupPlayer, TeamLineup } from "@/lib/types";
+import type {
+  LineupPlayer,
+  TeamLineup,
+  TimelineEntry,
+  TimelineKind,
+} from "@/lib/types";
 
 const POSITIONS = [
   "goalkeeper",
@@ -35,6 +41,27 @@ function team(): TeamLineup {
   };
 }
 
+const mk = (id: number, team_id: number, jersey?: number): LineupPlayer => ({
+  team_id,
+  team_name: "T",
+  player_id: id,
+  player_name: `P${id}`,
+  lineup_jersey: jersey,
+});
+
+const red = (
+  player_id: number,
+  team_id = 1,
+  kind: TimelineKind = "RED_CARD",
+): TimelineEntry => ({
+  event_id: `e${player_id}`,
+  kind,
+  period: 2,
+  minute: 85,
+  team_id,
+  player_id,
+});
+
 describe("lineup", () => {
   test("unknown position falls back to the middle cell", () => {
     expect(gridCell("unknown-position")).toEqual({ line: 3, col: 0 });
@@ -54,7 +81,7 @@ describe("lineup", () => {
       { period: 2, minute: 80, player_off_id: 20, player_on_id: 21 },
     ];
     t.on_pitch[0].player_id = 21;
-    const r = currentLineup(t);
+    const r = currentLineup(t, []);
     expect(r.onPitch).toHaveLength(11);
     expect(r.onPitch[0]).toEqual({ position: "goalkeeper", player_id: 21, subbed_in_minute: 80 });
     expect(r.onPitch[1]).toEqual({ position: "right-back", player_id: 2 });
@@ -68,7 +95,7 @@ describe("lineup", () => {
     const t = team();
     t.substitutions = [{ period: 2, minute: 70, player_off_id: 3 }];
     t.on_pitch = t.on_pitch.filter((s) => s.player_id !== 3);
-    const r = currentLineup(t);
+    const r = currentLineup(t, []);
     expect(r.onPitch).toHaveLength(10);
     expect(r.onPitch.some((s) => s.player_id === 3)).toBe(false);
     expect(r.subbedOff).toEqual([{ player_id: 3, minute: 70 }]);
@@ -83,7 +110,7 @@ describe("lineup", () => {
       { position: "goalkeeper", player_id: 3 },
       { position: "left-wing", player_id: 2 },
     ];
-    expect(currentLineup(t).onPitch).toEqual([
+    expect(currentLineup(t, []).onPitch).toEqual([
       { position: "center-back", player_id: 20, subbed_in_minute: 60 },
       { position: "goalkeeper", player_id: 3 },
       { position: "left-wing", player_id: 2 },
@@ -94,27 +121,14 @@ describe("lineup", () => {
     const t = team();
     t.starting_xi = [];
     t.on_pitch = [{ position: "goalkeeper", player_id: 5 }];
-    const mk = (id: number): LineupPlayer => ({
-      team_id: 1,
-      team_name: "T",
-      player_id: id,
-      player_name: `P${id}`,
-    });
-    expect(bench(t, [mk(5), mk(6)]).map((p) => p.player_id)).toEqual([6]);
+    expect(bench(t, [mk(5, 1), mk(6, 1)], []).map((p) => p.player_id)).toEqual([6]);
   });
 
   test("bench excludes starters and subs", () => {
     const t = team();
     t.substitutions = [{ period: 2, minute: 60, player_off_id: 1, player_on_id: 20 }];
-    const mk = (id: number, team_id: number, jersey?: number): LineupPlayer => ({
-      team_id,
-      team_name: "T",
-      player_id: id,
-      player_name: `P${id}`,
-      lineup_jersey: jersey,
-    });
     const players = [mk(1, 1, 1), mk(20, 1, 20), mk(30, 1, 12), mk(31, 1, 3), mk(99, 2, 5)];
-    expect(bench(t, players).map((p) => p.player_id)).toEqual([31, 30]);
+    expect(bench(t, players, []).map((p) => p.player_id)).toEqual([31, 30]);
   });
 });
 
@@ -197,5 +211,48 @@ describe("pitchRows", () => {
       undefined,
     );
     expect(rows.map((r) => r.map((p) => p.player_id))).toEqual([[1], [3, 9]]);
+  });
+});
+
+describe("sent off", () => {
+  test("lists only this team's red cards and second yellows", () => {
+    const timeline = [
+      red(2, 1, "YELLOW_CARD"),
+      red(3),
+      red(4, 2),
+      red(5, 1, "SECOND_YELLOW"),
+    ];
+    expect(sentOff(team(), timeline).map((e) => e.player_id)).toEqual([3, 5]);
+  });
+
+  test("sent-off player still in on_pitch is not drawn", () => {
+    const r = currentLineup(team(), [red(3)]);
+    expect(r.onPitch).toHaveLength(10);
+    expect(r.onPitch.some((p) => p.player_id === 3)).toBe(false);
+  });
+
+  test("sent-off substitute appears only in the sent-off list", () => {
+    const t = team();
+    t.substitutions = [
+      { period: 2, minute: 60, player_off_id: 1, player_on_id: 20 },
+    ];
+    t.on_pitch[0].player_id = 20;
+    const timeline = [red(20)];
+    const r = currentLineup(t, timeline);
+    expect(r.onPitch.some((p) => p.player_id === 20)).toBe(false);
+    expect(r.subbedOff.map((p) => p.player_id)).toEqual([1]);
+    expect(bench(t, [mk(20, 1)], timeline)).toEqual([]);
+    expect(sentOff(t, timeline).map((e) => e.player_id)).toEqual([20]);
+  });
+
+  test("bench player shown a red card leaves the bench", () => {
+    expect(
+      bench(team(), [mk(30, 1), mk(31, 1)], [red(30)]).map((p) => p.player_id),
+    ).toEqual([31]);
+  });
+
+  test("pitchRows without a goalkeeper keeps the formation rows", () => {
+    const noKeeper = onPitchOf(FORMATIONS[442]).slice(1);
+    expect(pitchRows(noKeeper, "442").map((r) => r.length)).toEqual([4, 4, 2]);
   });
 });
