@@ -1,5 +1,5 @@
 // 라인업 탭 계산: 포지션 → 반 코트 좌표, 지금 자리, 벤치.
-import type { LineupPlayer, TeamLineup } from "@/lib/types";
+import type { LineupPlayer, TeamLineup, TimelineEntry } from "@/lib/types";
 
 /** line 0 골키퍼 → 5 공격, col -2(왼쪽) ~ 2(오른쪽), 공격 방향 기준 */
 export const POSITION_GRID: Record<string, { line: number; col: number }> = {
@@ -106,17 +106,39 @@ export function pitchRows(
   return [keepers, ...rows].filter((r) => r.length > 0).map(byCol);
 }
 
-/** 지금 자리(on_pitch)에 교체로 들어온 분을 붙인다. 나간 선수는 교체 기록 순서대로. */
-export function currentLineup(team: TeamLineup): {
+/** 그 팀의 퇴장 기록(레드카드·경고 누적), 타임라인 순서 */
+export function sentOff(
+  team: TeamLineup,
+  timeline: TimelineEntry[],
+): TimelineEntry[] {
+  return timeline.filter(
+    (e) =>
+      (e.kind === "RED_CARD" || e.kind === "SECOND_YELLOW") &&
+      e.team_id === team.team_id &&
+      e.player_id !== undefined,
+  );
+}
+
+/**
+ * 지금 자리(on_pitch)에 교체로 들어온 분을 붙인다. 나간 선수는 교체 기록 순서대로. v0.2.0 전에 저장된 경기는 on_pitch에 퇴장 선수가
+ * 남아 있어 여기서도 거른다.
+ */
+export function currentLineup(
+  team: TeamLineup,
+  timeline: TimelineEntry[],
+): {
   onPitch: OnPitchPlayer[];
   subbedOff: SubbedOffPlayer[];
 } {
-  const onPitch = team.on_pitch.map((slot): OnPitchPlayer => {
-    const sub = team.substitutions.find(
-      (s) => s.player_on_id === slot.player_id,
-    );
-    return sub ? { ...slot, subbed_in_minute: sub.minute } : { ...slot };
-  });
+  const off = new Set(sentOff(team, timeline).map((e) => e.player_id));
+  const onPitch = team.on_pitch
+    .filter((slot) => !off.has(slot.player_id))
+    .map((slot): OnPitchPlayer => {
+      const sub = team.substitutions.find(
+        (s) => s.player_on_id === slot.player_id,
+      );
+      return sub ? { ...slot, subbed_in_minute: sub.minute } : { ...slot };
+    });
   const subbedOff = team.substitutions.map((sub) => ({
     player_id: sub.player_off_id,
     minute: sub.minute,
@@ -124,16 +146,20 @@ export function currentLineup(team: TeamLineup): {
   return { onPitch, subbedOff };
 }
 
-/** 그 팀 명단 중 선발도 교체 투입도 아니고 코트에도 없는 선수, 등번호 오름차순(번호 없으면 뒤) */
+/** 그 팀 명단 중 선발도 교체 투입도 퇴장도 아니고 코트에도 없는 선수, 등번호 오름차순(번호 없으면 뒤) */
 export function bench(
   team: TeamLineup,
   players: LineupPlayer[],
+  timeline: TimelineEntry[],
 ): LineupPlayer[] {
   const used = new Set<number>(
     [...team.starting_xi, ...team.on_pitch].map((s) => s.player_id),
   );
   for (const sub of team.substitutions) {
     if (sub.player_on_id !== undefined) used.add(sub.player_on_id);
+  }
+  for (const e of sentOff(team, timeline)) {
+    if (e.player_id !== undefined) used.add(e.player_id);
   }
   return players
     .filter((p) => p.team_id === team.team_id && !used.has(p.player_id))

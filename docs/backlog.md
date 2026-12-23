@@ -11,7 +11,7 @@
 |---|---|---|---|
 | B-53 | v0.1.2 계획(F8)·장애 주입 | 다른 앱의 내부 실패 처리: 수집기 `RawEventPublisher`는 발행 실패를 로그만 남긴다(raw 이벤트 유실). 집계 `StatsSinkService`는 Redis·PostgreSQL 저장 예외가 나면 Streams 스레드가 멈추고 앱은 떠 있는 채 `ERROR` 상태로 남는다(2026-12-22 Redis 90초·PostgreSQL 80초 정지에서 각각 재현. 재시작하면 이어서 처리해 3경기 통계가 정답과 일치) | **v0.2.1** (2026-12-23 결정: 내부 장애 처리는 따로 설계) |
 | B-54 | v0.1.2 브랜치 최종 리뷰 | Minor(event-feed): ① 처리 실패와 Redis 데이터 소실이 겹치면 메모리 상태도 버린 뒤라 빈 상태에서 다시 시작해 `match_result`에 틀린 점수가 저장될 수 있음(예전에는 경기 중이면 메모리 상태로 되살아남. Redis AOF 검토) ② 결과 저장 뒤 outbox 삭제가 실패하거나 종료 뒤 이벤트의 발행이 실패하면 `finished_at`이 다시 저장한 시각으로 바뀜(읽는 코드 없음) ③ 코드 오류 레코드를 10번 뒤 건너뛰는 동작은 분류 단위 테스트만 있고 컨테이너 테스트가 없음(리뷰에서 임시 테스트로 확인) ④ `RecordTooLargeException` 같은 영구적인 Kafka 오류도 무제한 재시도에 들어감(현재 메시지 크기에서는 일어나기 어려움) | **v0.2.1** (2026-12-23 결정: 내부 장애 처리는 따로 설계) |
-| B-55 | v0.2.0 계획(G5) | 퇴장 선수가 라인업 코트에 남음. 원본 전술 변경 명단에도 남아 있어(2건) event-feed가 퇴장 선수를 따로 빼야 함 | **v0.2.0** (2026-12-23 결정, 계획 `2026-12-23-v0-2-0-additions.md`) |
+| B-57 | v0.2.0 추가 브랜치 1 최종 리뷰 | Minor(api `SseConnection`): ① 송신 실패 때 로그가 정리보다 먼저라, 메모리 부족이면 로그가 다시 실패해 정리를 건너뛸 수 있음 ② Spring이 직렬화 오류 등을 `IllegalStateException`으로 감싸는데 이 예외는 로그를 남기지 않아 원인을 알 수 없음(원인이 `IOException`이 아니면 남기기) ③ `complete`·`completeWithError`의 `Error`는 잡지 않음 ④ 송신 스레드 시작이 실패하면 그 연결은 다시 송신하지 않고, 같은 메시지를 받을 나머지 연결도 건너뜀 ⑤ `SseHub`가 넘기는 이름(`목록`·`경기 <id>`)을 확인하는 테스트가 없음 | 미정 |
 
 ## 완료
 
@@ -73,3 +73,4 @@
 | B-39 | 계획 7 (B-16 잔여) | Hudl 컬럼 타입이 공식 스키마와 여전히 다름: `live_match_event.formation`(integer↔String), `live_lineup.player_nationality`·`player_country_of_birth`(text↔Int). 바꾸려면 Hudl 스키마·변환기·`:common` 피드 계약(`TeamLineup.formation`)·피드를 모두 고쳐야 함. 화면 표시(`352`→`3-5-2`)는 계획 7에서 해결(B-16) | v0.2.0(`feature/lineup-shift`): 마이그레이션으로 컬럼 3개를 공식 타입으로 바꿈. 변환기·`:common`·웹의 `formation`은 문자열, 국적은 `country.id`. 예전 스냅샷의 숫자 포메이션도 읽음. 변환 파일은 다시 만들어야 함 |
 | B-44 | 백로그 1단계 계획(U13) | 라인업 탭이 경기 중 포메이션 변경(`tactical-shift`, 64경기 243건)을 반영하지 않음: 선발 포메이션 기준이고 교체 선수는 나간 선수 자리를 이어받음. 반영하려면 event-feed가 `tactical-shift`를 처리하고(2026-12-17 무시 결정 변경) `:common` `TeamLineup` 계약·웹 라인업 기준을 함께 바꿔야 함 | v0.2.0(`feature/lineup-shift`): `TeamLineup`에 지금 자리 `on_pitch` 추가, event-feed가 교체와 `tactical-shift`를 반영하고 웹은 그대로 그림 |
 | B-56 | v0.2.0 브랜치 1 최종 리뷰 | Minor(api `SseConnection`): ① 송신 중 `Error`(예: `OutOfMemoryError`)가 나면 송신 스레드가 죽고 그 연결은 하트비트도 없이 남음(`Throwable`로 잡기) ② 연결을 끊는 로그에 경기 id·목록/상세 구분이 없음 ③ 테스트 `concurrentOffersKeepOrder`는 넣는 스레드가 하나라 이름이 넓음 | v0.2.0(`feature/sse-send-error`): 송신 루프가 `Throwable`을 잡아 연결 정리, 끊는 로그에 `목록`·`경기 <id>`, 테스트 이름 `offersDuringSendKeepOrder` |
+| B-55 | v0.2.0 계획(G5) | 퇴장 선수가 라인업 코트에 남음. 원본 전술 변경 명단에도 남아 있어(2건) event-feed가 퇴장 선수를 따로 빼야 함 | v0.2.0(`feature/lineup-sent-off`): event-feed가 타임라인의 퇴장 기록으로 `on_pitch`에서 빼고, 웹은 "퇴장" 목록에 표시 |

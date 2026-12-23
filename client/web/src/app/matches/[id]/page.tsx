@@ -280,6 +280,7 @@ function MatchDetail({
               match={match}
               lineups={feed?.lineups ?? []}
               players={players}
+              timeline={feed?.timeline ?? []}
             />
           )}
         </div>
