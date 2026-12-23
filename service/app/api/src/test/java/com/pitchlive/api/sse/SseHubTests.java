@@ -16,6 +16,10 @@ import com.pitchlive.common.stats.MatchStats;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -348,5 +352,24 @@ class SseHubTests extends ApiIntegrationTest {
                 && output.getAll().contains("SSE 송신 실패 (경기 1)"));
         assertThat(output).contains("직렬화 오류");
         awaitConnections(0);
+    }
+
+    private HttpResponse<Void> head(String path) throws Exception {
+        try (var http = HttpClient.newHttpClient()) {
+            return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).HEAD().build(),
+                    HttpResponse.BodyHandlers.discarding());
+        }
+    }
+
+    /** HEAD는 본문을 보내지 않아 떠난 클라이언트를 알아챌 수 없다. 구독을 만들면 연결과 스레드가 영원히 남는다. */
+    @Test
+    void headDoesNotSubscribe() throws Exception {
+        for (var path : List.of("/matches/stream", "/matches/1/stream")) {
+            var response = head(path);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Content-Type")).hasValue("text/event-stream");
+        }
+        assertThat(hub.connectionCount()).isZero();
+        assertThat(head("/matches/99/stream").statusCode()).isEqualTo(404);
     }
 }

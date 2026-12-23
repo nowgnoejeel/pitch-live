@@ -12,7 +12,11 @@
 	@matches path /api/matches /api/matches/*
 	handle @matches {
 		uri strip_prefix /api
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			# 화면과 같은 주소라 CORS가 필요 없다. 넘기면 api가 다른 출처로 보고 403을 준다.
+			# 다른 사이트의 요청은 허용 헤더가 없어 브라우저가 막는다
+			header_up -Origin
+		}
 	}
 	# 내부 지표(actuator) 등 나머지 api 경로는 공개하지 않는다
 	handle /api/* {

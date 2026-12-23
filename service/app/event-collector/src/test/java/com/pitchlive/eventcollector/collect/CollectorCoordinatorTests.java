@@ -2,11 +2,16 @@ package com.pitchlive.eventcollector.collect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.PitchliveHeaders;
@@ -26,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -35,6 +41,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -89,6 +96,8 @@ class CollectorCoordinatorTests {
             return TopicBuilder.name(Topics.LINEUPS_RAW).partitions(6).replicas(1).build();
         }
     }
+
+    private static final Duration SETTLED = Duration.ofMillis(300);
 
     @Autowired
     CollectorCoordinator coordinator;
@@ -156,6 +165,7 @@ class CollectorCoordinatorTests {
         coordinator.poll();
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
         fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
+        assertEventsPublished(1, 2, 3);
 
         assertThat(readAll(Topics.LINEUPS_RAW)).singleElement().satisfies(r -> {
             assertThat(r.key()).isEqualTo("1");
@@ -163,7 +173,6 @@ class CollectorCoordinatorTests {
             assertThat(json.readTree(r.value()).get("players")).hasSize(1);
         });
         List<ConsumerRecord<String, String>> events = readAll(Topics.MATCH_EVENTS_RAW);
-        assertThat(events).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
         assertThat(events).extracting(ConsumerRecord::key).containsOnly("1");
         assertThat(events).allSatisfy(r -> {
             var header = r.headers().lastHeader(PitchliveHeaders.COLLECTED_AT);
@@ -178,16 +187,92 @@ class CollectorCoordinatorTests {
     }
 
     @Test
-    void unsentEventsAreSentWithNextWindow() {
+    void unsentEventsAreSentAfterLeavingWindow() {
         fake.schedule(match(1, now, "InPlay"));
         coordinator.poll();
         doAnswer(call -> call.getArgument(1)).doCallRealMethod()
-                .when(publisher).publishEvents(anyInt(), anyList(), any());
+                .when(publisher).publishEvents(anyInt(), anyList());
 
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
-        fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
+        fake.emit(1, List.of(e(1, 3))); // 1, 2는 창에서 밀려났다
 
-        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
+        assertEventsPublished(1, 2, 3);
+    }
+
+    /** 마지막 창의 발행을 두 번 시작하지 못해도 다시 보낸 뒤 닫는다. */
+    @Test
+    void closesOnlyAfterUnsentEventsAreSent() {
+        fake.schedule(match(1, now, "InPlay"));
+        coordinator.poll();
+        doAnswer(call -> call.getArgument(1)).doAnswer(call -> call.getArgument(1)).doCallRealMethod()
+                .when(publisher).publishEvents(anyInt(), anyList());
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+
+        fake.finishAll();
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertThat(fake.subscribed(1)).isFalse();
+        assertEventsPublished(1, 2);
+    }
+
+    /**
+     * 발행은 최대 60초 막힌다. 구독 스레드가 함께 막히면 Hudl의 ping에 답하지 못해 연결이 끊기고 이벤트를 잃는다.
+     * 막힌 동안에도 창을 모두 받고, 풀린 뒤 다 보내고 나서 구독을 닫는다.
+     */
+    @Test
+    void blockedPublishDoesNotBlockSubscription() throws Exception {
+        fake.schedule(match(1, now, "InPlay"));
+        coordinator.poll();
+        var blocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            blocked.countDown();
+            release.await();
+            return call.callRealMethod();
+        }).doCallRealMethod().when(publisher).publishEvents(anyInt(), anyList());
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                fake.emit(1, List.of(e(1, 1)));
+                blocked.await();
+                fake.emit(1, List.of(e(1, 2)));
+                fake.emit(1, List.of(e(1, 3)));
+            });
+            fake.finishAll();
+            coordinator.poll();
+            Thread.sleep(2500); // close-grace 2초가 지나도 못 보낸 이벤트가 있으면 닫지 않는다
+            assertThat(fake.subscribed(1)).isTrue();
+        } finally {
+            release.countDown();
+        }
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertEventsPublished(1, 2, 3);
+    }
+
+    /** 발행이 막힌 동안 킥오프해도 구독은 바로 열고, 라인업을 이벤트보다 먼저 보낸다. */
+    @Test
+    void blockedLineupDoesNotDelaySubscription() {
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            release.await();
+            throw new IllegalStateException("발행을 시작하지 못함(테스트)");
+        }).doCallRealMethod().when(publisher).publishLineup(any());
+        fake.schedule(match(1, now, "InPlay"));
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> coordinator.poll());
+            assertThat(fake.subscribed(1)).isTrue();
+            fake.emit(1, List.of(e(1, 1)));
+            verify(publisher, after(300).never()).publishEvents(anyInt(), anyList());
+        } finally {
+            release.countDown();
+        }
+
+        assertEventsPublished(1);
+        assertThat(readAll(Topics.LINEUPS_RAW)).hasSize(1);
+        InOrder order = inOrder(publisher);
+        order.verify(publisher, times(2)).publishLineup(any());
+        order.verify(publisher).publishEvents(anyInt(), anyList());
     }
 
     @Test
@@ -249,7 +334,7 @@ class CollectorCoordinatorTests {
 
         coordinator.poll();
 
-        assertThat(readAll(Topics.LINEUPS_RAW)).extracting(ConsumerRecord::key).containsExactly("1");
+        assertThat(repo.find(1)).isPresent();
         assertThat(repo.find(2)).isEmpty();
         assertThat(coordinator.activeSubscriptions()).isZero();
     }
@@ -284,7 +369,7 @@ class CollectorCoordinatorTests {
 
         assertThat(coordinator.activeSubscriptions()).isEqualTo(1);
         fake.emit(1, List.of(e(1, 5), e(1, 4), e(1, 3)));
-        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(3, 4, 5);
+        assertEventsPublished(3, 4, 5);
     }
 
     @Test
@@ -299,8 +384,8 @@ class CollectorCoordinatorTests {
         assertThat(fake.subscribed(1)).as("해제 예약 뒤에도 grace 동안은 구독 유지").isTrue();
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
 
-        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
-        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertEventsPublished(1, 2);
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
         assertThat(fake.subscribed(1)).isFalse();
         assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
     }
@@ -317,6 +402,8 @@ class CollectorCoordinatorTests {
         fake.emit(2, List.of(e(2, 2), e(2, 1)));
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
 
+        await().during(SETTLED).atMost(Duration.ofSeconds(10))
+                .until(() -> readAll(Topics.MATCH_EVENTS_RAW).size() == 4);
         List<ConsumerRecord<String, String>> events = readAll(Topics.MATCH_EVENTS_RAW);
         assertThat(events).filteredOn(r -> r.key().equals("1"))
                 .extracting(r -> index(r.value())).containsExactly(1, 2);
@@ -326,6 +413,13 @@ class CollectorCoordinatorTests {
                 assertThat(json.readTree(r.value()).get("match_id").asString()).isEqualTo(r.key()));
         assertThat(readAll(Topics.LINEUPS_RAW)).extracting(ConsumerRecord::key)
                 .containsExactlyInAnyOrder("1", "2");
+    }
+
+    /** 발행은 송신 스레드가 하므로 기다린다. 뒤늦은 중복이 없는지도 잠시 지켜본다. */
+    private void assertEventsPublished(Integer... indexes) {
+        await().during(SETTLED).atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value()))
+                        .containsExactly(indexes));
     }
 
     private static ScheduledMatch match(int id, Instant kickoff, String status) {
