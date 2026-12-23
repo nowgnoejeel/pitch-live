@@ -14,7 +14,7 @@ public class StandingsConfig {
     private static final Duration RETRY = Duration.ofSeconds(1);
     private static final Duration REFRESH = Duration.ofSeconds(30);
 
-    @Bean(initMethod = "start", destroyMethod = "close")
+    @Bean(destroyMethod = "close")
     StandingsBroadcaster standingsBroadcaster(StandingsService standings, CompetitionRepository competitions,
             SseHub hub) {
         return new StandingsBroadcaster(standings, competitions, hub, new SingleThread(), RETRY, REFRESH);

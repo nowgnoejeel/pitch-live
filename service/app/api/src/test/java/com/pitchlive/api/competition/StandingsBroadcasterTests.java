@@ -85,7 +85,6 @@ class StandingsBroadcasterTests {
         when(competitions.leagueOf(3)).thenReturn(Optional.of(LA_LIGA));
         when(hub.standingsSeasons()).thenReturn(Set.of(PL, LA_LIGA));
         broadcaster = new StandingsBroadcaster(standings, competitions, hub, worker, RETRY, REFRESH);
-        broadcaster.start();
     }
 
     /** 1위 팀의 승점만 다른 표. */
@@ -251,5 +250,35 @@ class StandingsBroadcasterTests {
         worker.elapse(RETRY);
 
         assertThat(output.getAll().split("순위표를 계산하지 못해", -1)).hasSize(2);
+    }
+
+    /** Error에도 요청을 잃지 않는다. 표가 그대로라 다음 변경까지 아무것도 받지 못하는 연결이 남지 않게. */
+    @Test
+    void errorAlsoRetriesNewSubscriber() {
+        when(standings.current(PL)).thenReturn(table(PL, 1));
+        subscribe(PL);
+        worker.runReady();
+
+        when(standings.current(PL)).thenThrow(new StackOverflowError()).thenReturn(table(PL, 1));
+        List<Standings> received = subscribe(PL);
+        worker.runReady();
+        worker.elapse(RETRY);
+
+        assertThat(received).containsExactly(table(PL, 1).orElseThrow());
+    }
+
+    @Test
+    void seasonThatDisappearsAndReturnsIsSentToEveryone() {
+        when(standings.current(PL)).thenReturn(table(PL, 1));
+        subscribe(PL);
+        worker.runReady();
+        when(standings.current(PL)).thenReturn(Optional.empty());
+        subscribe(PL);
+        worker.runReady();
+
+        when(standings.current(PL)).thenReturn(table(PL, 1));
+        worker.elapse(REFRESH);
+
+        verify(hub, times(2)).sendStandings(PL, table(PL, 1).orElseThrow(), null);
     }
 }

@@ -98,9 +98,6 @@ public class StandingsBroadcaster {
         this.worker = worker;
         this.retry = retry;
         this.refresh = refresh;
-    }
-
-    public void start() {
         worker.schedule(this::refresh, refresh);
     }
 
@@ -141,6 +138,7 @@ public class StandingsBroadcaster {
         process(requests);
     }
 
+    /** Error도 잡는다: 요청을 잃으면 첫 표를 기다리는 연결이 빈 화면으로 남는다. */
     private void process(Requests requests) {
         var failures = new Requests();
         requests.matches.forEach((matchId, eventCreatedAt) -> {
@@ -149,7 +147,7 @@ public class StandingsBroadcaster {
                     SeasonRequest r = requests.season(season);
                     r.earliestEvent = earlier(r.earliestEvent, eventCreatedAt);
                 });
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 warnOnce(e);
                 failures.addMatch(matchId, eventCreatedAt);
             }
@@ -157,7 +155,7 @@ public class StandingsBroadcaster {
         requests.seasons.forEach((season, request) -> {
             try {
                 send(season, request);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 warnOnce(e);
                 failures.season(season).merge(request);
             }
@@ -182,7 +180,7 @@ public class StandingsBroadcaster {
     }
 
     /** 이어지는 실패는 처음 한 번만 남긴다. */
-    private void warnOnce(RuntimeException e) {
+    private void warnOnce(Throwable e) {
         if (!failing) {
             failing = true;
             log.warn("순위표를 계산하지 못해 {}ms 뒤 다시 합니다", retry.toMillis(), e);
@@ -204,14 +202,14 @@ public class StandingsBroadcaster {
         if (!hub.standingsSeasons().contains(season)) {
             return; // 보는 사람이 없다. 새 연결이 오면 그때 계산한다
         }
-        standings.current(season).ifPresent(current -> {
+        standings.current(season).ifPresentOrElse(current -> {
             if (current.equals(lastSent.get(season))) {
                 request.newcomers.forEach(connection -> connection.accept(current));
             } else {
                 hub.sendStandings(season, current, request.earliestEvent);
                 lastSent.put(season, current);
             }
-        });
+        }, () -> lastSent.remove(season)); // 시즌이 다시 생기면 모두에게 보낸다
     }
 
     /** 놓친 변경(건너뛴 메시지, 화면을 연 채 등록된 시즌)을 회복한다. */
