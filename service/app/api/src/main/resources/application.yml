@@ -25,6 +25,9 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # SSE가 연결을 하나씩 차지한다. 기본 8192로는 목표인 동시 1만 연결을 채우지 못한다
+    max-connections: 12000
 
 pitchlive:
   web:

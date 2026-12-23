@@ -30,7 +30,9 @@ flowchart LR
   agg --> pg
   redis --> api
   pg --> api
-  api -->|"SSE"| web["Next.js 웹"]
+  api -->|"REST + SSE"| proxy["Caddy<br/>HTTP/2 진입점"]
+  web["Next.js 웹"] --> proxy
+  proxy --> browser["브라우저"]
 ```
 
 ## 설계 포인트
@@ -62,6 +64,15 @@ flowchart LR
 | 정상 1천 + 막힌 연결 100개 | 측정 안 함 → 0.03초 | 측정 안 함 → 0.23초 |
 | 정상 1만 (2회씩) | 0.28~0.30초 → 0.08초 | 0.31~0.35초 → 0.14초 |
 
+v0.2.1에서 api 앞에 Caddy를 두고 같은 도구로 다시 쟀습니다(클라이언트가 받은 시각 기준 p95, 목표는 갱신 1초·통계 2초).
+
+| 조건 | 갱신: 직접 → Caddy | 통계: 직접 → Caddy | Caddy 최대 메모리 |
+|---|---|---|---|
+| 정상 1만 (2회씩) | 0.10초 → 0.16~0.25초 | 0.24~0.28초 → 0.28~0.44초 | 1.11GiB |
+| 정상 1천 + 막힌 연결 100개 | 0.03초 → 0.05초 | 0.19초 → 0.24초 | 231MiB |
+
+모든 조건에서 정상 연결의 누락과 끊김은 0입니다. Caddy를 거치면 중간 버퍼가 먼저 차야 해서 막힌 연결을 끊는 시점이 늦어집니다(그동안에도 정상 연결은 영향 없음).
+
 ## 준비물
 
 - Docker (compose v2)
@@ -88,10 +99,19 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 
 | 대상 | 주소 |
 |---|---|
-| **웹 화면** | http://localhost:3000 |
+| **웹 화면** | https://localhost:8443 (HTTP/2, Caddy가 웹과 api를 한 주소로 묶음) |
+| 웹 화면 (인증서 경고 없음) | http://localhost:3000 — 한 브라우저에서 실시간 화면을 5개까지만 열 수 있음 |
 | api (REST·SSE) | http://localhost:8080 (`/matches`, `/matches/{id}`, `/matches/stream`, `/matches/{id}/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
+
+`https://localhost:8443`은 로컬 인증서를 쓰므로 처음 열 때 브라우저가 경고합니다. "고급 → 계속 진행"으로 넘기거나, 아래 명령으로 꺼낸 루트 인증서를 운영체제나 브라우저의 신뢰할 수 있는 루트 인증 기관에 등록하면 경고가 사라집니다.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ./pitch-live-root.crt
+```
+
+3000번 주소에 개수 제한이 있는 이유는 브라우저가 HTTP/1.1에서 서버당 연결을 6개까지만 열고 실시간 화면이 하나씩 차지하기 때문입니다. HTTP/2는 연결 하나를 나눠 쓰므로 제한이 없습니다. Caddy는 `/api/matches`만 api로 넘기고, 내부 지표(actuator)와 console-api는 공개하지 않습니다.
 
 ### v0.1.x에서 올릴 때
 

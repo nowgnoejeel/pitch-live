@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   initialConnect,
   nextConnect,
+  reopenDelay,
   type ConnectAction,
   type ConnectEvent,
 } from "@/lib/connectState";
@@ -46,5 +47,15 @@ describe("connectState", () => {
     const s = Object.freeze(initialConnect());
     nextConnect(s, "error");
     expect(s).toEqual({ started: false, failed: false });
+  });
+});
+
+describe("reopenDelay", () => {
+  test.each([
+    [0, null], // CONNECTING: 브라우저가 스스로 다시 연결한다
+    [1, null], // OPEN
+    [2, 3000], // CLOSED: 프록시의 502 같은 응답을 받으면 브라우저는 포기한다
+  ])("readyState %i → %s", (readyState, expected) => {
+    expect(reopenDelay(readyState)).toBe(expected);
   });
 });

@@ -14,6 +14,18 @@ export interface ConnectState {
 /** open도 error도 오지 않을 때 먼저 조회하기까지 기다리는 시간 */
 export const CONNECT_TIMEOUT_MS = 5000;
 
+/** 브라우저가 재연결을 포기한 뒤 직접 다시 열기까지 기다리는 시간 */
+const REOPEN_DELAY_MS = 3000;
+
+/**
+ * 오류 뒤 직접 다시 열어야 하면 기다릴 시간, 아니면 null.
+ * 네트워크 오류는 EventSource가 스스로 재시도하지만(CONNECTING), 프록시가 502처럼
+ * 200이 아닌 응답을 주면 CLOSED가 되어 다시 시도하지 않는다.
+ */
+export function reopenDelay(readyState: number): number | null {
+  return readyState === 2 /* EventSource.CLOSED */ ? REOPEN_DELAY_MS : null;
+}
+
 export function initialConnect(): ConnectState {
   return { started: false, failed: false };
 }
