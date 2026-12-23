@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.IntStream;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -67,7 +70,7 @@ import tools.jackson.databind.json.JsonMapper;
         // 주기 작업이 테스트 도중 돌지 않도록 하고 poll()을 직접 부른다
         "hudl.poll-interval=1h",
         "hudl.poll-initial-delay=1h",
-        "hudl.close-grace=2s"})
+        "hudl.close-grace=1s"})
 class CollectorCoordinatorTests {
 
     @ServiceConnection
@@ -143,7 +146,7 @@ class CollectorCoordinatorTests {
     @BeforeEach
     void setUp() {
         jdbc.sql("TRUNCATE match, team, player, match_player").update();
-        fake.schedule();
+        fake.reset();
         Map<String, Object> config = Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafkaConnection.getBootstrapServers()),
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
@@ -169,7 +172,7 @@ class CollectorCoordinatorTests {
     @Test
     void publishesLineupThenDedupedEventsInOrder() {
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
         fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
         assertEventsPublished(1, 2, 3);
@@ -196,7 +199,7 @@ class CollectorCoordinatorTests {
     @Test
     void unsentEventsAreSentAfterLeavingWindow() {
         fake.schedule(match(1, now, "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         doAnswer(call -> call.getArgument(1)).doCallRealMethod()
                 .when(publisher).publishEvents(anyInt(), anyList());
 
@@ -210,7 +213,7 @@ class CollectorCoordinatorTests {
     @Test
     void closesOnlyAfterUnsentEventsAreSent() {
         fake.schedule(match(1, now, "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         doAnswer(call -> call.getArgument(1)).doAnswer(call -> call.getArgument(1)).doCallRealMethod()
                 .when(publisher).publishEvents(anyInt(), anyList());
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
@@ -230,7 +233,7 @@ class CollectorCoordinatorTests {
     @Test
     void blockedPublishDoesNotBlockSubscription() throws Exception {
         fake.schedule(match(1, now, "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         var blocked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         doAnswer(call -> {
@@ -247,7 +250,7 @@ class CollectorCoordinatorTests {
             });
             fake.finishAll();
             coordinator.poll();
-            Thread.sleep(2500); // close-grace 2초가 지나도 못 보낸 이벤트가 있으면 닫지 않는다
+            Thread.sleep(1500); // close-grace 1초가 지나도 못 보낸 이벤트가 있으면 닫지 않는다
             assertThat(fake.subscribed(1)).isTrue();
         } finally {
             release.countDown();
@@ -267,8 +270,7 @@ class CollectorCoordinatorTests {
         }).doCallRealMethod().when(publisher).publishLineup(any());
         fake.schedule(match(1, now, "InPlay"));
         try {
-            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> coordinator.poll());
-            assertThat(fake.subscribed(1)).isTrue();
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> pollUntilSubscribed(1));
             fake.emit(1, List.of(e(1, 1)));
             verify(publisher, after(300).never()).publishEvents(anyInt(), anyList());
         } finally {
@@ -292,7 +294,7 @@ class CollectorCoordinatorTests {
         assertThat(fake.subscribed(1)).isFalse();
         assertThat(readAll(Topics.LINEUPS_RAW)).isEmpty();
 
-        coordinator.poll();
+        pollUntilSubscribed(1);
         assertThat(fake.subscribed(1)).isTrue();
     }
 
@@ -345,7 +347,7 @@ class CollectorCoordinatorTests {
                 .when(masterData).saveTeams(anyCollection());
         fake.schedule(match(1, now, "InPlay"));
 
-        coordinator.poll();
+        pollUntilSubscribed(1);
         assertThat(fake.subscribed(1)).isTrue();
         assertThat(count("team")).isZero();
 
@@ -363,7 +365,7 @@ class CollectorCoordinatorTests {
         coordinator.poll();
         assertThat(fake.subscribed(1)).isFalse();
 
-        coordinator.poll();
+        pollUntilSubscribed(1);
         assertThat(fake.subscribed(1)).isTrue();
         assertThat(count("player")).isEqualTo(1);
         assertThat(count("match_player")).isEqualTo(1);
@@ -385,12 +387,15 @@ class CollectorCoordinatorTests {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closeAllDuringSubscribeLeavesNoSubscription() {
         // poll이 구독을 여는 도중 종료가 시작된다: closeAll은 아직 목록에 없는 이 구독을 보지 못한다
-        fake.onSubscribe(coordinator::closeAll);
+        doAnswer(call -> {
+            coordinator.closeAll();
+            return null;
+        }).when(repo).markStarted(1);
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
 
         coordinator.poll();
 
-        assertThat(fake.subscribed(1)).isFalse();
+        await().during(SETTLED).atMost(Duration.ofSeconds(5)).until(() -> !fake.subscribed(1));
         assertThat(coordinator.activeSubscriptions()).isZero();
     }
 
@@ -398,7 +403,10 @@ class CollectorCoordinatorTests {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closingStopsRemainingMatchesInPoll() {
         // 첫 경기 구독 중 종료가 시작되면 두 번째 경기는 건드리지 않는다
-        fake.onSubscribe(coordinator::closeAll);
+        doAnswer(call -> {
+            coordinator.closeAll();
+            return null;
+        }).when(repo).markStarted(1);
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"), match(2, now.plusSeconds(30), "Scheduled"));
 
         coordinator.poll();
@@ -412,7 +420,7 @@ class CollectorCoordinatorTests {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void closeAllDisposesSubscriptions() {
         fake.schedule(match(1, now.plusSeconds(30), "Scheduled"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         assertThat(fake.subscribed(1)).isTrue();
 
         coordinator.closeAll();
@@ -434,7 +442,7 @@ class CollectorCoordinatorTests {
     @Test
     void subscribesImmediatelyWhenAlreadyInPlay() {
         fake.schedule(match(1, now.minus(Duration.ofMinutes(10)), "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
 
         assertThat(coordinator.activeSubscriptions()).isEqualTo(1);
         fake.emit(1, List.of(e(1, 5), e(1, 4), e(1, 3)));
@@ -444,7 +452,7 @@ class CollectorCoordinatorTests {
     @Test
     void publishesWindowArrivingWithinGrace() {
         fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1);
         fake.emit(1, List.of(e(1, 1)));
 
         fake.schedule(match(1, now.minus(Duration.ofMinutes(100)), "Played"));
@@ -459,10 +467,83 @@ class CollectorCoordinatorTests {
         assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
     }
 
+    /** 수집기가 다시 시작하면 꺼진 동안의 이벤트를 알 수 없으므로 처음부터 다시 보낸다. 소비자가 중복을 거른다. */
+    @Test
+    void restartRepublishesFromStart() {
+        List<LiveMatchEvent> all = IntStream.rangeClosed(1, 150).mapToObj(i -> e(1, i)).toList();
+        fake.store(1, all);
+        fake.schedule(match(1, now.minus(Duration.ofMinutes(50)), "InPlay"));
+
+        coordinator.poll();
+
+        assertEventsPublished(IntStream.rangeClosed(1, 150).boxed().toArray(Integer[]::new));
+        assertThat(marked("collection_started_at")).isTrue();
+        assertThat(marked("events_collected_at")).isFalse();
+    }
+
+    /** 마지막 이벤트를 창으로 받지 못한 채 경기가 끝나도 조회로 메워 보낸 뒤 닫는다. */
+    @Test
+    void closeFetchesMissingTail() {
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.emit(1, List.of(e(1, 1)));
+        assertEventsPublished(1);
+
+        fake.store(1, List.of(e(1, 2), e(1, 3)));
+        fake.finishAll();
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertEventsPublished(1, 2, 3);
+        assertThat(marked("events_collected_at")).isTrue();
+    }
+
+    @Test
+    void collectedOnlyAfterAck() {
+        doReturn(false).when(publisher).allAcked(1);
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.emit(1, List.of(e(1, 1)));
+        fake.finishAll();
+        coordinator.poll();
+
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(4))
+                .until(() -> !marked("events_collected_at") && fake.subscribed(1));
+        doCallRealMethod().when(publisher).allAcked(1);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> marked("events_collected_at"));
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+    }
+
+    /** 표시를 저장하지 못하면 닫지 않고 다시 한다. */
+    @Test
+    void failedCollectedMarkIsRetried() {
+        doThrow(new IllegalStateException("저장 실패(테스트)")).doCallRealMethod().when(repo).markCollected(1);
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.emit(1, List.of(e(1, 1)));
+        fake.finishAll();
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> marked("events_collected_at"));
+    }
+
+    /** 이벤트가 하나도 없으면 수집을 마쳤다고 볼 수 없다. */
+    @Test
+    void matchWithoutEventsIsClosedWithoutMark() {
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.finishAll();
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertThat(marked("events_collected_at")).isFalse();
+    }
+
     @Test
     void twoMatchesPublishIndependently() {
         fake.schedule(match(1, now, "InPlay"), match(2, now, "InPlay"));
-        coordinator.poll();
+        pollUntilSubscribed(1, 2);
         assertThat(coordinator.activeSubscriptions()).isEqualTo(2);
 
         // e()는 경기와 상관없이 index로 UUID를 만든다: 경기 간 id가 겹쳐도 각자 발행돼야 한다
@@ -484,11 +565,23 @@ class CollectorCoordinatorTests {
                 .containsExactlyInAnyOrder("1", "2");
     }
 
+    /** 일정을 확인하고, 구독 스레드가 이 경기들의 구독을 열 때까지 기다린다. */
+    private void pollUntilSubscribed(int... matchIds) {
+        coordinator.poll();
+        await().atMost(Duration.ofSeconds(5)).until(() -> IntStream.of(matchIds).allMatch(fake::subscribed));
+    }
+
     /** 발행은 송신 스레드가 하므로 기다린다. 뒤늦은 중복이 없는지도 잠시 지켜본다. */
     private void assertEventsPublished(Integer... indexes) {
         await().during(SETTLED).atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value()))
                         .containsExactly(indexes));
+    }
+
+    /** 경기 1의 시각 열이 채워졌는가. */
+    private boolean marked(String column) {
+        return jdbc.sql("SELECT " + column + " IS NOT NULL FROM match WHERE match_id = 1")
+                .query(Boolean.class).single();
     }
 
     private int count(String table) {

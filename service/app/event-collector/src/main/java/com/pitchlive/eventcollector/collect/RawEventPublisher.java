@@ -10,7 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.RetriableException;
@@ -18,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +40,9 @@ public class RawEventPublisher {
 
     /** 수신 지연: 수집기가 창을 받은 시각 − 이벤트 created_at (설계 9의 첫 구간). */
     private final Timer receiveLag;
+
+    /** 경기(레코드 키)별로 보냈지만 아직 끝나지 않은 레코드 수. 0이 되면 지운다. */
+    private final Map<String, Integer> inFlight = new ConcurrentHashMap<>();
 
     public RawEventPublisher(KafkaTemplate<String, String> kafka, JsonMapper json, MeterRegistry meters) {
         this.kafka = kafka;
@@ -89,13 +96,34 @@ public class RawEventPublisher {
         kafka.partitionsFor(Topics.LINEUPS_RAW);
     }
 
+    /**
+     * 이 경기에서 보내기 시작한 레코드(라인업 포함)가 모두 끝났는가.
+     * 다시 보내도 실패하는 레코드도 끝난 것으로 본다. 아니면 그 경기를 끝없이 다시 채운다.
+     */
+    public boolean allAcked(int matchId) {
+        return !inFlight.containsKey(String.valueOf(matchId));
+    }
+
     /** producer가 복구될 때까지 재시도하므로(delivery.timeout.ms), 비동기 실패는 다시 보내도 소용없는 경우다. */
     private void send(ProducerRecord<String, String> record, UUID eventId) {
-        kafka.send(record).whenComplete((result, error) -> {
+        inFlight.merge(record.key(), 1, Integer::sum);
+        CompletableFuture<SendResult<String, String>> sent;
+        try {
+            sent = kafka.send(record);
+        } catch (RuntimeException e) {
+            finished(record.key());
+            throw e;
+        }
+        sent.whenComplete((result, error) -> {
+            finished(record.key());
             if (error != null) {
                 logFailure(record.topic(), record.key(), eventId, error);
             }
         });
+    }
+
+    private void finished(String key) {
+        inFlight.computeIfPresent(key, (k, count) -> count == 1 ? null : count - 1);
     }
 
     private static void logFailure(String topic, String key, UUID eventId, Throwable error) {

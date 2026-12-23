@@ -7,6 +7,7 @@ import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.net.http.HttpClient;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,9 @@ import tools.jackson.databind.annotation.JsonNaming;
 public class GraphqlHudlClient implements HudlClient {
 
     private static final Logger log = LoggerFactory.getLogger(GraphqlHudlClient.class);
+
+    /** 이벤트를 한 번에 조회할 개수. Hasura의 한도(4,200건)보다 작아야 마지막 쪽을 알 수 있다. */
+    private static final int EVENT_PAGE = 4000;
 
     private final HttpSyncGraphQlClient http;
 
@@ -86,9 +90,32 @@ public class GraphqlHudlClient implements HudlClient {
                 .toEntityList(LineupPlayer.class);
     }
 
+    @Override
+    public List<LiveMatchEvent> fetchEvents(int matchId, int afterPeriod, int afterIndex) {
+        List<LiveMatchEvent> events = new ArrayList<>();
+        int period = afterPeriod;
+        int index = afterIndex;
+        while (true) {
+            List<LiveMatchEvent> page = http.document(HudlQueries.EVENTS_AFTER)
+                    .variable("id", matchId)
+                    .variable("period", period)
+                    .variable("index", index)
+                    .variable("n", EVENT_PAGE)
+                    .retrieveSync("live_match_event")
+                    .toEntityList(LiveMatchEvent.class);
+            events.addAll(page);
+            if (page.size() < EVENT_PAGE) {
+                return events;
+            }
+            period = page.getLast().period();
+            index = page.getLast().index();
+        }
+    }
+
     /** 구독마다 WebSocket 연결을 새로 열고, 구독이 끝나거나 해제되면 연결을 닫는다. */
     @Override
-    public Disposable subscribeEvents(int matchId, int window, Consumer<List<LiveMatchEvent>> onWindow) {
+    public Disposable subscribeEvents(int matchId, int window, Consumer<List<LiveMatchEvent>> onWindow,
+            Runnable onEnd) {
         WebSocketGraphQlClient ws = WebSocketGraphQlClient.builder(graphqlWsUrl, webSocketClient)
                 .interceptor(connectionInit)
                 .build();
@@ -98,8 +125,10 @@ public class GraphqlHudlClient implements HudlClient {
                 .retrieveSubscription("live_match_event")
                 .toEntityList(LiveMatchEvent.class)
                 .doFinally(signal -> ws.stop().subscribe())
-                .subscribe(onWindow, error -> log.error("Hudl 이벤트 구독 종료 (match_id={}): {}",
-                        matchId, error.toString()));
+                .subscribe(onWindow, error -> {
+                    log.warn("Hudl 이벤트 구독 오류 (match_id={}): {}", matchId, error.toString());
+                    onEnd.run();
+                }, onEnd);
     }
 
     /** connection_init payload에 Bearer 토큰을 담는다 (Hasura는 payload.headers를 요청 헤더로 쓴다). */

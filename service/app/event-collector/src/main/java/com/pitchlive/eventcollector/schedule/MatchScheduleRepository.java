@@ -64,6 +64,22 @@ public class MatchScheduleRepository {
                 .update();
     }
 
+    /** 이벤트 구독을 시작했다고 남긴다. 이미 있으면 처음 값을 유지한다. */
+    public void markStarted(int matchId) {
+        jdbc.sql("""
+                UPDATE match SET collection_started_at = now()
+                WHERE match_id = :id AND collection_started_at IS NULL
+                """).param("id", matchId).update();
+    }
+
+    /** Kafka가 경기의 모든 이벤트를 저장했다고 남긴다. 이미 있으면 처음 값을 유지한다. */
+    public void markCollected(int matchId) {
+        jdbc.sql("""
+                UPDATE match SET events_collected_at = now()
+                WHERE match_id = :id AND events_collected_at IS NULL
+                """).param("id", matchId).update();
+    }
+
     public Optional<ScheduledMatch> find(int matchId) {
         return jdbc.sql("SELECT * FROM match WHERE match_id = :id")
                 .param("id", matchId)

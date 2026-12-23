@@ -10,7 +10,10 @@ import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import com.pitchlive.eventcollector.support.HudlHasura;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -19,6 +22,8 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -121,7 +126,7 @@ class GraphqlHudlClientTests {
     @Test
     void subscriptionDeliversInsertedEventsNewestFirst() throws Exception {
         var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
-        try (var unused = closeable(client.subscribeEvents(1, 100, windows::add))) {
+        try (var unused = closeable(client.subscribeEvents(1, 100, windows::add, () -> { }))) {
             UUID first = insertEvent(1, 1, 1);
             UUID second = insertEvent(1, 1, 2);
             insertEvent(2, 1, 3);
@@ -152,43 +157,139 @@ class GraphqlHudlClientTests {
         for (int index = 1; index <= 5; index++) {
             insertEvent(1, 1, index);
         }
-        try (var unused = closeable(client.subscribeEvents(1, 3, windows::add))) {
+        try (var unused = closeable(client.subscribeEvents(1, 3, windows::add, () -> { }))) {
             List<LiveMatchEvent> window = awaitWindow(windows, w -> !w.isEmpty(), Duration.ofSeconds(2));
 
             assertThat(window).extracting(LiveMatchEvent::index).containsExactly(5, 4, 3);
         }
     }
 
+    /** 수집기는 첫 창을 받은 뒤 조회하므로, 이벤트가 없어도 빈 창이 와야 한다. */
     @Test
-    void subscriptionEndsOnGraphqlErrorWithoutRetry() throws Exception {
+    void firstWindowArrivesEvenWithoutEvents() throws Exception {
         var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
+        try (var unused = closeable(client.subscribeEvents(1, 100, windows::add, () -> { }))) {
+            assertThat(awaitWindow(windows, w -> true, Duration.ofSeconds(5))).isEmpty();
+        }
+    }
+
+    @Test
+    void graphqlErrorEndsSubscription() throws Exception {
+        var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
+        var ended = new CountDownLatch(1);
 
         // 음수 limit은 Hasura가 GraphQL 오류(error 메시지)로 거절한다
-        Disposable subscription = client.subscribeEvents(1, -1, windows::add);
+        client.subscribeEvents(1, -1, windows::add, ended::countDown);
 
-        assertEndsWithin(subscription, Duration.ofSeconds(5));
+        assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(windows).isEmpty();
     }
 
     @Test
-    void subscriptionEndsWhenTokenRejected(@TempDir Path dir) throws Exception {
+    void rejectedTokenEndsSubscription(@TempDir Path dir) throws Exception {
         Path badToken = Files.writeString(dir.resolve("token.txt"), "not-a-jwt");
         var badClient = new GraphqlHudlClient(properties(badToken.toString()));
         var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
+        var ended = new CountDownLatch(1);
 
-        Disposable subscription = badClient.subscribeEvents(1, 100, windows::add);
+        badClient.subscribeEvents(1, 100, windows::add, ended::countDown);
 
-        assertEndsWithin(subscription, Duration.ofSeconds(5));
+        assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(windows).isEmpty();
     }
 
-    /** 구독이 제한 시간 안에 스스로 끝나는지(오류 후 재시도하지 않는지) 확인한다. */
-    private static void assertEndsWithin(Disposable subscription, Duration timeout) throws InterruptedException {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        while (!subscription.isDisposed() && System.nanoTime() < deadline) {
-            Thread.sleep(50);
+    /** 첫 창을 받은 뒤 서버 쪽에서 연결이 끊기면 알린다. */
+    @Test
+    void lostConnectionEndsSubscription() throws Exception {
+        var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
+        var ended = new CountDownLatch(1);
+        try (var proxy = new TcpProxy(HudlHasura.HASURA.getHost(), HudlHasura.HASURA.getMappedPort(8080))) {
+            var proxied = new GraphqlHudlClient(new HudlProperties(HudlHasura.graphqlUrl(),
+                    "ws://localhost:" + proxy.port() + "/v1/graphql", HudlHasura.TOKEN_FILE, Duration.ofSeconds(10),
+                    Duration.ofMinutes(1), 100, Duration.ofSeconds(3), Duration.ofSeconds(5)));
+            proxied.subscribeEvents(1, 100, windows::add, ended::countDown);
+            awaitWindow(windows, w -> true, Duration.ofSeconds(5));
+            assertThat(ended.getCount()).isEqualTo(1);
         }
-        assertThat(subscription.isDisposed()).as("구독이 끝났는지").isTrue();
+
+        assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void disposeDoesNotCallOnEnd() throws Exception {
+        var windows = new LinkedBlockingQueue<List<LiveMatchEvent>>();
+        var ended = new CountDownLatch(1);
+        Disposable subscription = client.subscribeEvents(1, 100, windows::add, ended::countDown);
+        awaitWindow(windows, w -> true, Duration.ofSeconds(5));
+
+        subscription.dispose();
+
+        assertThat(ended.await(500, TimeUnit.MILLISECONDS)).isFalse();
+    }
+
+    /** Hasura는 한 번에 4,200건까지만 준다. */
+    @Test
+    void fetchEventsPagesThroughLimit() {
+        hudl.sql("""
+                INSERT INTO live_match_event (id, match_id, period, "index", name, created_at)
+                SELECT gen_random_uuid(), m, p, i, 'Pass', now()
+                FROM generate_series(1, 2) m, generate_series(1, 2) p, generate_series(1, 4500) i
+                """).update();
+
+        List<LiveMatchEvent> all = client.fetchEvents(1, 0, 0);
+        assertThat(all).hasSize(9000).isSortedAccordingTo(LiveMatchEvent.ORDER)
+                .allSatisfy(e -> assertThat(e.matchId()).isEqualTo(1));
+        assertThat(all).extracting(LiveMatchEvent::id).doesNotHaveDuplicates();
+
+        assertThat(client.fetchEvents(1, 1, 4499)).hasSize(4501)
+                .first().satisfies(e -> assertThat(e.index()).isEqualTo(4500));
+        assertThat(client.fetchEvents(1, 2, 4500)).isEmpty();
+    }
+
+    /** 닫으면 지나가던 연결을 모두 끊는 프록시. */
+    private static final class TcpProxy implements AutoCloseable {
+
+        private final ServerSocket server = new ServerSocket(0);
+
+        private final List<Socket> sockets = new CopyOnWriteArrayList<>();
+
+        TcpProxy(String host, int port) throws IOException {
+            Thread.ofVirtual().start(() -> {
+                while (true) {
+                    try {
+                        Socket client = server.accept();
+                        Socket target = new Socket(host, port);
+                        sockets.addAll(List.of(client, target));
+                        pipe(client, target);
+                        pipe(target, client);
+                    } catch (IOException e) {
+                        return;
+                    }
+                }
+            });
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        private static void pipe(Socket from, Socket to) {
+            Thread.ofVirtual().start(() -> {
+                try {
+                    from.getInputStream().transferTo(to.getOutputStream());
+                } catch (IOException e) {
+                    // 닫힘
+                }
+            });
+        }
+
+        @Override
+        public void close() throws IOException {
+            server.close();
+            for (Socket socket : sockets) {
+                socket.close();
+            }
+        }
     }
 
     private static HudlProperties properties(String tokenFile) {

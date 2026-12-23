@@ -103,6 +103,33 @@ class RawEventPublisherTests {
         assertThat(meters.get("pitchlive.collector.receive.lag").timer().count()).isEqualTo(1);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void ackedOnlyAfterEverySendIsDone() {
+        CompletableFuture<SendResult<String, String>> first = new CompletableFuture<>();
+        CompletableFuture<SendResult<String, String>> second = new CompletableFuture<>();
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(first).thenReturn(second).thenReturn(acked());
+        assertThat(publisher.allAcked(1)).isTrue();
+
+        publishAll();
+        first.complete(null);
+        assertThat(publisher.allAcked(1)).isFalse();
+        assertThat(publisher.allAcked(2)).as("다른 경기").isTrue();
+
+        // 다시 보내도 실패하는 이벤트도 끝난 것으로 본다. 아니면 경기를 끝없이 다시 채운다
+        second.completeExceptionally(new RecordTooLargeException("너무 큼"));
+        assertThat(publisher.allAcked(1)).isTrue();
+    }
+
+    @Test
+    void sendThatNeverStartedIsNotCounted() {
+        secondSendFailsWith(new TimeoutException("토픽 정보 없음"));
+
+        publishAll();
+
+        assertThat(publisher.allAcked(1)).isTrue();
+    }
+
     /** 라인업은 구독보다 먼저 발행하므로 두 토픽 모두 있어야 구독이 막히지 않는다. */
     @Test
     void loadsMetadataOfBothRawTopics() {

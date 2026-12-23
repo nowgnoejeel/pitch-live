@@ -92,6 +92,20 @@ class MatchScheduleRepositoryTests {
     }
 
     @Test
+    void marksKeepFirstValue() {
+        repo.upsert(match(1, "InPlay"));
+        repo.markStarted(1);
+        repo.markCollected(1);
+        String marks = "SELECT collection_started_at || '/' || events_collected_at FROM match WHERE match_id = 1";
+        String first = jdbc.sql(marks).query(String.class).single();
+
+        repo.markStarted(1);
+        repo.markCollected(1);
+
+        assertThat(jdbc.sql(marks).query(String.class).single()).isEqualTo(first).isNotNull();
+    }
+
+    @Test
     void upsertUpdatesMatchWeekAlone() {
         repo.upsert(match(1, "Scheduled"));
         ScheduledMatch moved = new ScheduledMatch(1, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
