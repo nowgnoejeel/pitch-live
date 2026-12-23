@@ -1,8 +1,11 @@
 package com.pitchlive.consoleapi.web;
 
 import com.pitchlive.consoleapi.replay.ReplayExceptions.AlreadyReplayedException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.EventsMissingException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.InvalidReplayRequestException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.MatchNotFoundException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.SeasonAlreadyRegisteredException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.SeasonNotFoundException;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -21,14 +24,19 @@ class ConsoleExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
-    @ExceptionHandler(MatchNotFoundException.class)
-    ProblemDetail notFound(MatchNotFoundException e) {
+    @ExceptionHandler({MatchNotFoundException.class, SeasonNotFoundException.class})
+    ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler(AlreadyReplayedException.class)
-    ProblemDetail conflict(AlreadyReplayedException e) {
+    @ExceptionHandler({AlreadyReplayedException.class, SeasonAlreadyRegisteredException.class})
+    ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(EventsMissingException.class)
+    ProblemDetail eventsMissing(EventsMissingException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 
     /** 잘못된 JSON·형식이 맞지 않는 값·빈 본문. Jackson이 문제 필드를 알면 detail에 담는다(B-5). */

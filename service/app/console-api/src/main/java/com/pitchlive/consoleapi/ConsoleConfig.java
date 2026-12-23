@@ -13,11 +13,11 @@ class ConsoleConfig {
         return Clock.systemUTC();
     }
 
-    /** 재생 묶음 송출용. 동시에 재생하는 경기 수만큼이면 충분하다. */
+    /** 재생 묶음 송출용. 프리미어리그 한 라운드(10경기)를 동시에 재생한다. */
     @Bean
     ThreadPoolTaskScheduler replayScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(4);
+        scheduler.setPoolSize(10);
         scheduler.setThreadNamePrefix("replay-");
         return scheduler;
     }

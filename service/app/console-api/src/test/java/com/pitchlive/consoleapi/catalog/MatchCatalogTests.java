@@ -40,8 +40,8 @@ class MatchCatalogTests {
     }
 
     @Test
-    void excludesMatchesWithoutConvertedFiles(@TempDir Path dir) throws Exception {
-        // --match-id로 일부만 변환했거나 변환이 중간에 멈추면 matches.json에만 있고 경기 파일이 없다
+    void marksMatchesWithoutConvertedFilesAsNotReplayable(@TempDir Path dir) throws Exception {
+        // 고른 라운드만 변환했거나 변환이 중간에 멈추면 경기 목록에만 있고 경기 파일이 없다
         EventDirFixture.write(dir, java.util.List.of(EventDirFixture.MATCH_1, EventDirFixture.MATCH_2,
                 EventDirFixture.MATCH_3));
         Files.delete(dir.resolve("2.events.jsonl.gz"));
@@ -49,8 +49,34 @@ class MatchCatalogTests {
 
         MatchCatalog catalog = new MatchCatalog(new HudlProperties(dir.toString()), json);
 
-        assertThat(catalog.all()).extracting(CatalogMatch::matchId).containsExactly(1);
-        assertThat(catalog.find(2)).isEmpty();
+        assertThat(catalog.all()).extracting(CatalogMatch::matchId).containsExactly(1, 2, 3);
+        assertThat(catalog.all()).extracting(CatalogMatch::replayable).containsExactly(true, false, false);
+    }
+
+    @Test
+    void readsEverySeasonFile(@TempDir Path dir) {
+        EventDirFixture.write(dir, EventDirFixture.THREE_SEASONS);
+
+        MatchCatalog catalog = new MatchCatalog(new HudlProperties(dir.toString()), json);
+
+        assertThat(catalog.all()).hasSize(7);
+        assertThat(catalog.season(11, 27)).extracting(CatalogMatch::matchId).containsExactly(4, 5);
+        assertThat(catalog.season(11, 106)).isEmpty();
+        CatalogMatch match = catalog.find(5).orElseThrow();
+        assertThat(match.competitionId()).isEqualTo(11);
+        assertThat(match.seasonId()).isEqualTo(27);
+        assertThat(match.kickoffAt()).isEqualTo(java.time.Instant.parse("2015-08-29T16:30:00Z"));
+        assertThat(match.homeScore()).isZero();
+        assertThat(match.awayScore()).isEqualTo(2);
+    }
+
+    @Test
+    void failsFastWhenOnlyOldMatchListExists(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("matches.json"), "[]");
+
+        assertThatThrownBy(() -> new MatchCatalog(new HudlProperties(dir.toString()), json))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("event-converter");
     }
 
     @Test
