@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.LockSupport;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -118,11 +119,14 @@ public class CollectorCoordinator {
                 .toList(), this::live);
     }
 
-    /** 구독 중이거나, 진행 중이거나, 곧 구독할 경기가 있는가. */
-    private boolean live() {
+    /** 구독 중이거나, 진행 중이거나, 곧 구독할 경기. */
+    private List<Integer> live() {
         Instant now = Instant.now();
-        return !collections.isEmpty() || latest.stream().anyMatch(m -> "InPlay".equals(m.playStatus())
-                || policy.decide(m, now, false) == SubscriptionPolicy.Action.SUBSCRIBE);
+        Stream<Integer> scheduled = latest.stream()
+                .filter(m -> "InPlay".equals(m.playStatus())
+                        || policy.decide(m, now, false) == SubscriptionPolicy.Action.SUBSCRIBE)
+                .map(ScheduledMatch::matchId);
+        return Stream.concat(collections.keySet().stream(), scheduled).distinct().sorted().toList();
     }
 
     private boolean changed(ScheduledMatch match) {
@@ -196,10 +200,19 @@ public class CollectorCoordinator {
     /** 유예마다 확인해, 이벤트를 빠짐없이 보낸 뒤 구독을 닫는다(B-60, B-68). */
     private void closeWhenCollected(Collecting collecting) {
         int matchId = collecting.collection().matchId();
+        String reported = "";
         while (!closing) {
             LockSupport.parkNanos(properties.closeGrace().toNanos());
             try {
-                if (closing || !allCollected(collecting.collection())) {
+                if (closing) {
+                    continue;
+                }
+                String reason = notCollected(collecting.collection());
+                if (!reason.isEmpty()) {
+                    if (!reason.equals(reported)) {
+                        log.warn("구독 종료를 미룸 (match_id={}): {}", matchId, reason);
+                        reported = reason;
+                    }
                     continue;
                 }
                 if (collecting.collection().lastReceived().equals(new MatchCollection.Position(0, 0))) {
@@ -219,16 +232,19 @@ public class CollectorCoordinator {
     }
 
     /**
-     * Hudl의 마지막 이벤트까지 받아 Kafka가 모두 저장했는가. 창으로 받지 못한 이벤트가 있으면 보낼 목록에 넣는다.
-     * 조회가 끝난 뒤에 확인해야 그 사이 받은 이벤트를 빠뜨리지 않는다.
+     * Hudl의 마지막 이벤트까지 받아 Kafka가 모두 저장했으면 빈 문자열, 아니면 그 이유.
+     * 창으로 받지 못한 이벤트가 있으면 보낼 목록에 넣는다. 조회가 끝난 뒤에 확인해야 그 사이 받은 이벤트를 빠뜨리지 않는다.
      */
-    private boolean allCollected(MatchCollection collection) {
+    private String notCollected(MatchCollection collection) {
         MatchCollection.Position last = collection.lastReceived();
         List<LiveMatchEvent> missing = hudl.fetchEvents(collection.matchId(), last.period(), last.index());
         if (!missing.isEmpty()) {
             collection.receive(missing, Instant.now());
-            return false;
+            return "창으로 받지 못한 이벤트 " + missing.size() + "개를 보냄";
         }
-        return collection.allSent() && publisher.allAcked(collection.matchId());
+        if (!collection.allSent()) {
+            return "다시 연결하는 중이거나 보내지 않은 이벤트가 있음";
+        }
+        return publisher.allAcked(collection.matchId()) ? "" : "Kafka의 저장 확인을 기다림";
     }
 }

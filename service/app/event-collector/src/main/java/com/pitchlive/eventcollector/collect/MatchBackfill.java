@@ -13,7 +13,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +45,9 @@ public class MatchBackfill {
     /** 이벤트가 없다고 알린 경기. 일정을 확인할 때마다 다시 알리지 않는다. 채우는 스레드만 쓰고, 동시에 하나만 돈다. */
     private final Set<Integer> reportedEmpty = new HashSet<>();
 
+    /** 끝나기를 기다린다고 알린 경기. 같은 이유로 되풀이해 알리지 않는다. 채우는 스레드만 쓴다. */
+    private List<Integer> reportedLive = List.of();
+
     private Thread thread;
 
     private volatile boolean closed;
@@ -68,9 +71,9 @@ public class MatchBackfill {
      * 아직 채우지 않은 경기를 채우기 시작한다. 이미 채우는 중이면 무시한다.
      *
      * @param played 끝났고 구독 중이 아닌 경기
-     * @param live   진행 중이거나 곧 시작할 경기가 있는가. 경기를 시작할 때마다 확인한다
+     * @param live   진행 중이거나 곧 시작할 경기. 경기를 시작할 때마다 확인한다
      */
-    public synchronized void request(List<ScheduledMatch> played, BooleanSupplier live) {
+    public synchronized void request(List<ScheduledMatch> played, Supplier<List<Integer>> live) {
         if (closed || played.isEmpty() || isRunning()) {
             return;
         }
@@ -90,7 +93,7 @@ public class MatchBackfill {
         }
     }
 
-    private void run(List<ScheduledMatch> played, BooleanSupplier live) {
+    private void run(List<ScheduledMatch> played, Supplier<List<Integer>> live) {
         Set<Integer> started;
         List<ScheduledMatch> targets;
         try {
@@ -106,29 +109,50 @@ public class MatchBackfill {
             log.warn("채울 경기를 확인하지 못함: {}", e.toString());
             return;
         }
+        boolean recoveryFailed = false;
         for (ScheduledMatch match : targets) {
-            // 시작했던 경기가 앞에 있으므로 여기서 멈추면 남은 것은 모두 과거 경기다
-            if (closed || !started.contains(match.matchId()) && live.getAsBoolean()) {
+            if (closed) {
                 return;
             }
+            boolean historical = !started.contains(match.matchId());
+            // 시작했던 경기가 앞에 있으므로 여기서 멈추면 남은 것은 모두 과거 경기다
+            if (historical && waitsForLive(live.get())) {
+                return;
+            }
+            boolean filled = false;
             try {
-                fill(match);
+                filled = fill(match);
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
                 log.warn("경기를 채우지 못해 나중에 다시 시도 (match_id={}): {}", match.matchId(), e.toString());
+                recoveryFailed |= !historical;
+            }
+            if (historical && filled && recoveryFailed) {
+                // 다음 요청이 실패한 경기부터 다시 한다. 과거 경기 하나는 채워, 계속 실패해도 나머지가 막히지 않는다
+                return;
             }
         }
     }
 
-    private void fill(ScheduledMatch match) throws InterruptedException {
+    /** 과거 경기를 미뤄야 하는가. 멈춘 재생이 InPlay로 남아 있으면 계속 기다리므로 어느 경기 때문인지 알린다. */
+    private boolean waitsForLive(List<Integer> live) {
+        if (!live.isEmpty() && !live.equals(reportedLive)) {
+            log.info("진행 중이거나 곧 시작할 경기가 끝나면 과거 경기를 채움 (match_id={})", live);
+        }
+        reportedLive = live;
+        return !live.isEmpty();
+    }
+
+    /** 채웠으면 참. 이벤트가 없거나 종료 중이면 거짓. */
+    private boolean fill(ScheduledMatch match) throws InterruptedException {
         int matchId = match.matchId();
         List<LiveMatchEvent> events = hudl.fetchEvents(matchId, 0, 0);
         if (events.isEmpty()) {
             if (reportedEmpty.add(matchId)) {
                 log.warn("끝난 경기에 이벤트가 없어 채우지 않음 (match_id={})", matchId);
             }
-            return;
+            return false;
         }
         publisher.loadTopicMetadata();
         var lineup = new MatchLineup(matchId, hudl.fetchLineup(matchId));
@@ -144,9 +168,10 @@ public class MatchBackfill {
             Thread.sleep(ACK_CHECK);
         }
         if (closed) {
-            return;
+            return false;
         }
         schedule.markCollected(matchId);
         log.info("끝난 경기를 채움 (match_id={}, 이벤트 {}개)", matchId, events.size());
+        return true;
     }
 }
