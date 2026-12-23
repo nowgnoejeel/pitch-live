@@ -3,6 +3,7 @@ import {
   CONNECT_TIMEOUT_MS,
   initialConnect,
   nextConnect,
+  reopenDelay,
   type ConnectEvent,
 } from "@/lib/connectState";
 
@@ -13,7 +14,8 @@ type Handlers = Record<string, (data: unknown) => void>;
  * 스냅샷·목록 조회는 연결이 열린 뒤에 해야 그 사이 발행된 갱신을 놓치지 않으므로
  * 처음 open되면 onConnect(true)를 부른다. 처음 열리기 전에 오류가 나면(예: 없는
  * 경기라 404) 조회 결과로 화면을 정하도록 그때도 한 번 onConnect(true)를 부른다.
- * 재연결은 EventSource 기본 동작에 맡기고, 오류 뒤 다시 open되면 onConnect(false)를
+ * 재연결은 EventSource 기본 동작에 맡기되, 200이 아닌 응답(api가 내려간 동안 프록시의
+ * 502 등)으로 브라우저가 포기하면 잠시 뒤 새로 연다. 오류 뒤 다시 open되면 onConnect(false)를
  * 부른다(끊긴 사이 놓친 갱신은 호출 쪽이 스냅샷·목록을 다시 받아 채운다).
  * open도 error도 없이 CONNECT_TIMEOUT_MS가 지나면 열리기 전 오류와 같게 처리한다
  * (판단 규칙은 `lib/connectState`). 해석할 수 없는 데이터는 경고만 남기고 건너뛴다.
@@ -34,7 +36,8 @@ export function useEventStream(
   });
 
   useEffect(() => {
-    const es = new EventSource(url);
+    let es: EventSource;
+    let reopenTimer: ReturnType<typeof setTimeout> | undefined;
     let state = initialConnect();
     const handle = (ev: ConnectEvent) => {
       const r = nextConnect(state, ev);
@@ -42,24 +45,34 @@ export function useEventStream(
       if (r.action === "first") onConnectRef.current(true);
       else if (r.action === "reconnect") onConnectRef.current(false);
     };
-    for (const name of Object.keys(handlersRef.current)) {
-      es.addEventListener(name, (ev) => {
-        let data: unknown;
-        try {
-          data = JSON.parse((ev as MessageEvent<string>).data);
-        } catch {
-          console.warn("SSE 데이터를 해석하지 못했습니다", name);
-          return;
-        }
-        handlersRef.current[name]?.(data);
+    const names = Object.keys(handlersRef.current);
+    const connect = () => {
+      es = new EventSource(url);
+      for (const name of names) {
+        es.addEventListener(name, (ev) => {
+          let data: unknown;
+          try {
+            data = JSON.parse((ev as MessageEvent<string>).data);
+          } catch {
+            console.warn("SSE 데이터를 해석하지 못했습니다", name);
+            return;
+          }
+          handlersRef.current[name]?.(data);
+        });
+      }
+      es.addEventListener("error", () => {
+        const delay = reopenDelay(es.readyState);
+        if (delay !== null) reopenTimer = setTimeout(connect, delay);
+        handle("error");
       });
-    }
+      es.addEventListener("open", () => handle("open"));
+    };
+    connect();
     const timer = setTimeout(() => handle("timeout"), CONNECT_TIMEOUT_MS);
-    es.addEventListener("error", () => handle("error"));
-    es.addEventListener("open", () => handle("open"));
     // StrictMode의 두 번 마운트에서도 닫힌 연결의 이벤트는 오지 않아 조회가 겹치지 않는다
     return () => {
       clearTimeout(timer);
+      clearTimeout(reopenTimer);
       es.close();
     };
   }, [url]);
