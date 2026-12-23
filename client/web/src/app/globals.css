@@ -97,3 +97,13 @@ button {
   margin: 0 auto;
   padding: 16px;
 }
+
+/* 시즌·라운드 드롭다운 */
+.select {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+}

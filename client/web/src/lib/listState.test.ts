@@ -66,7 +66,7 @@ describe("applySummary", () => {
       finished: [],
     };
     const s = summary(2, "LIVE");
-    const { list: next, known } = applySummary(list, s);
+    const { next, known } = applySummary(list, s);
     expect(known).toBe(true);
     expect(ids(next.live)).toEqual([3, 2]);
     expect(ids(next.scheduled)).toEqual([1]);
@@ -84,7 +84,7 @@ describe("applySummary", () => {
     });
     // 앞쪽 경기를 갱신한다: 정렬하지 않으면 끝에 붙어 [2, 1]이 된다
     const s = summary(1, "BREAK");
-    const next = applySummary(list, s).list;
+    const next = applySummary(list, s).next;
     expect(ids(next.live)).toEqual([1, 2]);
     expect(next.live[0].summary).toBe(s);
   });
@@ -98,8 +98,8 @@ describe("applySummary", () => {
       scheduled: [],
       finished: [],
     };
-    const a = applySummary(list, summary(1, "FINISHED")).list;
-    const b = applySummary(a, summary(2, "FINISHED")).list;
+    const a = applySummary(list, summary(1, "FINISHED")).next;
+    const b = applySummary(a, summary(2, "FINISHED")).next;
     expect(ids(b.finished)).toEqual([2, 1]);
     expect(b.live).toEqual([]);
   });
@@ -110,7 +110,7 @@ describe("applySummary", () => {
       scheduled: [row(1, "2026-12-20T10:00:00Z")],
       finished: [],
     };
-    const { list: next, known } = applySummary(list, summary(99, "LIVE"));
+    const { next, known } = applySummary(list, summary(99, "LIVE"));
     expect(known).toBe(false);
     expect(next).toEqual(list);
   });
@@ -121,7 +121,7 @@ describe("applySummary", () => {
       scheduled: [row(1, "2026-12-20T10:00:00Z")],
       finished: [],
     });
-    const { list: next } = applySummary(list, summary(1, "LIVE"));
+    const { next } = applySummary(list, summary(1, "LIVE"));
     expect(ids(next.live)).toEqual([1]);
     expect(ids(list.scheduled)).toEqual([1]);
   });
@@ -218,7 +218,7 @@ describe("sorting", () => {
     });
     const spy = vi.spyOn(Date, "parse");
     try {
-      const next = applySummary(list, summary(5, "LIVE")).list;
+      const next = applySummary(list, summary(5, "LIVE")).next;
       expect(ids(next.live)).toEqual([1, 2, 3, 5]);
       expect(ids(next.scheduled)).toEqual([4]);
       expect(spy.mock.calls.length).toBeLessThanOrEqual(5);

@@ -1,0 +1,106 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { use, useState } from "react";
+import { ScheduleTab } from "@/components/ScheduleTab";
+import { Tabs } from "@/components/Tabs";
+import { useCompetitions } from "@/hooks/useCompetitions";
+import {
+  seasonHref,
+  seasonsOf,
+  seasonView,
+  type SeasonTab,
+} from "@/lib/competitions";
+import type { Competition } from "@/lib/types";
+import styles from "./page.module.css";
+
+const TABS: { key: SeasonTab; label: string }[] = [
+  { key: "schedule", label: "일정" },
+];
+
+export default function CompetitionPage({
+  params,
+}: PageProps<"/competitions/[competitionId]/[seasonId]">) {
+  const { competitionId, seasonId } = use(params);
+  const { competitions, failed } = useCompetitions();
+
+  if (!competitions) {
+    return (
+      <p className={styles.notice}>
+        {failed
+          ? "대회를 불러오지 못했습니다. 잠시 후 다시 시도합니다."
+          : "불러오는 중…"}
+      </p>
+    );
+  }
+  const seasons = seasonsOf(competitions, Number(competitionId));
+  const competition = seasons.find((c) => String(c.season_id) === seasonId);
+  if (!competition) {
+    return <p className={styles.notice}>없는 대회입니다.</p>;
+  }
+  return (
+    <Season
+      key={seasonHref(competition)}
+      competition={competition}
+      seasons={seasons}
+    />
+  );
+}
+
+function Season({
+  competition,
+  seasons,
+}: {
+  competition: Competition;
+  seasons: Competition[];
+}) {
+  const router = useRouter();
+  const query = useSearchParams();
+  const [openedWeek] = useState(competition.current_week);
+  const { tab, week } = seasonView(query, competition, openedWeek);
+
+  /** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 탭과 라운드가 남는다 */
+  const setQuery = (name: string, value: string) => {
+    const next = new URLSearchParams(window.location.search);
+    next.set(name, value);
+    window.history.replaceState(null, "", `?${next}`);
+  };
+
+  return (
+    <div>
+      <div className={styles.head}>
+        <h1 className={styles.title}>{competition.competition_name}</h1>
+        <select
+          className="select"
+          aria-label="시즌"
+          value={competition.season_id}
+          onChange={(e) => {
+            const season = seasons.find(
+              (c) => String(c.season_id) === e.target.value,
+            );
+            if (season) router.push(`${seasonHref(season)}?tab=${tab}`);
+          }}
+        >
+          {seasons.map((c) => (
+            <option key={c.season_id} value={c.season_id}>
+              {c.season_name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Tabs
+        tabs={TABS}
+        selected={tab}
+        onSelect={(key) => setQuery("tab", key)}
+      >
+        {tab === "schedule" && (
+          <ScheduleTab
+            competition={competition}
+            week={week}
+            onWeek={(w) => setQuery("week", String(w))}
+          />
+        )}
+      </Tabs>
+    </div>
+  );
+}

@@ -1,0 +1,35 @@
+.weeks {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+
+.step {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.date {
+  margin: 14px 0 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* 라운드를 바꿀 때 화면 높이가 크게 흔들리지 않게 */
+.notice {
+  min-height: 240px;
+  margin: 0;
+  padding-top: 48px;
+  text-align: center;
+  color: var(--muted);
+}

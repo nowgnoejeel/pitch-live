@@ -25,6 +25,15 @@
 
 팀 이름의 링크는 팀 페이지가 생기는 v0.5.0에서 넣는다.
 
+### 화면 목업에서 확정한 것 (2026-12-24)
+
+- 대회 목록은 경기 목록 위가 아니라 **모든 화면의 왼쪽**에 둔다(FotMob처럼). 제목은 "대회" 하나로 묶고 시즌은 쓰지 않는다. 누르면 가장 최근 시즌이 열리고, 지금 보는 대회(경기 상세에서는 그 경기의 대회)를 표시한다
+- 시즌은 대회 화면의 제목 옆 **드롭다운**으로 고른다. 순위표와 일정에 함께 적용되고, 시즌이 등록되면 항목이 늘어난다
+- 전체 폭은 1040px(왼쪽 220px). 좁은 화면에서는 대회 목록이 위쪽의 가로로 넘기는 줄이 된다
+- 모바일 순위표는 승·무·패와 득실을 뺀다. 일정의 행에는 날짜 없이 시각만 쓴다
+- 모바일에서 팀 이름은 줄을 바꿔 전부 보여준다. 두 리그의 모든 팀 이름이 390px에서 잘리지 않아야 한다
+- 월드컵 2018 추가는 따로 진행한다(백로그 B-75)
+
 ### 커밋 메시지 (일괄 승인 요청)
 
 모든 커밋 끝에 `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`을 붙인다.
@@ -243,16 +252,18 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 ### Task 5: 대회 화면과 일정
 
-**Files:** Create `page.tsx`(대회), `ScheduleTab.tsx`, `useLiveMatches.ts`, `schedule.ts`, `schedule.test.ts` / Modify `app/page.tsx`, `MatchRowView.tsx`, `api.ts`, `types.ts`
+**Files:** Create `page.tsx`(대회), `ScheduleTab.tsx`, `useCompetitions.ts`, `competitions.ts`, `competitions.test.ts`, `useLiveMatches.ts`, `schedule.ts`, `schedule.test.ts` / Modify `app/page.tsx`, `MatchRowView.tsx`, `api.ts`, `types.ts`
 
 **Interfaces — Produces:**
 - `types.ts`: `Competition`, `SeasonMatches`, `StandingRow`, `Standings`(api JSON 그대로)
 - `api.ts`: `fetchCompetitions(): Promise<Competition[]>`, `fetchSeasonMatches(competitionId, seasonId, week?: number): Promise<SeasonMatches>`, `standingsStreamUrl(competitionId, seasonId): string`
 - `schedule.ts`: `applyToSeason(current: SeasonMatches, s: MatchSummary): { next: SeasonMatches; known: boolean }`, `applyPendingToSeason(fresh: SeasonMatches, s: MatchSummary): SeasonMatches`(응답이 더 앞서면 버림, `compareSummary` 사용), `groupByDate(rows: MatchRow[]): { date: string; rows: MatchRow[] }[]`(KST 날짜, `kickoffDateKst` 표기)
 - `useLiveMatches<T>({ load, apply, applyPending, reloadUnknown }): { data: T | null; failed: boolean }` — 지금 `app/page.tsx`에 있는 조회, 보관, 30초 재조회, 모르는 경기 재조회를 그대로 옮긴다. 홈은 `reloadUnknown: true`, 일정은 `false`(다른 대회의 경기도 같은 스트림으로 온다)
+- `competitions.ts`: `competitionMenu(all: Competition[]): Competition[]`(대회마다 최근 시즌 하나, 순서 유지), `seasonsOf(all, competitionId): Competition[]`(최근 시즌부터), `seasonHref(c): string`, `seasonView(query: URLSearchParams, c: Competition, openedWeek?: number): { tab: "standings" | "schedule"; week?: number }`
+- `useCompetitions(): { competitions: Competition[] | null; failed: boolean }` — 30초마다 다시 받고, 받기 전에는 5초마다 재시도한다
 - 주소 `/competitions/2/27?tab=schedule&week=1`. `tab`이 없으면 리그는 순위표, 컵은 일정
 
-- [ ] **Step 1: 목업 승인.** 비주얼 컴패니언으로 대회 화면(순위표, 일정)과 홈의 대회 메뉴를 데스크톱 1280px, 모바일 390px로 보여주고 승인을 받는다. 모바일 순위표에서 뺄 열도 여기서 정한다. **승인 전에는 화면을 구현하지 않는다**
+- [x] **Step 1: 목업 승인.** 비주얼 컴패니언으로 대회 화면(순위표, 일정)과 홈의 대회 메뉴를 데스크톱 1280px, 모바일 390px로 보여주고 승인을 받는다. 모바일 순위표에서 뺄 열도 여기서 정한다. **승인 전에는 화면을 구현하지 않는다**
 - [ ] **Step 2: 실패하는 테스트 작성**
 
 | 테스트 | 확인 |
@@ -260,10 +271,12 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 | `applyToSeason은 그 경기의 요약만 바꾼다` | 다른 행과 순서는 그대로, 입력은 바뀌지 않음 |
 | `applyToSeason은 모르는 경기를 무시한다` | `known: false`, 내용 그대로 |
 | `applyPendingToSeason은 응답보다 뒤진 요약을 버린다` | 응답 60분, 보관분 55분 → 60분 유지 |
+| `competitionMenu는 대회마다 최근 시즌 하나만 남긴다` | 월드컵 2018·2022 → 2022, 대회 순서 유지 |
+| `seasonView는 잘못된 탭과 라운드를 무시한다` | 컵은 항상 일정, 없는 라운드는 처음 열 때의 라운드 |
 | `groupByDate는 KST 날짜로 묶는다` | `2015-08-08T14:00Z`와 `2015-08-08T15:30Z`는 다른 날짜, 순서 유지 |
 
 - [ ] **Step 3:** `npm test` → 새 테스트 실패 → 구현 → 통과
-- [ ] **Step 4: 화면 구현.** 제목은 대회 이름과 시즌 이름. 탭은 상세 화면의 탭과 같은 키보드 이동(`tabKeyTarget`)을 쓴다. 일정은 이전·다음 버튼과 라운드 선택, 날짜별 묶음이고, 행의 대회 이름은 숨긴다(`MatchRowView`의 `showCompetition` 속성). 없는 대회면 "없는 대회입니다.", 경기가 없으면 "등록된 경기가 없습니다."
+- [ ] **Step 4: 화면 구현.** 제목은 대회 이름, 그 옆에 시즌 드롭다운. 탭은 상세 화면의 탭과 같은 키보드 이동(`tabKeyTarget`)을 쓴다. 일정은 이전·다음 버튼과 라운드 선택, 날짜별 묶음이고, 행의 대회 이름은 숨긴다(`MatchRowView`의 `showCompetition` 속성). 없는 대회면 "없는 대회입니다.", 경기가 없으면 "등록된 경기가 없습니다."
 - [ ] **Step 5: 브라우저 확인.** 주소에 `week`가 없으면 처음 받은 `current_week`를 유지하고, 그 라운드가 모두 끝나 `current_week`가 바뀌어도 넘어가지 않는다. 라운드와 탭은 새로고침과 뒤로 가기에서 유지된다. 홈의 LIVE·예정·종료 이동도 전과 같다
 - [ ] **Step 6:** `npm test && npm run lint && npm run build` → 통과. 커밋
 
@@ -282,11 +295,11 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
   - 연결을 시도한 뒤 5초 동안 표가 없으면 "순위표를 불러오지 못했습니다. 잠시 후 다시 시도합니다."를 보여준다. 한 번 받은 표는 끊겨도 유지한다
 - [ ] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋
 
-### Task 7: 홈
+### Task 7: 대회 목록과 홈
 
-**Files:** Create `CompetitionMenu.tsx` / Modify `app/page.tsx`, `MatchListView.tsx`, `MatchRowView.module.css`
+**Files:** Create `CompetitionMenu.tsx`, `useSelectedCompetition.tsx` / Modify `app/layout.tsx`, `globals.css`, 경기 상세 `page.tsx`, `MatchListView.tsx`, `MatchRowView.module.css`
 
-- [ ] **Step 1: 대회 메뉴.** 경기 목록 위에 `fetchCompetitions()`의 순서대로 대회 이름과 시즌을 보여주고 대회 화면으로 연결한다. 조회에 실패하면 메뉴만 숨기고 목록은 그대로 보여준다. 월드컵은 재생한 경기가 없어도 보여준다
+- [ ] **Step 1: 대회 목록.** 레이아웃의 왼쪽에 `competitionMenu` 순서대로 대회 이름을 보여주고 대회 화면으로 연결한다. 지금 보는 대회는 `aria-current`로도 표시한다. 조회에 실패하면 메뉴만 숨기고 목록은 그대로 보여준다. 월드컵은 재생한 경기가 없어도 보여준다
 - [ ] **Step 2: B-69.** 예정·종료 제목의 숫자를 뺀다. LIVE는 전부 보여주므로 숫자를 유지한다
 - [ ] **Step 3: B-71.** 520px 이하에서 마지막 칸을 72px → 84px로 넓힌다. 390px에서 `12월 26일 (토)`가 보이는 모든 행의 `.kickoff`가 칸 안에 들어가는지(`scrollWidth <= clientWidth`) Playwright로 확인한다
 - [ ] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋

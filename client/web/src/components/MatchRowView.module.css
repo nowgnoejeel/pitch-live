@@ -90,4 +90,17 @@
   .score {
     font-size: 15px;
   }
+
+  /* 날짜가 없어 상태 칸을 줄이고 팀 이름에 더 준다 */
+  .inSchedule {
+    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr) 50px;
+  }
+
+  /* 긴 이름도 줄을 바꿔 전부 보여준다 */
+  .team {
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

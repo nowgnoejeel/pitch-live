@@ -1,4 +1,9 @@
-import type { MatchDetail, MatchList } from "./types";
+import type {
+  Competition,
+  MatchDetail,
+  MatchList,
+  SeasonMatches,
+} from "./types";
 
 /**
  * api 주소. 빌드 변수가 있으면 그 값, 웹을 직접 연 주소(localhost:3000)면 api에 바로 연결한다.
@@ -19,12 +24,32 @@ export const API_BASE_URL = resolveApiBaseUrl(
   globalThis.location?.origin,
 );
 
-export async function fetchMatchList(): Promise<MatchList> {
-  const res = await fetch(`${API_BASE_URL}/matches`, { cache: "no-store" });
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store" });
   if (!res.ok) {
-    throw new Error(`GET /matches 실패: ${res.status}`);
+    throw new Error(`GET ${path} 실패: ${res.status}`);
   }
-  return (await res.json()) as MatchList;
+  return (await res.json()) as T;
+}
+
+export function fetchMatchList(): Promise<MatchList> {
+  return getJson("/matches");
+}
+
+export function fetchCompetitions(): Promise<Competition[]> {
+  return getJson("/competitions");
+}
+
+/** 시즌의 일정. week가 없으면 전체 */
+export function fetchSeasonMatches(
+  competitionId: number,
+  seasonId: number,
+  week?: number,
+): Promise<SeasonMatches> {
+  const query = week === undefined ? "" : `?week=${week}`;
+  return getJson(
+    `/competitions/${competitionId}/seasons/${seasonId}/matches${query}`,
+  );
 }
 
 /** 없는 경기(404)는 null, 그 밖의 실패는 예외. */
@@ -49,4 +74,11 @@ export function listStreamUrl(): string {
 
 export function matchStreamUrl(id: number): string {
   return `${API_BASE_URL}/matches/${id}/stream`;
+}
+
+export function standingsStreamUrl(
+  competitionId: number,
+  seasonId: number,
+): string {
+  return `${API_BASE_URL}/competitions/${competitionId}/seasons/${seasonId}/standings/stream`;
 }
