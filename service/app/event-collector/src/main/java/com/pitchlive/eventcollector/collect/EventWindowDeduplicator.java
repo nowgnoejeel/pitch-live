@@ -27,11 +27,6 @@ public class EventWindowDeduplicator {
         return result;
     }
 
-    /** 발행하지 못한 이벤트를 잊는다. 다음 창에 있으면 다시 새 이벤트로 나온다. */
-    public void forget(List<LiveMatchEvent> events) {
-        events.forEach(event -> seen.remove(event.id()));
-    }
-
     /** 지금까지 기억한 이벤트 수. */
     public int seenCount() {
         return seen.size();

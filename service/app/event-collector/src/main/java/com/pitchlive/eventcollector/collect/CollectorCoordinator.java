@@ -104,7 +104,7 @@ public class CollectorCoordinator {
         publisher.publishLineup(new MatchLineup(matchId, hudl.fetchLineup(matchId)));
         MatchCollection collection = new MatchCollection(matchId);
         collection.attach(hudl.subscribeEvents(matchId, properties.eventWindow(),
-                window -> onWindow(collection, window)));
+                window -> sendAll(collection, window)));
         collections.put(matchId, collection);
         if (closing) {
             // closeAll과 겹친 경우: closeAll이 이 구독을 보지 못했을 수 있다
@@ -116,19 +116,21 @@ public class CollectorCoordinator {
     }
 
     /**
-     * 창 하나를 처리한다. 예외가 구독 쪽으로 나가면 구독이 끝나므로 여기서 삼키고 로그만 남긴다.
+     * 창의 새 이벤트와 앞서 못 보낸 이벤트를 발행한다. 남은 것이 없으면 true.
+     * 예외가 구독 쪽으로 나가면 구독이 끝나므로 여기서 삼키고 로그만 남긴다.
      */
-    private void onWindow(MatchCollection collection, List<LiveMatchEvent> window) {
+    private boolean sendAll(MatchCollection collection, List<LiveMatchEvent> window) {
         Instant collectedAt = Instant.now();
         try {
-            List<LiveMatchEvent> unsent =
-                    publisher.publishEvents(collection.matchId(), collection.fresh(window), collectedAt);
-            if (!unsent.isEmpty()) {
-                collection.forget(unsent);
-                log.warn("이벤트 {}개를 다음 창에서 다시 보냄 (match_id={})", unsent.size(), collection.matchId());
+            int unsent = collection.send(window,
+                    events -> publisher.publishEvents(collection.matchId(), events, collectedAt));
+            if (unsent > 0) {
+                log.warn("이벤트 {}개를 보내지 못해 보관함 (match_id={})", unsent, collection.matchId());
             }
+            return unsent == 0;
         } catch (RuntimeException e) {
             log.error("이벤트 발행 실패 (match_id={}): {}", collection.matchId(), e.toString());
+            return false;
         }
     }
 
@@ -141,10 +143,22 @@ public class CollectorCoordinator {
         if (collection == null || !collection.markClosing()) {
             return;
         }
+        scheduleCloseWhenSent(collection);
+    }
+
+    /** 유예 뒤 못 보낸 이벤트를 마저 보내고 구독을 닫는다. 남아 있으면 구독을 둔 채 유예마다 다시 시도한다(B-60). */
+    private void scheduleCloseWhenSent(MatchCollection collection) {
         scheduler.schedule(() -> {
+            if (closing) {
+                return;
+            }
+            if (!sendAll(collection, List.of())) {
+                scheduleCloseWhenSent(collection);
+                return;
+            }
             collection.close();
-            collections.remove(matchId, collection);
-            log.info("구독 종료 (match_id={}, 구독 {}개)", matchId, collections.size());
+            collections.remove(collection.matchId(), collection);
+            log.info("구독 종료 (match_id={}, 구독 {}개)", collection.matchId(), collections.size());
         }, Instant.now().plus(properties.closeGrace()));
     }
 }

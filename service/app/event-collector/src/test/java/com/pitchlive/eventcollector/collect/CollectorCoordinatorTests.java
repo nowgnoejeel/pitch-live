@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.PitchliveHeaders;
@@ -178,16 +180,36 @@ class CollectorCoordinatorTests {
     }
 
     @Test
-    void unsentEventsAreSentWithNextWindow() {
+    void unsentEventsAreSentAfterLeavingWindow() {
         fake.schedule(match(1, now, "InPlay"));
         coordinator.poll();
         doAnswer(call -> call.getArgument(1)).doCallRealMethod()
                 .when(publisher).publishEvents(anyInt(), anyList(), any());
 
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
-        fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
+        fake.emit(1, List.of(e(1, 3))); // 1, 2는 창에서 밀려났다
 
         assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
+    }
+
+    /** 마지막 창과 첫 종료 시도가 모두 발행을 시작하지 못한 경우 (close-grace 2초). */
+    @Test
+    void closesOnlyAfterUnsentEventsAreSent() {
+        fake.schedule(match(1, now, "InPlay"));
+        coordinator.poll();
+        doAnswer(call -> call.getArgument(1)).doAnswer(call -> call.getArgument(1)).doCallRealMethod()
+                .when(publisher).publishEvents(anyInt(), anyList(), any());
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+
+        fake.finishAll();
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> verify(publisher, times(2)).publishEvents(anyInt(), anyList(), any()));
+        assertThat(fake.subscribed(1)).as("다 보내기 전에는 구독 유지").isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
     }
 
     @Test
