@@ -87,8 +87,9 @@ class SnapshotReaderTests extends ApiIntegrationTest {
         assertThat(reader.stats(2)).contains(st);
     }
 
+    /** 끝난 경기의 요약은 MatchRepository가 DB에서 요약만 읽는다. 여기서 스냅샷 전체를 읽지 않는다. */
     @Test
-    void summariesMixRedisAndDatabase() {
+    void summariesReadRedisOnly() {
         var live = snapshot(1, 3, MatchStatus.LIVE);
         redis.opsForValue().set(FeedRedisKeys.match(1), mapper.writeValueAsString(live));
         var finished = snapshot(2, 9, MatchStatus.FINISHED);
@@ -96,9 +97,8 @@ class SnapshotReaderTests extends ApiIntegrationTest {
 
         Map<Integer, MatchSummary> result = reader.summaries(Set.of(1, 2, 3));
 
-        assertThat(result).containsOnlyKeys(1, 2);
+        assertThat(result).containsOnlyKeys(1);
         assertThat(result.get(1)).isEqualTo(live.summary());
-        assertThat(result.get(2)).isEqualTo(finished.summary());
     }
 
     @Test

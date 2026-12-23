@@ -5,7 +5,6 @@ import com.pitchlive.common.feed.MatchSnapshot;
 import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.stats.MatchStats;
 import com.pitchlive.common.stats.StatsRedisKeys;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -16,7 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Redis 스냅샷을 읽고, 없으면 종료 시 저장된 PostgreSQL 행(비상용)에서 읽는다. */
+/** Redis 스냅샷을 읽는다. 한 경기를 읽을 때는 없으면 종료 시 저장된 PostgreSQL 행(비상용)에서 읽는다. */
 @Component
 public class SnapshotReader {
 
@@ -48,7 +47,7 @@ public class SnapshotReader {
         return Optional.ofNullable(json).map(j -> mapper.readValue(j, MatchStats.class));
     }
 
-    /** 경기별 요약. Redis를 multiGet 한 번으로 읽고, 빠진 id만 DB에서 한 번에 읽는다. 없으면 맵에 넣지 않는다. */
+    /** 경기별 요약. Redis를 multiGet 한 번으로 읽는다. 없으면 맵에 넣지 않는다. */
     public Map<Integer, MatchSummary> summaries(Collection<Integer> ids) {
         Map<Integer, MatchSummary> result = new HashMap<>();
         if (ids.isEmpty()) {
@@ -56,21 +55,13 @@ public class SnapshotReader {
         }
         List<Integer> idList = List.copyOf(ids);
         List<String> values = redis.opsForValue().multiGet(idList.stream().map(FeedRedisKeys::match).toList());
-        List<Integer> missing = new ArrayList<>();
-        for (int i = 0; i < idList.size(); i++) {
-            String json = values == null ? null : values.get(i);
-            if (json == null) {
-                missing.add(idList.get(i));
-            } else {
-                result.put(idList.get(i), mapper.readValue(json, MatchSnapshot.class).summary());
-            }
+        if (values == null) {
+            return result;
         }
-        if (!missing.isEmpty()) {
-            jdbc.sql("select match_id, snapshot::text from match_result where match_id = any(?)")
-                    .param(missing.toArray(Integer[]::new))
-                    .query((rs, n) -> Map.entry(rs.getInt(1), rs.getString(2)))
-                    .list()
-                    .forEach(e -> result.put(e.getKey(), mapper.readValue(e.getValue(), MatchSnapshot.class).summary()));
+        for (int i = 0; i < idList.size(); i++) {
+            if (values.get(i) != null) {
+                result.put(idList.get(i), mapper.readValue(values.get(i), MatchSnapshot.class).summary());
+            }
         }
         return result;
     }
