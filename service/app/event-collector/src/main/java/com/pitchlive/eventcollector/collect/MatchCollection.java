@@ -1,6 +1,7 @@
 package com.pitchlive.eventcollector.collect;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -21,7 +22,10 @@ class MatchCollection {
     /** 처음 봤지만 아직 발행을 시작하지 못한 이벤트 (B-60). */
     private List<LiveMatchEvent> unsent = List.of();
 
-    /** dedup과 unsent를 지키고 발행 순서를 지킨다. */
+    /** 마지막 창의 처리를 끝낸 시각(nanoTime). */
+    private long lastWindowAt = System.nanoTime();
+
+    /** dedup·unsent·lastWindowAt을 지키고 발행 순서를 지킨다. */
     private final Object sendLock = new Object();
 
     private final AtomicBoolean closing = new AtomicBoolean();
@@ -52,10 +56,26 @@ class MatchCollection {
             events.addAll(dedup.fresh(window));
             events.sort(LiveMatchEvent.ORDER);
             unsent = List.copyOf(events);
-            if (!unsent.isEmpty()) {
-                unsent = List.copyOf(publish.apply(unsent));
+            try {
+                if (!unsent.isEmpty()) {
+                    unsent = List.copyOf(publish.apply(unsent));
+                }
+            } finally {
+                if (!window.isEmpty()) {
+                    lastWindowAt = System.nanoTime();
+                }
             }
             return unsent.size();
+        }
+    }
+
+    /**
+     * 마지막 창의 처리를 끝낸 뒤 duration 넘게 새 창이 없었는가.
+     * 발행이 막힌 동안 뒤 창은 읽지 않은 채 소켓에 쌓이므로, 못 보낸 이벤트가 없다는 것만으로는 다 받았다고 볼 수 없다.
+     */
+    boolean quietFor(Duration duration) {
+        synchronized (sendLock) {
+            return System.nanoTime() - lastWindowAt >= duration.toNanos();
         }
     }
 

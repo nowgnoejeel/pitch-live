@@ -28,6 +28,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.locks.LockSupport;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -212,6 +214,41 @@ class CollectorCoordinatorTests {
         assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
     }
 
+    /**
+     * 발행이 막히면 뒤 창은 소켓에 쌓인다. 막힘이 풀린 직후 구독을 닫으면 읽지 않은 창의 이벤트를 잃는다.
+     * 창을 차례로 읽는 스레드가 다음 창을 읽기 전에 종료 작업이 먼저 돌게 한다.
+     */
+    @Test
+    void windowsWaitingBehindBlockedPublishAreSentBeforeClosing() throws Exception {
+        fake.schedule(match(1, now, "InPlay"));
+        coordinator.poll();
+        var blocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            blocked.countDown();
+            release.await();
+            return call.callRealMethod();
+        }).doCallRealMethod().when(publisher).publishEvents(anyInt(), anyList(), any());
+        Thread socket = Thread.startVirtualThread(() -> {
+            for (int i = 1; i <= 3; i++) {
+                if (fake.subscribed(1)) {
+                    fake.emit(1, List.of(e(1, i)));
+                }
+                LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+            }
+        });
+        blocked.await();
+        fake.finishAll();
+        coordinator.poll();
+        Thread.sleep(2500); // 종료 작업(close-grace 2초)이 막힌 발행을 기다리고 있다
+
+        release.countDown();
+        socket.join();
+
+        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
+    }
+
     @Test
     void subscribesOnlyAfterTopicMetadataIsLoaded() {
         doThrow(new IllegalStateException("토픽 정보 없음(테스트)")).doCallRealMethod()
@@ -322,7 +359,7 @@ class CollectorCoordinatorTests {
         fake.emit(1, List.of(e(1, 2), e(1, 1)));
 
         assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2);
-        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
         assertThat(fake.subscribed(1)).isFalse();
         assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
     }

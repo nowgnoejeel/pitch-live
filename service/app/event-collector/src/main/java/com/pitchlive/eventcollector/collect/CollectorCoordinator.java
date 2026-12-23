@@ -146,13 +146,16 @@ public class CollectorCoordinator {
         scheduleCloseWhenSent(collection);
     }
 
-    /** 유예 뒤 못 보낸 이벤트를 마저 보내고 구독을 닫는다. 남아 있으면 구독을 둔 채 유예마다 다시 시도한다(B-60). */
+    /**
+     * 유예 뒤 못 보낸 이벤트를 마저 보내고 구독을 닫는다(B-60).
+     * 이벤트가 남았거나 유예 안에 창이 왔으면 구독을 둔 채 유예마다 다시 확인한다.
+     */
     private void scheduleCloseWhenSent(MatchCollection collection) {
         scheduler.schedule(() -> {
             if (closing) {
                 return;
             }
-            if (!sendAll(collection, List.of())) {
+            if (!sendAll(collection, List.of()) || !collection.quietFor(properties.closeGrace())) {
                 scheduleCloseWhenSent(collection);
                 return;
             }

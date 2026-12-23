@@ -41,7 +41,7 @@ hudl:
   poll-initial-delay: 0s
   subscribe-lead: 1m
   event-window: 100
-  # Played를 본 뒤 구독을 닫기까지의 유예. 못 보낸 이벤트가 있으면 이 간격으로 다시 보내고, 다 보낸 뒤 닫는다
+  # Played를 본 뒤 구독을 닫기까지의 유예. 이 간격마다 못 보낸 이벤트를 다시 보내고, 남은 것 없이 이 시간 동안 새 창도 없으면 닫는다
   close-grace: 3s
   # 일정·라인업 HTTP 조회의 연결·읽기 타임아웃 (Hudl이 멈춰도 스케줄러 스레드가 묶이지 않게)
   http-timeout: 5s
