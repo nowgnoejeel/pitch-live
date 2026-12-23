@@ -4,6 +4,8 @@
 값이 None인 키는 넣지 않는다 — 삽입 시 null이 된다.
 """
 import re
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 LIVE_NAMES = frozenset({
     "bad-behaviour", "ball-receipt", "ball-recovery", "block", "clearance", "dispossessed",
@@ -64,7 +66,13 @@ def _team_ids(raw_match: dict) -> tuple[int, int]:
     return raw_match["home_team"]["home_team_id"], raw_match["away_team"]["away_team_id"]
 
 
-def convert_match(raw_match: dict) -> dict:
+def _kickoff_at(raw_match: dict, timezone: str) -> str:
+    local = datetime.fromisoformat(f"{raw_match['match_date']}T{raw_match['kick_off']}")
+    return local.replace(tzinfo=ZoneInfo(timezone)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def convert_match(raw_match: dict, timezone: str) -> dict:
+    """경기 목록 행. kickoff_at과 점수는 원래 값이고, live_match에 넣을 값은 콘솔이 등록 방식에 따라 정한다."""
     home, away = raw_match["home_team"], raw_match["away_team"]
     row = {
         "match_id": raw_match["match_id"],
@@ -79,6 +87,9 @@ def convert_match(raw_match: dict) -> dict:
         "round_type_name": (raw_match.get("competition_stage") or {}).get("name"),
         "stadium_id": _id_of(raw_match.get("stadium")),
         "stadium_name": (raw_match.get("stadium") or {}).get("name"),
+        "kickoff_at": _kickoff_at(raw_match, timezone),
+        "match_home_score": raw_match["home_score"],
+        "match_away_score": raw_match["away_score"],
     }
     return {k: v for k, v in row.items() if v is not None}
 
@@ -122,6 +133,8 @@ def _convert_event(e: dict, name: str, index: int, raw_match: dict) -> dict:
         row["recipient_id"] = _id_of(detail.get("recipient"))
         if row["outcome"] is None:
             row["outcome"] = "complete"
+        if detail.get("goal_assist"):
+            row["assist"] = True
     if type_name == "Substitution":
         row["replacement_id"] = _id_of(detail.get("replacement"))
     if type_name == "Shot":

@@ -1,10 +1,14 @@
 package com.pitchlive.consoleapi.web;
 
 import com.pitchlive.consoleapi.replay.ReplayExceptions.AlreadyReplayedException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.EventsMissingException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.InvalidReplayRequestException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.MatchNotFoundException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.SeasonAlreadyRegisteredException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.SeasonNotFoundException;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,14 +25,26 @@ class ConsoleExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
-    @ExceptionHandler(MatchNotFoundException.class)
-    ProblemDetail notFound(MatchNotFoundException e) {
+    @ExceptionHandler({MatchNotFoundException.class, SeasonNotFoundException.class})
+    ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler(AlreadyReplayedException.class)
-    ProblemDetail conflict(AlreadyReplayedException e) {
+    @ExceptionHandler({AlreadyReplayedException.class, SeasonAlreadyRegisteredException.class})
+    ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** 재생 등록과 시즌 등록이 같은 경기에서 겹친 경우. 끝난 경기로 넣던 시즌이면 앞 경기들만 남는다. */
+    @ExceptionHandler(DuplicateKeyException.class)
+    ProblemDetail overlapping() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "같은 경기의 등록이 겹쳤습니다. "
+                + "시즌이 일부만 등록됐을 수 있으니 infra/docker/reset.sh로 초기화한 뒤 다시 등록하세요.");
+    }
+
+    @ExceptionHandler(EventsMissingException.class)
+    ProblemDetail eventsMissing(EventsMissingException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 
     /** 잘못된 JSON·형식이 맞지 않는 값·빈 본문. Jackson이 문제 필드를 알면 detail에 담는다(B-5). */

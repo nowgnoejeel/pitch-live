@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
 import com.pitchlive.consoleapi.catalog.MatchFiles;
@@ -59,6 +60,18 @@ class ReplayFailureTests extends ConsoleApiIntegrationTest {
         assertThat(view(2).error()).isNull();
         assertThat(mvc.post().uri("/console/replays").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"matchId\": 3}")).hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void overlappingRegistrationIsConflictWithReason() {
+        // 재생 등록이 시즌 등록의 확인과 삽입 사이에 끼어든 상황
+        replays.register(5, Instant.now().plusSeconds(3600), 1);
+        doReturn(false).when(tables).seasonHasMatches(11, 27);
+
+        assertThat(mvc.post().uri("/console/seasons").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"competitionId\": 11, \"seasonId\": 27, \"mode\": \"finished\"}"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPathSatisfying("$.detail", v -> assertThat(v).asString().contains("reset.sh"));
     }
 
     private String failWith(RuntimeException e) {

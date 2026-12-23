@@ -20,7 +20,7 @@
 | L4 닫기 전 확인 | 구독을 닫기 전에 마지막 이벤트 뒤를 한 번 더 조회 | 이벤트를 모두 받았다는 표시를 정확히 남긴다 |
 | L5 보낼 수 없는 이벤트 | 다시 보내도 실패하는 이벤트(크기 초과 등)는 지금처럼 ERROR를 남기고 처리한 것으로 본다 | 아니면 그 경기를 끝없이 다시 채운다 |
 | L6 선수 이름 | `player`에 이름의 출처 경기(킥오프, match_id)를 함께 두고 더 최근일 때만 바꾼다 | 채우는 순서와 관계없이 같은 결과 |
-| L7 원본 시간대 | 대회별 상수: 월드컵 UTC, 프리미어리그·라리가 `Europe/Madrid` | 원본 확인 결과가 대회마다 다름 |
+| L7 원본 시간대 | 대회별 상수: 월드컵 UTC, 프리미어리그 `Europe/Madrid`, 라리가 UTC+2 고정(2026-12-24 변경, 설계 3절) | 원본 확인 결과가 대회마다 다름 |
 | L8 화면 변경 | 홈의 대회 이름과 상단 문구만 | 나머지는 v0.4.0·v0.5.0 |
 | L9 브랜치 | 5개(아래) | 각각 단독으로 병합해도 기존 데모가 동작 |
 
@@ -91,7 +91,7 @@
 **Files:** Create `competitions.py` / Modify `convert.py`, `transform.py`, `stats_oracle.py` / Test `tests/test_convert.py`, `test_transform.py`, `test_stats_oracle.py`
 
 **Interfaces — Produces:**
-- `competitions.py`: `Season(competition_id: int, season_id: int, timezone: str, default_weeks: tuple[int, ...] | None)`, `SEASONS = (Season(43, 106, "UTC", None), Season(11, 27, "Europe/Madrid", None), Season(2, 27, "Europe/Madrid", (1,)))`. `default_weeks`가 `None`이면 전 경기
+- `competitions.py`: `Season(competition_id: int, season_id: int, timezone: str, default_weeks: tuple[int, ...] | None)`, `SEASONS = (Season(43, 106, "UTC", None), Season(11, 27, "Etc/GMT-2", None), Season(2, 27, "Europe/Madrid", (1,)))`. `default_weeks`가 `None`이면 전 경기
 - 파일 `matches-<competition>-<season>.json`: 기존 행 + `kickoff_at`(UTC ISO-8601 `Z`), `match_home_score`, `match_away_score`. 기존 `matches.json`은 쓰지 않는다
 - 이벤트 행 `assist: true`(원본 `pass.goal_assist`가 참일 때만)
 - `convert.py [--season 11/27 ...] [--week N ...] [--match-id ID ...]`. 인자가 없으면 `SEASONS` 전체를 기본 범위로

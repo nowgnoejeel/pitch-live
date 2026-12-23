@@ -4,21 +4,31 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from competitions import Season
 from convert import BASE_URL, run
 from transform import UnknownEventType
 
 HOME, AWAY = 100, 200
-MATCHES = [{
-    "match_id": 1,
-    "competition": {"competition_id": 43},
-    "season": {"season_id": 106},
-    "home_team": {"home_team_id": HOME, "home_team_name": "Home FC"},
-    "away_team": {"away_team_id": AWAY, "away_team_name": "Away FC"},
-    "match_week": 1,
-    "competition_stage": {"name": "Group Stage"},
-    "stadium": {"id": 9, "name": "Test Arena"},
-}]
+WORLD_CUP, LEAGUE = Season(43, 106, "UTC", None), Season(11, 27, "Europe/Madrid", None)
+
+
+def match(match_id, season=WORLD_CUP, week=1):
+    return {
+        "match_id": match_id,
+        "competition": {"competition_id": season.competition_id},
+        "season": {"season_id": season.season_id},
+        "home_team": {"home_team_id": HOME, "home_team_name": "Home FC"},
+        "away_team": {"away_team_id": AWAY, "away_team_name": "Away FC"},
+        "match_date": "2022-11-20", "kick_off": "16:00:00.000",
+        "home_score": 2, "away_score": 1,
+        "match_week": week,
+        "competition_stage": {"name": "Group Stage"},
+        "stadium": {"id": 9, "name": "Test Arena"},
+    }
+
+
 LINEUPS = [{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "jersey_number": 4}]}]
 
 
@@ -32,13 +42,14 @@ EVENTS = [event(1, "Half Start"), event(2, "Pass"), event(3, "Carry"), event(4, 
 
 
 class FakeFetch:
-    def __init__(self, events=EVENTS):
+    def __init__(self, events=EVENTS, matches=(match(1),)):
         self.urls: list[str] = []
-        self.responses = {
-            BASE_URL + "matches/43/106.json": MATCHES,
-            BASE_URL + "events/1.json": events,
-            BASE_URL + "lineups/1.json": LINEUPS,
-        }
+        self.responses = {}
+        for m in matches:
+            season = f"matches/{m['competition']['competition_id']}/{m['season']['season_id']}.json"
+            self.responses.setdefault(BASE_URL + season, []).append(m)
+            self.responses[BASE_URL + f"events/{m['match_id']}.json"] = events
+            self.responses[BASE_URL + f"lineups/{m['match_id']}.json"] = LINEUPS
 
     def __call__(self, url: str) -> bytes:
         self.urls.append(url)
@@ -50,8 +61,8 @@ class ConvertTests(unittest.TestCase):
         self.out = Path(tempfile.mkdtemp())
 
     def test_run_writes_three_kinds_of_files(self):
-        self.assertEqual(run(self.out, FakeFetch(), [1]), 1)
-        matches = json.loads((self.out / "matches.json").read_text())
+        self.assertEqual(run(self.out, FakeFetch(), [WORLD_CUP], match_ids=[1]), 1)
+        matches = json.loads((self.out / "matches-43-106.json").read_text())
         self.assertEqual([m["match_id"] for m in matches], [1])
         with gzip.open(self.out / "1.events.jsonl.gz", "rt") as f:
             rows = [json.loads(line) for line in f]
@@ -60,17 +71,52 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(lineups[0]["player_id"], 9)
 
     def test_run_without_match_ids_converts_all_listed(self):
-        self.assertEqual(run(self.out, FakeFetch()), 1)
+        self.assertEqual(run(self.out, FakeFetch(), [WORLD_CUP]), 1)
 
     def test_run_uses_raw_cache(self):
-        run(self.out, FakeFetch(), [1])
+        run(self.out, FakeFetch(), [WORLD_CUP], match_ids=[1])
         second = FakeFetch()
-        run(self.out, second, [1])
+        run(self.out, second, [WORLD_CUP], match_ids=[1])
         self.assertEqual(second.urls, [])
 
     def test_unknown_type_reports_match_id(self):
         with self.assertRaisesRegex(UnknownEventType, "match 1"):
-            run(self.out, FakeFetch(events=[event(1, "Teleport")]), [1])
+            run(self.out, FakeFetch(events=[event(1, "Teleport")]), [WORLD_CUP])
+
+    def test_each_season_has_own_match_list(self):
+        run(self.out, FakeFetch(matches=[match(1), match(2, LEAGUE)]), [WORLD_CUP, LEAGUE])
+        self.assertEqual(self.listed("matches-43-106.json"), [1])
+        self.assertEqual(self.listed("matches-11-27.json"), [2])
+        self.assertFalse((self.out / "matches.json").exists())
+
+    def test_week_limits_events_but_not_schedule(self):
+        count = run(self.out, FakeFetch(matches=[match(1), match(2, week=2)]), [WORLD_CUP], weeks=[1])
+        self.assertEqual(count, 1)
+        self.assertEqual(self.listed("matches-43-106.json"), [1, 2])
+        self.assertTrue((self.out / "1.events.jsonl.gz").exists())
+        self.assertFalse((self.out / "2.events.jsonl.gz").exists())
+
+    def test_default_weeks_apply_unless_chosen(self):
+        first_week_only = Season(43, 106, "UTC", (1,))
+        matches = [match(1), match(2, week=2)]
+        self.assertEqual(run(self.out, FakeFetch(matches=matches), [first_week_only]), 1)
+        self.assertEqual(run(self.out, FakeFetch(matches=matches), [first_week_only], weeks=[1, 2]), 2)
+        self.assertEqual(run(self.out, FakeFetch(matches=matches), [first_week_only], match_ids=[2]), 1)
+
+    def test_interrupted_download_leaves_no_cache_file(self):
+        with patch("convert.os.replace", side_effect=OSError("중단")), self.assertRaises(OSError):
+            run(self.out, FakeFetch(), [WORLD_CUP])
+        self.assertFalse((self.out / "raw/matches/43/106.json").exists())
+
+    def test_interrupted_conversion_keeps_previous_files(self):
+        run(self.out, FakeFetch(), [WORLD_CUP])
+        before = {f.name: f.read_bytes() for f in self.out.iterdir() if f.is_file()}
+        with patch("convert.os.replace", side_effect=OSError("중단")), self.assertRaises(OSError):
+            run(self.out, FakeFetch(), [WORLD_CUP])
+        self.assertEqual(before, {name: (self.out / name).read_bytes() for name in before})
+
+    def listed(self, name):
+        return [m["match_id"] for m in json.loads((self.out / name).read_text())]
 
 
 if __name__ == "__main__":

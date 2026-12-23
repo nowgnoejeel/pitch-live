@@ -20,6 +20,9 @@ class ReplayFlowTests extends ConsoleApiIntegrationTest {
     @Autowired
     ReplayService replays;
 
+    @Autowired
+    SeasonService seasons;
+
     private ReplayView view(int matchId) {
         return replays.list().stream().filter(r -> r.matchId() == matchId).findFirst().orElseThrow();
     }
@@ -45,6 +48,23 @@ class ReplayFlowTests extends ConsoleApiIntegrationTest {
         await().atMost(Duration.ofSeconds(30))
                 .until(() -> view(2).status() == ReplayStatus.FINISHED);
         assertFinished(EventDirFixture.MATCH_2);
+    }
+
+    @Test
+    void replayStartsScheduledMatch() {
+        seasons.register(2, 27, SeasonMode.SCHEDULED);
+        Instant kickoff = Instant.now().plusSeconds(1);
+
+        replays.register(7, kickoff, 60);
+
+        assertThat(jdbc.sql("SELECT (match_date + match_local_kick_off) AT TIME ZONE 'UTC' FROM live_match WHERE match_id = 7")
+                .query(java.time.OffsetDateTime.class).single().toInstant())
+                .isCloseTo(kickoff, org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(jdbc.sql("SELECT count(*) FROM live_lineup WHERE match_id = 7").query(Integer.class).single())
+                .isEqualTo(2);
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> view(7).status() == ReplayStatus.FINISHED);
+        assertFinished(EventDirFixture.MATCH_7);
     }
 
     @Test
