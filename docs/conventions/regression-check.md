@@ -39,8 +39,8 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
 - Playwright는 저장소 의존성이 아니다. WSL 전역 설치를 쓰고, 스크립트는 작업 임시 폴더에 둔다.
   `import { chromium } from "/home/nowgnoejeel/.nvm/versions/node/v26.15.0/lib/node_modules/playwright/index.mjs";`
 - 스크린샷은 `.superpowers/screens/<단계>/`(git 제외)에 둔다.
-- 웹: http://localhost:3000 (데스크톱 1280px, 모바일 390px)
-- 같은 브라우저 컨텍스트에 실시간 화면은 5개까지만 연다(B-59). 더 필요하면 컨텍스트를 나눈다
+- 웹: https://localhost:8443 (데스크톱 1280px, 모바일 390px). 로컬 인증서라 컨텍스트에 `ignoreHTTPSErrors: true`를 준다
+- http://localhost:3000은 목록과 상세가 갱신되는지만 본다. 이 주소는 같은 컨텍스트에 실시간 화면을 5개까지만 연다(HTTP/1.1 연결 제한)
 
 확인 항목:
 

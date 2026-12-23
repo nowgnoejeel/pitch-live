@@ -263,7 +263,7 @@ Hudl 구현 방식
 - 화면과 README에 데이터 출처 "StatsBomb"와 로고 표기 (약관 1.4) [제안]
 
 ### 8.1 구현 결정 (계획 7, 2026-12-20 승인·구현)
-- 브라우저가 api(8080)에 REST·SSE로 직접 연결(D1). 데이터 화면은 모두 클라이언트 컴포넌트, Next.js 서버는 정적 셸만. 스타일은 CSS Modules + 어두운 FotMob풍 CSS 변수(D2)
+- 진입점은 Caddy(`https://localhost:8443`, HTTP/2, v0.2.1): `/api/matches`는 api로, 나머지는 웹으로 보낸다. `http://localhost:3000`으로 열면 브라우저가 api(8080)에 직접 연결(D1). 데이터 화면은 모두 클라이언트 컴포넌트, Next.js 서버는 정적 셸만. 스타일은 CSS Modules + 어두운 FotMob풍 CSS 변수(D2)
 - 상태 규칙은 React와 무관한 순수 TS(`client/web/src/lib/`)이며 Vitest로만 검증(D3). 상세는 SSE를 먼저 열고 스냅샷 수신 전 갱신은 쌓았다가 `version` 초과분만 순서대로 적용, 빈 번호면 스냅샷 재조회, feed 없는 스냅샷(킥오프 전)은 version 0에서 시작(D4·D5)
 - 목록은 `summary`로 구역(LIVE·BREAK→LIVE, FINISHED→종료, 그 밖→예정)을 옮기고, 처음 보는 경기이거나 30초가 지나면 REST 재조회(D6). 재연결은 `EventSource` 기본 동작 + 다시 `open`되면 재조회(D7)
 - 표시: 경기 시간 `minute+1`, 기간 한도(45·90·105·120) 초과분은 `45+2'`, 킥오프 전 KST `HH:mm`, `하프타임`·`휴식`·`승부차기`·`종료`, 승부차기 `3 (4)`, 포메이션 `352`→`3-5-2`, 선수 이름은 닉네임 우선, 타임라인은 최신이 위(D8)
