@@ -107,3 +107,13 @@ button {
   padding: 6px 10px;
   font: inherit;
 }
+
+/* 화면에는 보이지 않고 스크린리더만 읽는 글 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

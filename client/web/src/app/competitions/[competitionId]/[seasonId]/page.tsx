@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useState } from "react";
 import { ScheduleTab } from "@/components/ScheduleTab";
+import { StandingsTab } from "@/components/StandingsTab";
 import { Tabs } from "@/components/Tabs";
 import { useCompetitions } from "@/hooks/useCompetitions";
 import {
@@ -15,6 +16,7 @@ import type { Competition } from "@/lib/types";
 import styles from "./page.module.css";
 
 const TABS: { key: SeasonTab; label: string }[] = [
+  { key: "standings", label: "순위표" },
   { key: "schedule", label: "일정" },
 ];
 
@@ -89,10 +91,16 @@ function Season({
         </select>
       </div>
       <Tabs
-        tabs={TABS}
+        // 컵은 순위표가 없다
+        tabs={
+          competition.format === "CUP"
+            ? TABS.filter((t) => t.key === "schedule")
+            : TABS
+        }
         selected={tab}
         onSelect={(key) => setQuery("tab", key)}
       >
+        {tab === "standings" && <StandingsTab competition={competition} />}
         {tab === "schedule" && (
           <ScheduleTab
             competition={competition}
