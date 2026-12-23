@@ -13,10 +13,13 @@ import com.pitchlive.common.feed.TimelineKind;
 import com.pitchlive.common.feed.UpdateKind;
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LineupSlot;
+import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MatchFeedStateTests {
 
@@ -331,5 +334,53 @@ class MatchFeedStateTests {
         assertThat(snap.summary().teams()).containsExactly(new TeamScore(10, 0, 0), new TeamScore(20, 0, 0));
         assertThat(snap.summary().status()).isEqualTo(MatchStatus.PRE_MATCH);
         assertThat(snap.timeline()).isEmpty();
+    }
+
+    private static LiveMatchEvent card(int index, String card, int playerId) {
+        return event(1, index, "foul-committed").team(10, 20).player(playerId).card(card).minute(0).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"red-card", "second-yellow"})
+    void sentOffPlayerLeavesPitch(String card) {
+        var s = withLineup();
+        var ups = s.apply(card(3, card, 103));
+        assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.TIMELINE, UpdateKind.LINEUP);
+        assertThat(lineup(s).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
+        assertThat(lineup(s).startingXi()).isEqualTo(eleven());
+    }
+
+    @Test
+    void yellowCardKeepsPlayerOnPitch() {
+        var s = withLineup();
+        assertThat(s.apply(card(3, "yellow-card", 103))).extracting(MatchUpdate::kind)
+                .containsExactly(UpdateKind.TIMELINE);
+        assertThat(lineup(s).onPitch()).isEqualTo(eleven());
+    }
+
+    @Test
+    void redCardForPlayerOffPitchEmitsTimelineOnly() {
+        var s = withLineup();
+        assertThat(s.apply(card(3, "red-card", 199))).extracting(MatchUpdate::kind)
+                .containsExactly(UpdateKind.TIMELINE);
+    }
+
+    @Test
+    void tacticalShiftAfterRedCardExcludesSentOffPlayer() {
+        var s = withLineup();
+        s.apply(card(3, "red-card", 103));
+        s.apply(event(1, 4, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0).build());
+        assertThat(lineup(s).formation()).isEqualTo("352");
+        assertThat(lineup(s).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
+    }
+
+    @Test
+    void restoredStateExcludesSentOffPlayerFromShift() {
+        var s = withLineup();
+        s.apply(card(3, "red-card", 103));
+        var restored = MatchFeedState.from(s.snapshot());
+        restored.apply(event(1, 4, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0)
+                .build());
+        assertThat(lineup(restored).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
     }
 }
