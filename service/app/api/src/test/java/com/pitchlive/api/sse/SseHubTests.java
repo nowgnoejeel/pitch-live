@@ -19,13 +19,17 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
@@ -35,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 // 부모의 @SpringBootTest properties(스키마 등)를 가리지 않도록 속성은 @TestPropertySource로 준다
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {"pitchlive.sse.heartbeat=200ms", "pitchlive.sse.stall-timeout=500ms"})
+@ExtendWith(OutputCaptureExtension.class)
 class SseHubTests extends ApiIntegrationTest {
 
     @LocalServerPort
@@ -312,5 +317,36 @@ class SseHubTests extends ApiIntegrationTest {
             }
         }
         assertThat(hub.connectionCount()).isEqualTo(20);
+    }
+
+    /** JSON으로 바꾸는 중에 실패하는 요약. */
+    private MatchSummary unserializable(int id) {
+        return new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0, new AbstractList<>() {
+            @Override
+            public TeamScore get(int index) {
+                throw new IllegalArgumentException("직렬화 오류");
+            }
+
+            @Override
+            public int size() {
+                return 1;
+            }
+        });
+    }
+
+    @Test
+    void serializationFailureLogsWhichStream(CapturedOutput output) {
+        connect("/matches/stream");
+        connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.sendSummary(unserializable(1));
+        hub.sendUpdate(new MatchUpdate(1, 1, UpdateKind.SUMMARY, unserializable(1), null, null, null,
+                OffsetDateTime.parse("2022-11-20T10:00:00Z")));
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> output.getAll().contains("SSE 송신 실패 (목록)")
+                && output.getAll().contains("SSE 송신 실패 (경기 1)"));
+        assertThat(output).contains("직렬화 오류");
+        awaitConnections(0);
     }
 }
