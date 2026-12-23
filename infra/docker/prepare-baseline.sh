@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 라리가 2015/16 380경기를 채워 정답과 대조한 뒤 덤프로 저장한다 (B-66). reset.sh가 이 덤프를 복원한다.
-# 지금 데이터는 모두 지워진다. 앱이나 DB 스키마가 바뀌었을 때 다시 실행한다. 전제: python3 convert.py로 변환한 파일.
+# 지금 데이터는 모두 지워진다. 앱이나 DB 스키마가 바뀌면 앱을 새로 빌드해 띄운 뒤
+# (--profile app up -d --build) 다시 실행한다. 전제: python3 convert.py로 변환한 파일.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -26,6 +27,16 @@ export_table() {
   psql_pitch -Atc "SELECT json_agg(t) FROM $1 t" > "$WORK/actual/$1.json"
 }
 
+# 다른 경기까지 덤프하면 이후 초기화마다 되살아나고 프리미어리그 등록이 실패한다
+require_only_season() {
+  local others
+  others="$(other_matches 11 27)"
+  if [ "$others" != "0" ]; then
+    echo "라리가의 끝난 경기가 아닌 경기가 ${others}건 등록돼 저장하지 않습니다. 실행하는 동안 demo.sh나 reset.sh를 쓰지 마세요." >&2
+    exit 1
+  fi
+}
+
 WORK="$DIR/baseline.tmp"
 rm -rf "$WORK"
 mkdir -p "$WORK/actual" "$WORK/dump"
@@ -45,10 +56,11 @@ if [[ "$REGISTER_CODE" != 2* ]]; then
   exit 1
 fi
 
-step "기록이 모두 저장될 때까지 대기"
+step "기록이 모두 저장될 때까지 대기 (끝날 때까지 demo.sh나 reset.sh를 실행하지 마세요)"
 last=""
 changed=$SECONDS
 while :; do
+  require_only_season
   now="$(progress)"
   if [ "$now" != "$last" ]; then
     last="$now"
@@ -65,7 +77,9 @@ while :; do
   sleep 10
 done
 
-step "정답과 대조"
+step "등록과 수집을 멈추고 정답과 대조"
+"${COMPOSE[@]}" --profile app stop console-api event-collector
+require_only_season
 for table in match_result_team match_stats match_player_stats; do
   export_table "$table"
 done
@@ -78,6 +92,7 @@ step "덤프 저장"
 schema_versions > "$WORK/dump/versions.txt"
 rm -rf "$BASELINE"
 mv "$WORK/dump" "$BASELINE"
+start_apps
 
 echo "완료: $((SECONDS - START))초 걸림 ($BASELINE)"
 echo "infra/docker/reset.sh를 실행하면 시연 시작 상태가 됩니다."

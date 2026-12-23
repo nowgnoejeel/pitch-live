@@ -5,18 +5,24 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+REBUILD="infra/docker/prepare-baseline.sh로 만들 수 있습니다(약 9분, 지금 데이터는 지워집니다)"
+
 # 라리가 덤프를 쓸 수 없는 이유. 쓸 수 있으면 빈 문자열
 baseline_problem() {
   local file versions
   for file in pitchlive.dump hudl.dump versions.txt; do
     if [ ! -f "$BASELINE/$file" ]; then
-      echo "라리가 덤프가 없습니다 ($BASELINE/$file)"
+      echo "라리가 덤프가 없습니다 ($BASELINE/$file). $REBUILD"
       return
     fi
   done
   versions="$(schema_versions)" || return 1
+  if [[ "$versions" != *flyway_history_* ]]; then
+    echo "본 서비스 테이블이 아직 없습니다. 앱이 뜬 뒤 reset.sh를 다시 실행하면 라리가 기록이 복원됩니다"
+    return
+  fi
   if [ "$versions" != "$(cat "$BASELINE/versions.txt")" ]; then
-    echo "라리가 덤프를 만든 뒤 DB 스키마가 바뀌었습니다"
+    echo "라리가 덤프를 만든 뒤 DB 스키마가 바뀌었습니다. $REBUILD"
   fi
 }
 
@@ -44,7 +50,6 @@ esac
 
 echo "완료: $((SECONDS - START))초 걸림"
 if [ -n "$problem" ]; then
-  echo "주의: $problem. 라리가 기록 없이 시작했습니다." >&2
-  echo "  → infra/docker/prepare-baseline.sh를 실행하면 만들 수 있습니다(약 10분, 지금 데이터는 지워집니다)." >&2
+  echo "주의: 라리가 기록 없이 시작했습니다. $problem" >&2
 fi
 echo "bootRun으로 띄운 앱은 직접 재시작하세요."

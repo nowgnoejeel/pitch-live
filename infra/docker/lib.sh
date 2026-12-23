@@ -115,12 +115,22 @@ schema_versions() {
   echo "hudl $(ls "$DIR/../hudl/hasura/migrations/default" | sort -n | tail -1)"
 }
 
+# 두 DB에서 이 시즌의 끝난 경기가 아닌 경기 수: other_matches <대회> <시즌>
+other_matches() {
+  local pitch hudl
+  pitch="$(psql_pitch -Atc "SELECT count(*) FROM match WHERE (competition_id, season_id, play_status) IS DISTINCT FROM ($1, $2, 'Played')")" || return 1
+  hudl="$(psql_hudl -Atc "SELECT count(*) FROM live_match WHERE (competition_id, season_id, match_play_status) IS DISTINCT FROM ($1, $2, 'Played')")" || return 1
+  echo $((pitch + hudl))
+}
+
 # 시즌을 등록한다: register_season <대회> <시즌> <finished|scheduled>. HTTP 코드를 REGISTER_CODE에, 본문을 REGISTER_BODY에 남긴다
 register_season() {
   local deadline=$((SECONDS + 90)) out
   until curl -fs "$CONSOLE_URL/actuator/health" > /dev/null; do
     if [ "$SECONDS" -ge "$deadline" ]; then
       echo "console-api가 90초 안에 시작하지 않았습니다 ($CONSOLE_URL)" >&2
+      echo "  → 변환 파일(infra/hudl/event/matches-*.json)이 없으면 infra/hudl/event-converter에서 python3 convert.py를 실행하세요." >&2
+      echo "  → 로그: docker compose -f infra/docker/docker-compose.yml logs console-api" >&2
       return 1
     fi
     sleep 1
