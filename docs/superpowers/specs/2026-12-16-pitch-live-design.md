@@ -231,7 +231,7 @@ Hudl 구현 방식
   - REST: `GET /matches` → `{live[], scheduled[], finished[]}`(한 줄 = `{match, summary}`), `GET /matches/{id}` → `{match, feed, stats}`, 없는 id 404. feed·stats는 Redis 우선, 없으면 `match_result.snapshot`·`match_stats.stats`
   - 구역: feed 상태 LIVE·BREAK → LIVE, FINISHED → 종료, 그 밖·스냅샷 없음 → 예정(스냅샷 없이 `Played`면 종료). LIVE·예정은 킥오프 오름차순, 종료는 내림차순
   - SSE: `SseEmitter` 시간 제한 없음, 하트비트 주석 15초. 목록 이벤트 `summary`(경기별로 바뀔 때만), 상세 이벤트 `update`(MatchUpdate, SSE id = version)·`stats`. 이어 붙이기(스냅샷 version 이후만 적용, 빈 번호면 다시 받기)는 웹 몫
-  - 연결 격리 [결정 2026-12-23, v0.2.0]: 공용 스레드(리스너·통계 스케줄러·하트비트·종료)는 연결별 대기열에 넣기만 하고, 보낼 것이 있을 때만 뜨는 연결별 가상 스레드가 송신·종료를 한다. 갱신은 순서대로 보내되 64건(`pitchlive.sse.max-pending`) 넘게 밀리고 송신이 5초(`pitchlive.sse.stall-timeout`) 넘게 멈춘 연결(또는 1024건 밀린 연결)은 끊고, 통계는 최신 값만 남기며, 하트비트는 보낼 것이 있으면 생략한다. WebFlux와의 비교는 `2026-12-23-v0-2-0-design.md`
+  - 연결 격리 [결정 2026-12-23, v0.2.0]: 공용 스레드(리스너·통계 스케줄러·하트비트·종료)는 연결별 대기열에 넣기만 하고, 연결할 때 띄워 끝까지 쓰는 연결별 가상 스레드가 송신·종료를 한다(v0.2.2부터, 그 전에는 보낼 것이 있을 때마다 띄움). 갱신은 순서대로 보내되 64건(`pitchlive.sse.max-pending`) 넘게 밀리고 송신이 5초(`pitchlive.sse.stall-timeout`) 넘게 멈춘 연결(또는 1024건 밀린 연결)은 끊고, 통계는 최신 값만 남기며, 하트비트는 보낼 것이 있으면 생략한다. WebFlux와의 비교는 `2026-12-23-v0-2-0-design.md`
   - 통계 묶음: 경기별 직전 전송 1초 경과면 즉시, 아니면 최신 값만 보관해 직전 전송 + 1초에 전송(`finished` 포함), 낮은 version은 버림
   - 경로 분리: 두 토픽을 서로 다른 리스너 컨테이너로 소비, 통계 지연 전송은 전용 스케줄러(`stats-throttle-`), 하트비트는 Boot 기본 스케줄러. 그룹 `api`, 파티션 배정 시 끝으로 이동(재시작 시 지난 메시지 재전송 없음)
   - 표시: 응답의 xG는 소수 둘째 자리 HALF_UP(원본은 그대로)

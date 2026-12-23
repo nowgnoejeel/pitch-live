@@ -10,10 +10,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -93,7 +93,16 @@ class SseConnectionTests {
     }
 
     private SseConnection connection(SseEmitter emitter, int maxPending, Duration stallTimeout) {
-        return new SseConnection("경기 1", emitter, maxPending, stallTimeout, c -> closed.incrementAndGet());
+        var connection = new SseConnection("경기 1", emitter, maxPending, stallTimeout, c -> closed.incrementAndGet(),
+                Thread::startVirtualThread);
+        connection.start();
+        return connection;
+    }
+
+    /** start()를 부르지 않은 연결. 띄운 스레드를 threads에 모은다. */
+    private SseConnection unstarted(SseEmitter emitter, List<Thread> threads) {
+        return new SseConnection("경기 1", emitter, 64, Duration.ofHours(1), c -> closed.incrementAndGet(),
+                task -> threads.add(Thread.ofVirtual().start(task)));
     }
 
     /** 주석 한 줄(":값")짜리 메시지. */
@@ -131,7 +140,7 @@ class SseConnectionTests {
         for (int i = 1; i <= 5000; i++) {
             c.offerUpdate(msg("" + i));
             if (i % 50 == 0) {
-                // 대기열이 비어 송신 스레드가 끝나고 다시 뜨는 경우도 섞는다
+                // 대기열이 비어 송신 스레드가 잠들었다 깨어나는 경우도 섞는다
                 int offered = i;
                 await().pollInterval(Duration.ofMillis(1)).atMost(SOON).until(() -> acked.get() == offered);
             }
@@ -238,7 +247,7 @@ class SseConnectionTests {
 
         e.gate.countDown();
         await().atMost(SOON).until(() -> acked.get() == 2);
-        // 송신 스레드가 끝난 뒤에는 받아들인다. 끝나는 순간과 겹칠 수 있어 받아들일 때까지 넣는다
+        // 송신 스레드가 잠든 뒤에는 받아들인다. 잠드는 순간과 겹칠 수 있어 받아들일 때까지 넣는다
         await().atMost(SOON).until(() -> {
             c.offerPing(msg("idle"));
             return e.sent.contains(":idle");
@@ -373,7 +382,8 @@ class SseConnectionTests {
         var e = new RecordingEmitter(false);
         var c = new SseConnection("경기 1", e, 64, Duration.ofHours(1), x -> {
             throw new Error("테스트");
-        });
+        }, Thread::startVirtualThread);
+        c.start();
 
         c.offerUpdate(failing(new IllegalArgumentException("테스트")));
 
@@ -397,21 +407,65 @@ class SseConnectionTests {
     }
 
     @Test
-    void failedThreadStartIsRetriedOnNextMessage() {
-        var e = new RecordingEmitter(false);
-        var fail = new AtomicBoolean(true);
-        var c = new SseConnection("경기 1", e, 64, Duration.ofHours(1), x -> closed.incrementAndGet(), task -> {
-            if (fail.getAndSet(false)) {
-                throw new Error("테스트");
+    void threadEndsWithConnection() {
+        for (Consumer<SseConnection> end : List.<Consumer<SseConnection>>of(
+                SseConnection::close, SseConnection::detach)) {
+            var threads = new CopyOnWriteArrayList<Thread>();
+            var c = unstarted(new RecordingEmitter(false), threads);
+            c.start();
+            int before = acked.get();
+            for (int i = 1; i <= 3; i++) {
+                int expected = before + i;
+                c.offerUpdate(msg("" + i));
+                await().atMost(SOON).until(() -> acked.get() == expected);
             }
-            Thread.ofVirtual().start(task);
-        });
+            assertThat(threads).hasSize(1);
+            assertThat(threads.getFirst().isAlive()).isTrue();
 
-        c.offerUpdate(msg("1")); // 예외가 나가면 공용 스레드가 나머지 연결을 건너뛴다
+            end.accept(c);
+
+            await().atMost(SOON).until(() -> !threads.getFirst().isAlive());
+            assertThat(threads).hasSize(1);
+        }
+    }
+
+    @Test
+    void messagesBeforeStartAreSent() {
+        var e = new RecordingEmitter(false);
+        var c = unstarted(e, new CopyOnWriteArrayList<>());
+        c.offerUpdate(msg("1"));
         c.offerUpdate(msg("2"));
+
+        c.start();
 
         await().atMost(SOON).until(() -> acked.get() == 2);
         assertThat(e.sent).isEqualTo(lines(1, 2));
-        assertThat(closed).hasValue(0);
+    }
+
+    @Test
+    void closeBeforeStartCompletes() {
+        var e = new RecordingEmitter(false);
+        var threads = new CopyOnWriteArrayList<Thread>();
+        var c = unstarted(e, threads);
+        c.close();
+
+        c.start();
+
+        await().atMost(SOON).until(() -> e.completed.get() == 1 && !threads.getFirst().isAlive());
+        assertThat(closed).hasValue(1);
+    }
+
+    @Test
+    void removalFailureIsLoggedAndNotThrown(CapturedOutput output) {
+        var e = new RecordingEmitter(false);
+        var c = new SseConnection("경기 1", e, 64, Duration.ofHours(1), x -> {
+            throw new IllegalStateException("제거 실패");
+        }, Thread::startVirtualThread);
+        c.start();
+
+        c.close(); // 예외가 나가면 공용 스레드가 나머지 연결을 건너뛴다
+
+        await().atMost(SOON).until(() -> e.completed.get() == 1);
+        assertThat(output).contains("SSE 연결 정리 실패 (경기 1)").contains("제거 실패");
     }
 }
