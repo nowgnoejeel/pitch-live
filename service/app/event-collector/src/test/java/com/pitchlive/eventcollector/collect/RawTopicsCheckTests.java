@@ -3,7 +3,10 @@ package com.pitchlive.eventcollector.collect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
+import com.pitchlive.common.kafka.Topics;
 import java.time.Duration;
 import java.util.Map;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -66,5 +69,17 @@ class RawTopicsCheckTests {
     void existingTopicsPass() {
         admin.createOrModifyTopics(TopicBuilder.name("present").partitions(1).replicas(1).build());
         assertThatNoException().isThrownBy(() -> RawTopicsCheck.verify(admin, "present"));
+    }
+
+    /** 첫 구독 전에 Kafka가 멈춰도 구독과 발행을 시작할 수 있어야 한다 (B-53). */
+    @Test
+    void startLoadsProducerMetadata() {
+        admin.createOrModifyTopics(TopicBuilder.name(Topics.MATCH_EVENTS_RAW).partitions(1).replicas(1).build(),
+                TopicBuilder.name(Topics.LINEUPS_RAW).partitions(1).replicas(1).build());
+        RawEventPublisher publisher = mock(RawEventPublisher.class);
+
+        new RawTopicsCheck(admin, publisher).start();
+
+        verify(publisher).loadTopicMetadata();
     }
 }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.common.kafka.Topics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -100,6 +101,15 @@ class RawEventPublisherTests {
         publishAll();
 
         assertThat(meters.get("pitchlive.collector.receive.lag").timer().count()).isEqualTo(1);
+    }
+
+    /** 라인업은 구독보다 먼저 발행하므로 두 토픽 모두 있어야 구독이 막히지 않는다. */
+    @Test
+    void loadsMetadataOfBothRawTopics() {
+        publisher.loadTopicMetadata();
+
+        verify(kafka).partitionsFor(Topics.MATCH_EVENTS_RAW);
+        verify(kafka).partitionsFor(Topics.LINEUPS_RAW);
     }
 
     private static LiveMatchEvent event(int index) {

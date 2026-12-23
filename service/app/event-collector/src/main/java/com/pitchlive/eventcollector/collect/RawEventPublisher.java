@@ -82,9 +82,10 @@ public class RawEventPublisher {
                 json.writeValueAsString(lineup)), null);
     }
 
-    /** raw 이벤트 토픽 정보를 미리 읽는다. 있어야 Kafka가 멈춘 동안에도 발행을 버퍼에 쌓을 수 있다. 읽지 못하면 예외. */
+    /** 두 raw 토픽 정보를 미리 읽는다. 있어야 Kafka가 멈춘 동안에도 발행을 버퍼에 쌓을 수 있다. 읽지 못하면 예외. */
     public void loadTopicMetadata() {
         kafka.partitionsFor(Topics.MATCH_EVENTS_RAW);
+        kafka.partitionsFor(Topics.LINEUPS_RAW);
     }
 
     /** producer가 복구될 때까지 재시도하므로(delivery.timeout.ms), 비동기 실패는 다시 보내도 소용없는 경우다. */
