@@ -40,6 +40,7 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
   `import { chromium } from "/home/nowgnoejeel/.nvm/versions/node/v26.15.0/lib/node_modules/playwright/index.mjs";`
 - 스크린샷은 `.superpowers/screens/<단계>/`(git 제외)에 둔다.
 - 웹: http://localhost:3000 (데스크톱 1280px, 모바일 390px)
+- 같은 브라우저 컨텍스트에 실시간 화면은 5개까지만 연다(B-59). 더 필요하면 컨텍스트를 나눈다
 
 확인 항목:
 
