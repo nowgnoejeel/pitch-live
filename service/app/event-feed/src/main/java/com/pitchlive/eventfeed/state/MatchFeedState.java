@@ -98,9 +98,8 @@ public final class MatchFeedState {
         appliedPeriod = e.period();
         appliedIndex = e.index();
         String name = e.name();
-        if (finished() && ("half-start".equals(name) || "half-end".equals(name))) {
-            // 종료 뒤의 기간 경계는 기간 집합·시각에도 반영하지 않고 갱신 없이 버린다.
-            return List.of();
+        if (finished()) {
+            return applyAfterFinish(e);
         }
 
         initTeams(e);
@@ -164,6 +163,17 @@ public final class MatchFeedState {
         return out;
     }
 
+    /** 종료 뒤에는 카드만 타임라인에 더한다. 점수·시각·자리는 끝났을 때 그대로 둔다. */
+    private List<MatchUpdate> applyAfterFinish(LiveMatchEvent e) {
+        Optional<TimelineKind> card = EventClassifier.timelineKind(e).filter(MatchFeedState::isCard);
+        if (card.isEmpty()) {
+            return List.of();
+        }
+        TimelineEntry entry = entry(e, card.get());
+        timeline.add(entry);
+        return List.of(emit(UpdateKind.TIMELINE, entry, e.createdAt()));
+    }
+
     public List<MatchUpdate> applyLineup(MatchLineup l) {
         List<LineupPlayer> next = l.players() == null ? List.of() : List.copyOf(l.players());
         if (next.equals(players)) {
@@ -221,6 +231,10 @@ public final class MatchFeedState {
         subs.add(sub);
         return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(),
                 sub.applyTo(cur.onPitch()), List.copyOf(subs)));
+    }
+
+    private static boolean isCard(TimelineKind kind) {
+        return kind == TimelineKind.YELLOW_CARD || isSentOff(kind);
     }
 
     private static boolean isSentOff(TimelineKind kind) {
