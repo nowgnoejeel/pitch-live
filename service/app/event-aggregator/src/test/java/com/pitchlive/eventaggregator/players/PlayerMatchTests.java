@@ -94,6 +94,25 @@ class PlayerMatchTests {
                         tuple(2, false, true));
     }
 
+    /** 뇌진탕 임시 교체처럼 나갔다가 다시 들어온 선발 선수. */
+    @Test
+    void returningStarterStaysStarter() {
+        apply(starting(1), sub(1, 5, 20, 1, 2), sub(1, 6, 30, 2, 1), end(2, 94));
+
+        assertThat(player(1).starter()).isTrue();
+        assertThat(player(1).minutes()).isEqualTo(80);
+        assertThat(player(2).minutes()).isEqualTo(10);
+    }
+
+    /** 팀 통계와 같이 세 가지 카드만 센다. */
+    @Test
+    void unknownCardIsIgnored() {
+        apply(starting(1), card(1, 2, 30, 1, "blue-card"), end(2, 94));
+
+        assertThat(player(1)).extracting(PlayerTally::yellowCards, PlayerTally::redCards, PlayerTally::minutes)
+                .containsExactly(0, 0, 90);
+    }
+
     @Test
     void goalsAssistsAndShots() {
         apply(starting(1, 2),

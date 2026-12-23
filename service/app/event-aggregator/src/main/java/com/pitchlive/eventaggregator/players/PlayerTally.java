@@ -38,8 +38,9 @@ public record PlayerTally(
         return new PlayerTally(playerId, teamId, false, false, 0, 0, 0, 0, 0, 0, 0.0, 0, 0, null, 0, 0);
     }
 
+    /** 경기장에 들어온다. 선발 선수가 나갔다 다시 들어와도 선발로 남는다. */
     PlayerTally enter(int clock, boolean asStarter) {
-        return new PlayerTally(playerId, teamId, asStarter, true, minutes, goals, penaltyGoals, assists, shots,
+        return new PlayerTally(playerId, teamId, starter || asStarter, true, minutes, goals, penaltyGoals, assists, shots,
                 shotsOnTarget, xg, yellowCards, redCards, clock, appliedPeriod, appliedIndex);
     }
 

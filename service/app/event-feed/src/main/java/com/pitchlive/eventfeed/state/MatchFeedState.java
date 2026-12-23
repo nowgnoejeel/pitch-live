@@ -163,7 +163,10 @@ public final class MatchFeedState {
         return out;
     }
 
-    /** 종료 뒤에는 카드만 타임라인에 더한다. 점수·시각·자리는 끝났을 때 그대로 둔다. */
+    /**
+     * 종료 뒤에는 카드만 타임라인에 더한다. 점수·시각·자리는 끝났을 때 그대로 둔다.
+     * 퇴장이면 웹 라인업은 타임라인을 보고 그 선수를 뺀다.
+     */
     private List<MatchUpdate> applyAfterFinish(LiveMatchEvent e) {
         Optional<TimelineKind> card = EventClassifier.timelineKind(e).filter(MatchFeedState::isCard);
         if (card.isEmpty()) {

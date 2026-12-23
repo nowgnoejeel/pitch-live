@@ -152,7 +152,10 @@ public final class PlayerMatch {
         return "half-end".equals(e.name()) && e.nextPeriod() == null;
     }
 
+    /** 팀 통계(TeamTally)와 같은 카드만 센다. */
     private static boolean isCard(LiveMatchEvent e) {
-        return ("foul-committed".equals(e.name()) || "bad-behaviour".equals(e.name())) && e.card() != null;
+        return ("foul-committed".equals(e.name()) || "bad-behaviour".equals(e.name()))
+                && ("yellow-card".equals(e.card()) || "second-yellow".equals(e.card())
+                || "red-card".equals(e.card()));
     }
 }
