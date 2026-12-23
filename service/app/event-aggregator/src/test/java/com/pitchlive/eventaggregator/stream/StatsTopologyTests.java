@@ -80,16 +80,18 @@ class StatsTopologyTests {
     }
 
     @Test
-    void duplicatesProduceNoOutput() {
+    void onlyDuplicateOfLastEventRepeatsSameStats() {
         send(pass(1, 1));
         send(pass(2, 1));
-        output.readRecordsToList();
+        var before = output.readRecordsToList();
 
         send(pass(1, 1));
-        send(pass(2, 1));
-
         assertThat(output.isEmpty()).isTrue();
-        assertThat(sunk).hasSize(2);
+        send(pass(2, 1));
+
+        assertThat(output.readRecordsToList()).singleElement()
+                .satisfies(r -> assertThat(r.value()).isEqualTo(before.getLast().value()));
+        assertThat(sunk).hasSize(3);
     }
 
     @Test

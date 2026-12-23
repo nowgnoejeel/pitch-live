@@ -3,6 +3,7 @@ package com.pitchlive.eventaggregator.stats;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.stats.TeamStats;
 import com.pitchlive.eventaggregator.support.Events;
 import org.junit.jupiter.api.Test;
@@ -66,11 +67,48 @@ class MatchStatsStateTests {
         MatchStatsState before = s;
         for (int i = 3; i <= 5; i++) {
             s = s.apply(pass(1, i, 10).build());
-            assertThat(s.changed()).isFalse();
+            // 마지막 이벤트의 중복만 같은 통계를 한 번 더 내보낸다
+            assertThat(s.changed()).isEqualTo(i == 5);
         }
         assertThat(s.version()).isEqualTo(5);
         assertThat(s.teams()).isEqualTo(before.teams());
         assertThat(s.teams().get(0).passes()).isEqualTo(5);
+    }
+
+    /** 저장하기 전에 멈추면 더 오래된 이벤트부터 다시 처리한다. 그래도 마지막 통계가 다시 나가야 한다 (B-53). */
+    @Test
+    void replayFromOlderEventReemitsLastChange() {
+        LiveMatchEvent start = event(1, 1, "starting-xi").team(10, 20).build();
+        LiveMatchEvent p1 = pass(1, 2, 10).build();
+        LiveMatchEvent p2 = pass(1, 3, 10).build();
+        MatchStatsState before = MatchStatsState.empty().apply(start).apply(p1).apply(p2);
+
+        MatchStatsState older = before.apply(p1);
+        assertThat(older.changed()).isFalse();
+        MatchStatsState replayed = older.apply(p2);
+
+        assertThat(replayed.changed()).isTrue();
+        assertThat(replayed.toMessage()).isEqualTo(before.toMessage());
+    }
+
+    @Test
+    void replayedFinalEventReemitsFinalStats() {
+        LiveMatchEvent end = event(2, 2, "half-end").team(10, 20).build();
+        MatchStatsState before = MatchStatsState.empty().apply(pass(2, 1, 10).build()).apply(end);
+
+        MatchStatsState replayed = before.apply(end);
+
+        assertThat(replayed.changed()).isTrue();
+        assertThat(replayed.finished()).isTrue();
+        assertThat(replayed.toMessage()).isEqualTo(before.toMessage());
+    }
+
+    @Test
+    void replayedUnchangingEventStaysSilent() {
+        LiveMatchEvent carry = event(1, 2, "carry").team(10, 20).build();
+        MatchStatsState s = MatchStatsState.empty().apply(pass(1, 1, 10).build()).apply(carry);
+
+        assertThat(s.apply(carry).changed()).isFalse();
     }
 
     @Test

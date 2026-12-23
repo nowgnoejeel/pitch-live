@@ -212,10 +212,12 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         produce(p1);
         produce(p2);
         produce(ev(m, 1, 4, "pass").type("pass").outcome("complete").minute(2).build());
-        awaitStats(m, countBefore + 1);
+        // 마지막으로 반영한 p2의 중복은 같은 통계를 한 번 더 내보낸다
+        awaitStats(m, countBefore + 2);
 
         List<MatchStats> all = stats(m);
-        assertThat(all).hasSize(countBefore + 1);
+        assertThat(all).hasSize(countBefore + 2);
+        assertThat(all.stream().distinct()).hasSize(countBefore + 1);
         MatchStats last = all.get(all.size() - 1);
         assertThat(passes(last)).isEqualTo(3);
         assertThat(last.version()).isEqualTo(before.version() + 1);
@@ -243,10 +245,12 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         produce(p1);
         produce(p2);
         produce(ev(m, 1, 4, "pass").type("pass").outcome("complete").minute(2).build());
-        awaitStats(m, countBefore + 1);
+        // 마지막으로 반영한 p2의 중복은 같은 통계를 한 번 더 내보낸다
+        awaitStats(m, countBefore + 2);
 
         List<MatchStats> all = stats(m);
-        assertThat(all).hasSize(countBefore + 1);
+        assertThat(all).hasSize(countBefore + 2);
+        assertThat(all.stream().distinct()).hasSize(countBefore + 1);
         MatchStats last = all.get(all.size() - 1);
         assertThat(passes(last)).isEqualTo(3);
         assertThat(last.version()).isEqualTo(before.version() + 1);
