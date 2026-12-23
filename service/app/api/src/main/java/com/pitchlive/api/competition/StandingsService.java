@@ -33,7 +33,7 @@ public class StandingsService {
 
     private List<StandingRow> rows(Competition league) {
         // event-feed는 종료를 Redis에 먼저 쓰고 결과를 저장한다. DB를 먼저 읽으면 결과가 없는 경기는
-        // Redis에 반드시 최신 점수가 있어, 종료 직후에도 경기가 빠지거나 두 번 세어지지 않는다
+        // (Redis 데이터가 사라지지 않는 한) Redis에 최신 점수가 있어, 종료 직후에도 경기가 빠지거나 두 번 세어지지 않는다
         List<SeasonScore> scores = competitions.scores(league.key());
         Map<Integer, MatchSummary> summaries = snapshots.summaries(
                 scores.stream().filter(s -> !s.finished()).map(SeasonScore::matchId).toList());

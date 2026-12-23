@@ -118,6 +118,41 @@ class StandingsCalculatorTests {
         assertThat(order(4, HEAD_TO_HEAD)).containsExactly(3, 2, 1, 4);
     }
 
+    /** 시즌 중반에 가장 흔한 상황: 1과 2가 모두 6점이고 두 번째 맞대결은 아직 열리지 않았다. */
+    @Test
+    void headToHeadNeedsUnplayedMutualMatchesToo() {
+        finished(1, 2, 0, 1);
+        finished(2, 3, 1, 0);
+        finished(1, 3, 5, 0);
+        finished(3, 1, 0, 5);
+
+        assertThat(order(3, HEAD_TO_HEAD)).containsExactly(1, 2, 3);
+    }
+
+    /** 맞대결은 1승 1패, 상대 골득실은 2(+2), 전체 골득실은 1이 앞선다. */
+    @Test
+    void mutualGoalDifferenceBreaksEqualMutualPoints() {
+        finished(1, 2, 1, 0);
+        finished(2, 1, 3, 0);
+        finished(1, 3, 9, 0);
+        finished(2, 3, 1, 0);
+
+        assertThat(order(3, HEAD_TO_HEAD)).containsExactly(2, 1, 3);
+        assertThat(order(3, GOAL_DIFFERENCE)).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void rankWithoutLiveAlsoUsesHeadToHead() {
+        finished(1, 2, 0, 1);
+        finished(2, 1, 1, 0);
+        finished(1, 3, 5, 0);
+        finished(3, 1, 0, 5);
+        live(KICKOFF, 4, 5, 0, 0);
+
+        assertThat(table(5, HEAD_TO_HEAD)).filteredOn(r -> r.teamId() <= 2)
+                .extracting(StandingRow::rankWithoutLive).containsExactly(1, 2);
+    }
+
     @Test
     void earliestLiveMatchIsLinked() {
         live(KICKOFF.plusSeconds(60), 1, 2, 0, 0);
