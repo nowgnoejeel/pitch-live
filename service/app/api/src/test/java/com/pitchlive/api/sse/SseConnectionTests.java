@@ -15,9 +15,13 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** 연결 하나의 대기열·송신 스레드·종료 규칙(B-29). */
+@ExtendWith(OutputCaptureExtension.class)
 class SseConnectionTests {
 
     private static final Duration SOON = Duration.ofSeconds(1);
@@ -87,7 +91,7 @@ class SseConnectionTests {
     }
 
     private SseConnection connection(SseEmitter emitter, int maxPending, Duration stallTimeout) {
-        return new SseConnection(emitter, maxPending, stallTimeout, c -> closed.incrementAndGet());
+        return new SseConnection("경기 1", emitter, maxPending, stallTimeout, c -> closed.incrementAndGet());
     }
 
     /** 주석 한 줄(":값")짜리 메시지. */
@@ -118,7 +122,7 @@ class SseConnectionTests {
     }
 
     @Test
-    void concurrentOffersKeepOrder() {
+    void offersDuringSendKeepOrder() {
         var e = new RecordingEmitter(false);
         var c = connection(e, 64);
 
@@ -285,5 +289,33 @@ class SseConnectionTests {
         await().during(Duration.ofMillis(200)).atMost(SOON).until(() -> e.attempts.get() == 1);
         assertThat(closed).hasValue(1);
         assertThat(acked).hasValue(0);
+    }
+
+    @Test
+    void errorDuringSendClosesConnection(CapturedOutput output) {
+        var e = new RecordingEmitter(false);
+        var c = connection(e, 64);
+
+        c.offerUpdate(new Message(() -> {
+            throw new OutOfMemoryError("테스트");
+        }, () -> { }));
+
+        await().atMost(SOON).until(() -> e.failed.get() == 1);
+        assertThat(closed).hasValue(1);
+        assertThat(output).contains("SSE 송신 실패 (경기 1)");
+    }
+
+    @Test
+    void overflowLogNamesConnection(CapturedOutput output) {
+        var e = new RecordingEmitter(true);
+        var c = connection(e, 1, Duration.ZERO);
+        c.offerUpdate(msg("1"));
+        awaitInSend(e);
+        c.offerUpdate(msg("2"));
+        c.offerUpdate(msg("3"));
+        e.gate.countDown();
+
+        assertThat(closed).hasValue(1);
+        assertThat(output).contains("SSE 갱신이 1건 밀려 연결을 끊습니다 (경기 1)");
     }
 }
