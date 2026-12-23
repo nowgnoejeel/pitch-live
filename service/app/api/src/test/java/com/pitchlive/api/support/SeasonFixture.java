@@ -1,0 +1,71 @@
+package com.pitchlive.api.support;
+
+import com.pitchlive.common.feed.FeedRedisKeys;
+import com.pitchlive.common.feed.MatchSnapshot;
+import com.pitchlive.common.feed.MatchStatus;
+import com.pitchlive.common.feed.MatchSummary;
+import com.pitchlive.common.feed.TeamScore;
+import java.util.List;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 시즌 경기를 수집기와 event-feed가 저장하는 모양으로 넣는다. 팀 이름은 `T<id>`다. */
+public class SeasonFixture {
+
+    private final JdbcClient jdbc;
+    private final StringRedisTemplate redis;
+    private final JsonMapper mapper;
+
+    public SeasonFixture(JdbcClient jdbc, StringRedisTemplate redis, JsonMapper mapper) {
+        this.jdbc = jdbc;
+        this.redis = redis;
+        this.mapper = mapper;
+    }
+
+    public void clear() {
+        List<Integer> ids = jdbc.sql("select match_id from match").query(Integer.class).list();
+        ids.forEach(id -> redis.delete(FeedRedisKeys.match(id)));
+        jdbc.sql("delete from match_result_team").update();
+        jdbc.sql("delete from match_result").update();
+        jdbc.sql("delete from match_stats").update();
+        jdbc.sql("delete from match").update();
+    }
+
+    public void match(int competitionId, int seasonId, int week, int id, String kickoff, int home, int away) {
+        jdbc.sql("""
+                insert into match (match_id, competition_id, season_id, match_week, match_name, home_team_id,
+                    home_team_name, away_team_id, away_team_name, kickoff_at, play_status, updated_at)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz, 'Scheduled', now())
+                """)
+                .params(id, competitionId, seasonId, week, "M" + id, home, "T" + home, away, "T" + away, kickoff)
+                .update();
+    }
+
+    /** Redis 스냅샷. */
+    public void feed(int id, MatchStatus status, int homeScore, int awayScore) {
+        redis.opsForValue().set(FeedRedisKeys.match(id), snapshot(id, status, homeScore, awayScore));
+    }
+
+    /** 종료 때 저장하는 결과. */
+    public void result(int id, int homeScore, int awayScore) {
+        jdbc.sql("insert into match_result (match_id, finished_at, snapshot) values (?, now(), ?::jsonb)")
+                .params(id, snapshot(id, MatchStatus.FINISHED, homeScore, awayScore)).update();
+        List<Integer> teams = teams(id);
+        jdbc.sql("insert into match_result_team values (?, ?, ?, 0), (?, ?, ?, 0)")
+                .params(id, teams.get(0), homeScore, id, teams.get(1), awayScore).update();
+    }
+
+    private List<Integer> teams(int id) {
+        return jdbc.sql("select home_team_id, away_team_id from match where match_id = ?").param(id)
+                .query((rs, n) -> List.of(rs.getInt(1), rs.getInt(2))).single();
+    }
+
+    private String snapshot(int id, MatchStatus status, int homeScore, int awayScore) {
+        List<Integer> teams = teams(id);
+        var summary = new MatchSummary(id, status, 1, 10, 0, List.of(
+                new TeamScore(teams.get(0), homeScore, 0), new TeamScore(teams.get(1), awayScore, 0)));
+        return mapper.writeValueAsString(
+                new MatchSnapshot(id, 1, summary, List.of(), List.of(), List.of(), 1, 1));
+    }
+}

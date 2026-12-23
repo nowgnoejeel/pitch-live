@@ -1,7 +1,8 @@
 package com.pitchlive.api.match;
 
+import com.pitchlive.api.competition.SeasonKey;
 import com.pitchlive.api.display.StatsDisplay;
-import com.pitchlive.api.read.FinishedMatch;
+import com.pitchlive.api.read.SavedMatch;
 import com.pitchlive.api.read.MatchInfo;
 import com.pitchlive.api.read.MatchRepository;
 import com.pitchlive.api.read.SnapshotReader;
@@ -38,7 +39,7 @@ public class MatchQueryService {
     public MatchList list() {
         // 결과 없는 경기를 먼저 읽는다: 두 조회 사이에 끝난 경기가 양쪽에서 빠지지 않고 겹치기만 한다
         List<MatchInfo> withoutResult = matches.findWithoutResult();
-        List<FinishedMatch> recentFinished = matches.findRecentFinished(SECTION_LIMIT);
+        List<SavedMatch> recentFinished = matches.findRecentFinished(SECTION_LIMIT);
         Set<Integer> saved = recentFinished.stream().map(f -> f.match().matchId()).collect(Collectors.toSet());
         Map<Integer, MatchSummary> summaries =
                 snapshots.summaries(withoutResult.stream().map(MatchInfo::matchId).toList());
@@ -62,6 +63,17 @@ public class MatchQueryService {
         scheduled.sort(BY_KICKOFF);
         finished.sort(BY_KICKOFF.reversed());
         return new MatchList(live, first(scheduled), first(finished));
+    }
+
+    /** 시즌 일정. 끝난 경기는 저장된 결과, 나머지는 Redis의 요약을 붙인다. week가 null이면 전체. */
+    public List<MatchRow> season(SeasonKey season, Integer week) {
+        List<SavedMatch> rows = matches.findSeason(season, week);
+        Map<Integer, MatchSummary> summaries = snapshots.summaries(
+                rows.stream().filter(r -> r.summary() == null).map(r -> r.match().matchId()).toList());
+        return rows.stream()
+                .map(r -> new MatchRow(r.match(),
+                        r.summary() != null ? r.summary() : summaries.get(r.match().matchId())))
+                .toList();
     }
 
     private static List<MatchRow> first(List<MatchRow> rows) {

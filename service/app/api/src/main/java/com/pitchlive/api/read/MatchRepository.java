@@ -1,8 +1,10 @@
 package com.pitchlive.api.read;
 
+import com.pitchlive.api.competition.SeasonKey;
 import com.pitchlive.common.feed.MatchSummary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -42,7 +44,7 @@ public class MatchRepository {
     }
 
     /** 결과가 저장된 경기를 최근 것부터. 스냅샷은 크므로 경기를 고른 뒤에 요약만 꺼낸다. */
-    public List<FinishedMatch> findRecentFinished(int limit) {
+    public List<SavedMatch> findRecentFinished(int limit) {
         return jdbc.sql("with recent as materialized (select " + COLUMNS + FROM + """
                         where exists (select 1 from match_result r where r.match_id = m.match_id)
                         order by m.kickoff_at desc, m.match_id desc limit ?)
@@ -51,9 +53,28 @@ public class MatchRepository {
                         order by recent.kickoff_at desc, recent.match_id desc
                         """)
                 .param(limit)
-                .query((rs, n) -> new FinishedMatch(map(rs),
-                        mapper.readValue(rs.getString("summary"), MatchSummary.class)))
+                .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
                 .list();
+    }
+
+    /** 시즌의 경기를 킥오프 순으로. week가 null이면 전체. 결과 유무를 한 문장으로 읽어 경기가 빠지거나 겹치지 않는다. */
+    public List<SavedMatch> findSeason(SeasonKey season, Integer week) {
+        return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """
+                        left join match_result r on r.match_id = m.match_id
+                        where m.competition_id = :competitionId and m.season_id = :seasonId
+                          and (:week::integer is null or m.match_week = :week)
+                        order by m.kickoff_at, m.match_id
+                        """)
+                .param("competitionId", season.competitionId())
+                .param("seasonId", season.seasonId())
+                .param("week", week, Types.INTEGER)
+                .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
+                .list();
+    }
+
+    private MatchSummary summary(ResultSet rs) throws SQLException {
+        String json = rs.getString("summary");
+        return json == null ? null : mapper.readValue(json, MatchSummary.class);
     }
 
     public Optional<MatchInfo> findById(int matchId) {
