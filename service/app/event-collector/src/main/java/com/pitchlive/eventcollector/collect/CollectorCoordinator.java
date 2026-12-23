@@ -7,6 +7,7 @@ import com.pitchlive.eventcollector.hudl.HudlProperties;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,9 @@ import org.springframework.stereotype.Component;
 public class CollectorCoordinator {
 
     private static final Logger log = LoggerFactory.getLogger(CollectorCoordinator.class);
+
+    /** 발행을 시작하지 못한 이벤트를 다시 보내기까지의 간격. */
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(1);
 
     private final HudlClient hudl;
 
@@ -97,14 +101,20 @@ public class CollectorCoordinator {
         return collections.size();
     }
 
-    /** 라인업을 먼저 발행하고 이벤트 구독을 연다. 라인업 조회가 실패하면 다음 주기에 다시 시도한다. */
+    /** 라인업을 읽고 이벤트 구독을 연다. 발행은 라인업부터 송신 스레드가 한다. 라인업 조회가 실패하면 다음 주기에 다시 시도한다. */
     private void subscribe(int matchId) {
         // 읽지 못하면 구독하지 않고 다음 주기에 다시 시도한다
         publisher.loadTopicMetadata();
-        publisher.publishLineup(new MatchLineup(matchId, hudl.fetchLineup(matchId)));
-        MatchCollection collection = new MatchCollection(matchId);
-        collection.attach(hudl.subscribeEvents(matchId, properties.eventWindow(),
-                window -> sendAll(collection, window)));
+        var lineup = new MatchLineup(matchId, hudl.fetchLineup(matchId));
+        MatchCollection collection = new MatchCollection(matchId, RETRY_DELAY);
+        collection.start(() -> publisher.publishLineup(lineup), events -> publisher.publishEvents(matchId, events));
+        try {
+            collection.attach(hudl.subscribeEvents(matchId, properties.eventWindow(),
+                    window -> receive(collection, window)));
+        } catch (RuntimeException e) {
+            collection.close(); // 송신 스레드가 남지 않게
+            throw e;
+        }
         collections.put(matchId, collection);
         if (closing) {
             // closeAll과 겹친 경우: closeAll이 이 구독을 보지 못했을 수 있다
@@ -115,22 +125,12 @@ public class CollectorCoordinator {
         log.info("구독 시작 (match_id={}, 구독 {}개)", matchId, collections.size());
     }
 
-    /**
-     * 창의 새 이벤트와 앞서 못 보낸 이벤트를 발행한다. 남은 것이 없으면 true.
-     * 예외가 구독 쪽으로 나가면 구독이 끝나므로 여기서 삼키고 로그만 남긴다.
-     */
-    private boolean sendAll(MatchCollection collection, List<LiveMatchEvent> window) {
-        Instant collectedAt = Instant.now();
+    /** 창을 받아 둔다. 예외가 구독 쪽으로 나가면 구독이 끝나므로 여기서 삼키고 로그만 남긴다. */
+    private static void receive(MatchCollection collection, List<LiveMatchEvent> window) {
         try {
-            int unsent = collection.send(window,
-                    events -> publisher.publishEvents(collection.matchId(), events, collectedAt));
-            if (unsent > 0) {
-                log.warn("이벤트 {}개를 보내지 못해 보관함 (match_id={})", unsent, collection.matchId());
-            }
-            return unsent == 0;
+            collection.receive(window, Instant.now());
         } catch (RuntimeException e) {
-            log.error("이벤트 발행 실패 (match_id={}): {}", collection.matchId(), e.toString());
-            return false;
+            log.error("이벤트 창 처리 실패 (match_id={}): {}", collection.matchId(), e.toString());
         }
     }
 
@@ -147,15 +147,15 @@ public class CollectorCoordinator {
     }
 
     /**
-     * 유예 뒤 못 보낸 이벤트를 마저 보내고 구독을 닫는다(B-60).
-     * 이벤트가 남았거나 유예 안에 창이 왔으면 구독을 둔 채 유예마다 다시 확인한다.
+     * 유예 뒤 받은 이벤트를 모두 보냈으면 구독을 닫는다(B-60).
+     * 못 보낸 이벤트가 있으면 구독을 둔 채 유예마다 다시 확인한다.
      */
     private void scheduleCloseWhenSent(MatchCollection collection) {
         scheduler.schedule(() -> {
             if (closing) {
                 return;
             }
-            if (!sendAll(collection, List.of()) || !collection.quietFor(properties.closeGrace())) {
+            if (!collection.allSent()) {
                 scheduleCloseWhenSent(collection);
                 return;
             }

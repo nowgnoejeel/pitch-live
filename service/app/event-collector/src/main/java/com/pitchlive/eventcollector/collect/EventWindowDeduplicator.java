@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * 경기 하나의 구독 창(최신 100개)에서 처음 보는 이벤트만 골라낸다.
- * 한 구독의 신호는 직렬로 오므로 스레드 안전하지 않다. 경기 종료 시 버린다.
+ * 스레드 안전하지 않다. 경기 종료 시 버린다.
  */
 public class EventWindowDeduplicator {
 
