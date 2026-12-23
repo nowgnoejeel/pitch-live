@@ -5,6 +5,11 @@ spring:
     url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
     username: pitchlive
     password: pitchlive
+    hikari:
+      # DB가 멈췄을 때 재시도·경고 로그·종료가 늦어지지 않게 짧게 기다린다 (기본 30초·5초, B-61). 실패하면 다시 시도한다
+      connection-timeout: 3000
+      # connection-timeout보다 짧아야 한다
+      validation-timeout: 2000
   flyway:
     # 앱마다 자기 history 테이블을 쓴다 (여러 앱이 한 DB 공유)
     table: flyway_history_event_aggregator
@@ -34,6 +39,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: 6379
+      # Redis가 멈췄을 때 재시도·경고 로그·종료가 늦어지지 않게 짧게 기다린다 (기본 60초·10초, B-61). 실패하면 다시 시도한다
+      timeout: 2s
+      connect-timeout: 2s
 
 server:
   port: 8084

@@ -35,8 +35,10 @@ public class FeedService {
     private final Map<Integer, MatchFeedState> states = new HashMap<>();
 
     /**
-     * 진행 중인 경기에서 마지막으로 저장했거나 Redis에서 되살린 스냅샷과 갱신. 처리에 실패해도 버리지 않는다.
+     * 경기마다 마지막으로 저장했거나 Redis에서 되살린 스냅샷과 갱신. 처리에 실패해도 버리지 않는다.
      * 처리 실패와 Redis 데이터 소실이 겹쳐도 빈 상태에서 다시 시작하지 않게 한다 (B-54).
+     * 끝난 경기도 남긴다: 마지막 half-end는 팀마다 하나씩 와서, 두 번째 전에 Redis가 비면 0:0으로 다시 끝난다 (B-62).
+     * 경기당 약 16KB다.
      */
     private final Map<Integer, Saved> lastSaved = new HashMap<>();
 
@@ -80,7 +82,6 @@ public class FeedService {
             // 메모리 상태는 비우고 워터마크는 Redis 스냅샷에서 복원하므로 해롭지 않다.
             if (state.finished()) {
                 states.remove(matchId);
-                lastSaved.remove(matchId);
             }
         } catch (RuntimeException e) {
             // 저장되지 않은 변경이 메모리에 남으면 재시도가 이벤트를 중복으로 보고 버린다
@@ -137,10 +138,5 @@ public class FeedService {
     void forget(int matchId) {
         states.remove(matchId);
         lastSaved.remove(matchId);
-    }
-
-    /** 마지막 저장 상태를 들고 있는 경기 수 (테스트 전용). */
-    int savedCount() {
-        return lastSaved.size();
     }
 }

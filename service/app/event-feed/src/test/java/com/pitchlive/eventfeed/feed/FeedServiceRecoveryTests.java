@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -42,6 +43,9 @@ class FeedServiceRecoveryTests {
     /** next_period가 없으므로 경기 종료. */
     private static final LiveMatchEvent FINAL_WHISTLE =
             event(1, 90, "half-end").team(10, 20).minute(45).build();
+    /** 마지막 half-end는 팀마다 하나씩 온다. */
+    private static final LiveMatchEvent SECOND_FINAL_WHISTLE =
+            event(1, 91, "half-end").team(20, 10).minute(45).build();
 
     /** Redis 대신 메모리에 저장한다. 앱이 재시작돼도 남는 상태를 나타낸다. */
     private static class InMemoryStore extends SnapshotStore {
@@ -303,14 +307,35 @@ class FeedServiceRecoveryTests {
         assertGoalKeptAfterRedisLoss();
     }
 
+    /** 두 half-end 사이에 Redis 데이터가 사라져도 최종 점수를 유지한다 (B-62). */
     @Test
-    void finishedMatchIsDroppedFromMemory() {
+    void redisLossBetweenFinalHalfEndsKeepsResult() {
         service.onEvent(HALF_START);
-        assertThat(service.savedCount()).isEqualTo(1);
-
+        service.onEvent(GOAL);
         service.onEvent(FINAL_WHISTLE);
+        MatchSnapshot finalSnapshot = store.snapshots.get(MATCH);
+        store.snapshots.clear();
+        store.pending.clear();
 
-        assertThat(service.savedCount()).isZero();
+        service.onEvent(SECOND_FINAL_WHISTLE);
+
+        assertThat(store.snapshots.get(MATCH)).isEqualTo(finalSnapshot);
+        assertThat(store.loadPending(MATCH)).isEmpty();
+        published(3); // 새 갱신 없음
+        ArgumentCaptor<MatchSnapshot> saved = ArgumentCaptor.captor();
+        verify(results, atLeastOnce()).save(saved.capture(), any());
+        assertThat(saved.getAllValues()).containsOnly(finalSnapshot);
+    }
+
+    @Test
+    void secondFinalHalfEndIsSilent() {
+        service.onEvent(HALF_START);
+        service.onEvent(FINAL_WHISTLE);
+        service.onEvent(SECOND_FINAL_WHISTLE);
+
+        published(2);
+        verify(publisher, never()).republish(anyList());
+        verify(results, times(1)).save(any(), any());
     }
 
     /** outbox가 없던 버전에서 저장한 스냅샷. */

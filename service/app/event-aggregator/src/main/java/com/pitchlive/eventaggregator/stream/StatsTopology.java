@@ -16,7 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
-/** raw 이벤트를 match_id별로 집계해 바뀐 통계만 싱크와 토픽으로 내보내는 토폴로지. */
+/**
+ * raw 이벤트를 match_id별로 집계해 바뀐 통계만 싱크와 토픽으로 내보내는 토폴로지.
+ * 통계를 마지막으로 바꾼 이벤트가 다시 오면 같은 통계를 한 번 더 내보낸다({@link MatchStatsState}).
+ */
 public final class StatsTopology {
 
     public static final String STORE = "match-stats-store";
