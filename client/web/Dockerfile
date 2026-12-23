@@ -7,9 +7,6 @@ RUN npm ci
 
 FROM node:26.15.1-alpine AS build
 WORKDIR /app
-# 브라우저가 직접 연결할 api 주소. 빌드 때 번들에 들어간다.
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

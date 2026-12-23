@@ -1,8 +1,23 @@
 import type { MatchDetail, MatchList } from "./types";
 
-/** 빌드 때 번들에 들어간다. 브라우저가 api에 직접 연결한다. */
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+/**
+ * api 주소. 빌드 변수가 있으면 그 값, 웹을 직접 연 주소(localhost:3000)면 api에 바로 연결한다.
+ * 그 밖에는 프록시(Caddy)가 같은 주소의 /api로 이어 주므로 도메인이 바뀌어도 다시 빌드하지 않는다.
+ */
+export function resolveApiBaseUrl(
+  configured: string | undefined,
+  origin: string | undefined,
+): string {
+  if (configured) {
+    return configured;
+  }
+  return origin === "http://localhost:3000" ? "http://localhost:8080" : "/api";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(
+  process.env.NEXT_PUBLIC_API_BASE_URL,
+  globalThis.location?.origin,
+);
 
 export async function fetchMatchList(): Promise<MatchList> {
   const res = await fetch(`${API_BASE_URL}/matches`, { cache: "no-store" });

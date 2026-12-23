@@ -218,8 +218,6 @@ services:
     profiles: [app]
     build:
       context: ../../client/web
-      args:
-        NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
     ports:
       - "3000:3000"
     # restart 정책은 다른 앱처럼 지정하지 않는다(기본 no)
