@@ -49,6 +49,9 @@ class MatchResultRepositoryTests extends FeedIntegrationTest {
         assertThat(jdbc.sql("SELECT count(*) FROM match_result_team WHERE match_id = 102").query(Integer.class).single()).isEqualTo(2);
         assertThat(jdbc.sql("SELECT score FROM match_result_team WHERE match_id = 102 AND team_id = 10")
                 .query(Integer.class).single()).isEqualTo(2);
+        // 다시 저장해도 종료 시각은 처음 값이다 (B-54)
+        assertThat(jdbc.sql("SELECT finished_at = '2026-12-17T12:00:00Z'::timestamptz FROM match_result WHERE match_id = 102")
+                .query(Boolean.class).single()).isTrue();
     }
 
     @Test
