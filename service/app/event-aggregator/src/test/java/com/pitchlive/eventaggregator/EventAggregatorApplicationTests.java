@@ -55,7 +55,10 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
     void streamsWaitsOutOutages() {
         var config = streamsFactory.getStreamsConfiguration();
         assertThat(String.valueOf(config.get("max.poll.interval.ms"))).isEqualTo("2147483647");
-        assertThat(String.valueOf(config.get("task.timeout.ms"))).isEqualTo("9223372036854775807");
+        long taskTimeout = Long.parseLong(String.valueOf(config.get("task.timeout.ms")));
+        assertThat(taskTimeout).isGreaterThanOrEqualTo(Integer.MAX_VALUE);
+        // Streams는 현재 시각에 이 값을 더해 기한을 잡는다. 넘쳐서 음수가 되면 두 번째 시간 초과에서 바로 멈춘다
+        assertThat(System.currentTimeMillis() + taskTimeout).isPositive();
         assertThat(String.valueOf(config.get("producer.delivery.timeout.ms"))).isEqualTo("2147483647");
     }
 
