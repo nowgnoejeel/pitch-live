@@ -3,12 +3,16 @@ package com.pitchlive.eventaggregator.stream;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
+import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.common.stats.MatchStats;
+import com.pitchlive.eventaggregator.store.PlayerStatsRepository;
 import com.pitchlive.eventaggregator.store.StatsSnapshotStore;
 import com.pitchlive.eventaggregator.support.AggregatorIntegrationTest;
 import com.pitchlive.eventaggregator.support.Events;
@@ -36,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -90,6 +95,9 @@ class StatsFlowTests extends AggregatorIntegrationTest {
 
     @MockitoSpyBean
     StatsSnapshotStore snapshots;
+
+    @MockitoSpyBean
+    PlayerStatsRepository players;
 
     @Autowired
     StringRedisTemplate redis;
@@ -196,6 +204,44 @@ class StatsFlowTests extends AggregatorIntegrationTest {
     }
 
     @Test
+    void savesPlayersAtFinish() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        produce(ev(m, 1, 1, "starting-xi").minute(0).lineup(List.of(new LineupSlot("goalkeeper", 7))).build());
+        produce(ev(m, 2, 1, "pass").player(7).outcome("complete").assist().minute(50).build());
+        produce(ev(m, 2, 2, "half-end").minute(90).build());
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(
+                jdbc.sql("SELECT player_id, minutes, assists FROM match_player_stats WHERE match_id = :m")
+                        .param("m", m).query().listOfRows())
+                .containsExactly(Map.of("player_id", 7, "minutes", 90, "assists", 1)));
+    }
+
+    private List<Map<String, Object>> playerMinutes(int matchId) {
+        return jdbc.sql("SELECT player_id, minutes FROM match_player_stats WHERE match_id = :m")
+                .param("m", matchId).query().listOfRows();
+    }
+
+    @Test
+    void playersAreSavedAfterDatabaseOutage() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        AtomicInteger failures = new AtomicInteger();
+        doAnswer(call -> {
+            if (failures.getAndIncrement() < 2) {
+                throw new DataAccessResourceFailureException("테스트 장애");
+            }
+            return call.callRealMethod();
+        }).when(players).save(eq(m), anyList());
+
+        produce(ev(m, 1, 1, "starting-xi").minute(0).lineup(List.of(new LineupSlot("goalkeeper", 7))).build());
+        produce(ev(m, 2, 2, "half-end").minute(90).build());
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(playerMinutes(m))
+                .containsExactly(Map.of("player_id", 7, "minutes", 90)));
+        assertThat(failures).hasValue(3);
+        assertThat(streams.getKafkaStreams().state()).isEqualTo(KafkaStreams.State.RUNNING);
+    }
+
+    @Test
     void redisOutageRecoversWithoutRestart() {
         int m = NEXT_MATCH_ID.incrementAndGet();
         AtomicInteger failures = new AtomicInteger();
@@ -251,7 +297,7 @@ class StatsFlowTests extends AggregatorIntegrationTest {
     @Test
     void restoresFromChangelogAfterRestartWithEmptyStateDir() {
         int m = NEXT_MATCH_ID.incrementAndGet();
-        produce(ev(m, 1, 1, "half-start").minute(0).build());
+        produce(ev(m, 1, 1, "starting-xi").minute(0).lineup(List.of(new LineupSlot("goalkeeper", 7))).build());
         LiveMatchEvent p1 = ev(m, 1, 2, "pass").type("pass").outcome("complete").minute(1).build();
         LiveMatchEvent p2 = ev(m, 1, 3, "pass").type("pass").outcome("complete").minute(1).build();
         produce(p1);
@@ -279,6 +325,11 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         MatchStats last = all.get(all.size() - 1);
         assertThat(passes(last)).isEqualTo(3);
         assertThat(last.version()).isEqualTo(before.version() + 1);
+
+        // 선수 기록도 재시작 전의 선발을 기억한다
+        produce(ev(m, 2, 1, "half-end").minute(90).build());
+        await().atMost(WAIT).untilAsserted(() -> assertThat(playerMinutes(m))
+                .containsExactly(Map.of("player_id", 7, "minutes", 90)));
     }
 
     @Test

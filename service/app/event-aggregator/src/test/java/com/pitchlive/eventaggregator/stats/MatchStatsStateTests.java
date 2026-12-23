@@ -161,6 +161,39 @@ class MatchStatsStateTests {
         assertThat(later.finished()).isTrue();
     }
 
+    private static MatchStatsState finishedState() {
+        return MatchStatsState.empty().apply(pass(2, 1, 10).build())
+                .apply(event(2, 2, "half-end").team(10, 20).build())
+                .apply(event(2, 3, "half-end").team(20, 10).build());
+    }
+
+    @Test
+    void cardAfterFinishIsCounted() {
+        MatchStatsState before = finishedState();
+        LiveMatchEvent card = event(2, 4, "bad-behaviour").team(20, 10).card("yellow-card").build();
+
+        MatchStatsState s = before.apply(card);
+
+        assertThat(s.changed()).isTrue();
+        assertThat(s.finished()).isTrue();
+        assertThat(s.version()).isEqualTo(before.version() + 1);
+        assertThat(s.toMessage().teams()).extracting(TeamStats::yellowCards).containsExactly(0, 1);
+        // 저장 전에 멈춰 카드가 다시 와도 한 번만 세고 같은 통계를 내보낸다
+        MatchStatsState replayed = s.apply(card);
+        assertThat(replayed.changed()).isTrue();
+        assertThat(replayed.toMessage()).isEqualTo(s.toMessage());
+    }
+
+    @Test
+    void otherEventsAfterFinishAreIgnored() {
+        MatchStatsState before = finishedState();
+
+        MatchStatsState s = before.apply(pass(2, 4, 10).build());
+
+        assertThat(s.changed()).isFalse();
+        assertThat(s.toMessage()).isEqualTo(before.toMessage());
+    }
+
     @Test
     void breakIsNotFinish() {
         MatchStatsState s = MatchStatsState.empty().apply(pass(1, 1, 10).build())

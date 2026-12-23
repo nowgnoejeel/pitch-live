@@ -28,6 +28,7 @@ public final class Events {
     private int matchId = 1;
     private String formation;
     private List<LineupSlot> lineup;
+    private Boolean assist;
 
     private Events(int period, int index, String name) {
         this.period = period;
@@ -106,10 +107,15 @@ public final class Events {
         return this;
     }
 
+    public Events assist() {
+        this.assist = true;
+        return this;
+    }
+
     public LiveMatchEvent build() {
         return new LiveMatchEvent(new UUID(period, index), matchId, period, index, minute, second, null, nextPeriod,
                 name, type, outcome, teamId, oppositionId, playerId, null, replacementId, card, null, null, null,
-                goalFor, goalAgainst, xg, null, null, null, null, null, formation, lineup,
+                goalFor, goalAgainst, xg, null, null, null, null, null, formation, lineup, assist,
                 OffsetDateTime.parse("2026-12-17T00:00:00Z").plusSeconds(index));
     }
 }

@@ -140,6 +140,7 @@ class GraphqlHudlClientTests {
                 assertThat(e.teamId()).isEqualTo(10);
                 assertThat(e.formation()).isEqualTo("433");
                 assertThat(e.lineup()).containsExactly(new LineupSlot("Goalkeeper", 101));
+                assertThat(e.assist()).isTrue();
                 assertThat(e.createdAt()).isNotNull();
             });
         }
@@ -256,9 +257,9 @@ class GraphqlHudlClientTests {
         UUID id = UUID.randomUUID();
         hudl.sql("""
                 INSERT INTO live_match_event (id, match_id, period, "index", minute, second, "timestamp", name,
-                    team_id, formation, lineup, created_at)
+                    team_id, formation, lineup, assist, created_at)
                 VALUES (:id, :matchId, :period, :index, 0, :index, CAST(:timestamp AS time), 'Starting XI', 10, '433',
-                    CAST('[{"position":"Goalkeeper","player_id":101}]' AS jsonb), now())
+                    CAST('[{"position":"Goalkeeper","player_id":101}]' AS jsonb), true, now())
                 """)
                 .param("id", id)
                 .param("matchId", matchId)

@@ -13,7 +13,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 
 /**
  * 한 경기의 통계 집계 상태(Streams 상태 저장소 값, JSON). 불변이며 apply가 새 값을 돌려준다.
- * (period, index) 워터마크 이하의 이벤트는 건너뛰고, 종료 뒤에는 바뀌지 않는다.
+ * (period, index) 워터마크 이하의 이벤트는 건너뛰고, 종료 뒤에는 카드만 반영한다.
  * changed는 직전 apply의 결과를 내보내야 하는지를 나타낸다. 통계가 바뀌었거나, 통계를 마지막으로 바꾼 이벤트가
  * 다시 온 경우다(저장·발행 전에 멈췄을 수 있어 같은 version을 한 번 더 내보낸다).
  */
@@ -35,7 +35,7 @@ public record MatchStatsState(
     }
 
     public MatchStatsState apply(LiveMatchEvent e) {
-        if (finished || e.period() < appliedPeriod || (e.period() == appliedPeriod && e.index() <= appliedIndex)) {
+        if ((finished && e.card() == null) || e.period() < appliedPeriod || (e.period() == appliedPeriod && e.index() <= appliedIndex)) {
             return withChanged(isReplayOfLastChange(e));
         }
         List<TeamTally> base = new ArrayList<>(teams);
@@ -52,8 +52,8 @@ public record MatchStatsState(
                 }
             }
         }
-        boolean nowFinished = "half-end".equals(e.name()) && e.nextPeriod() == null;
-        boolean changedNow = nowFinished || !next.equals(base);
+        boolean nowFinished = finished || ("half-end".equals(e.name()) && e.nextPeriod() == null);
+        boolean changedNow = nowFinished != finished || !next.equals(base);
         return new MatchStatsState(matchId == 0 ? e.matchId() : matchId, changedNow ? version + 1 : version,
                 nowFinished, e.period(), e.index(), List.copyOf(next),
                 changedNow ? e.createdAt() : eventCreatedAt, changedNow);

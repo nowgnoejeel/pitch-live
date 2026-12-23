@@ -338,6 +338,22 @@ class FeedServiceRecoveryTests {
         verify(results, times(1)).save(any(), any());
     }
 
+    @Test
+    void resultIsSavedAgainAfterLateCard() {
+        service.onEvent(HALF_START);
+        service.onEvent(FINAL_WHISTLE);
+        service.onEvent(SECOND_FINAL_WHISTLE);
+        verify(results, times(1)).save(any(), any());
+
+        service.onEvent(event(1, 92, "bad-behaviour").team(20, 10).player(9).card("yellow-card").minute(47).build());
+
+        ArgumentCaptor<MatchSnapshot> saved = ArgumentCaptor.captor();
+        verify(results, times(2)).save(saved.capture(), any());
+        assertThat(saved.getValue().timeline().getLast().kind()).isEqualTo(TimelineKind.YELLOW_CARD);
+        assertThat(saved.getValue().summary().status()).isEqualTo(MatchStatus.FINISHED);
+        assertThat(store.loadPending(MATCH)).isEmpty();
+    }
+
     /** outbox가 없던 버전에서 저장한 스냅샷. */
     @Test
     void snapshotWithoutPendingRestores() {

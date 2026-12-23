@@ -383,4 +383,59 @@ class MatchFeedStateTests {
                 .build());
         assertThat(lineup(restored).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
     }
+
+    private MatchFeedState finishedAt(int minute) {
+        var s = withLineup();
+        s.apply(event(1, 80, "shot").team(10, 20).goal(10, 20).player(7).minute(minute).build());
+        s.apply(event(1, 90, "half-end").team(10, 20).minute(minute).build());
+        assertThat(s.finished()).isTrue();
+        return s;
+    }
+
+    @Test
+    void cardAfterFinishIsAdded() {
+        var s = finishedAt(45);
+        var before = s.snapshot();
+
+        var ups = s.apply(event(1, 92, "bad-behaviour").team(20, 10).player(201).card("yellow-card").minute(48)
+                .build());
+
+        assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.TIMELINE);
+        assertThat(ups.getFirst().version()).isEqualTo(before.version() + 1);
+        assertThat(ups.getFirst().timelineEntry())
+                .extracting(TimelineEntry::kind, TimelineEntry::teamId, TimelineEntry::playerId, TimelineEntry::minute)
+                .containsExactly(TimelineKind.YELLOW_CARD, 20, 201, 48);
+        assertThat(s.snapshot().summary()).isEqualTo(before.summary());
+        assertThat(s.snapshot().timeline()).hasSize(before.timeline().size() + 1);
+    }
+
+    /** 경기가 끝났으므로 퇴장이어도 마지막 자리는 그대로 둔다. */
+    @Test
+    void redCardAfterFinishKeepsLineup() {
+        var s = finishedAt(45);
+        var before = s.snapshot();
+
+        var ups = s.apply(event(1, 92, "bad-behaviour").team(10, 20).player(103).card("red-card").minute(48).build());
+
+        assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.TIMELINE);
+        assertThat(s.snapshot().lineups()).isEqualTo(before.lineups());
+    }
+
+    @Test
+    void otherEventsAfterFinishAreIgnored() {
+        var s = finishedAt(45);
+        var before = s.snapshot();
+
+        assertThat(s.apply(event(1, 91, "half-end").team(20, 10).minute(46).build())).isEmpty();
+        assertThat(s.apply(event(1, 92, "substitution").team(10, 20).player(103).replacement(112).minute(46).build()))
+                .isEmpty();
+        assertThat(s.apply(event(1, 93, "shot").team(10, 20).goal(10, 20).player(7).minute(46).build())).isEmpty();
+        assertThat(s.apply(event(1, 94, "ball-recovery").team(10, 20).player(7).minute(47).build())).isEmpty();
+
+        var after = s.snapshot();
+        assertThat(after.version()).isEqualTo(before.version());
+        assertThat(after.summary()).isEqualTo(before.summary());
+        assertThat(after.timeline()).isEqualTo(before.timeline());
+        assertThat(after.lineups()).isEqualTo(before.lineups());
+    }
 }

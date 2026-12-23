@@ -73,6 +73,7 @@ final class HudlQueries {
                 end_z
                 formation
                 lineup
+                assist
                 created_at
               }
             }
