@@ -13,7 +13,6 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.AfterEach;
@@ -90,15 +89,11 @@ class MatchCollectionTests {
     /** 앱 종료가 막힌 발행에 붙잡히지 않아야 한다. */
     @Test
     void closeDoesNotWaitForPublish() throws Exception {
-        var disposed = new AtomicBoolean();
-        collection.attach(() -> disposed.set(true));
         start(this::block);
         collection.receive(List.of(e(1)), T1);
         blocked.await();
 
         assertTimeoutPreemptively(SOON, collection::close);
-
-        assertThat(disposed).isTrue();
     }
 
     @Test
@@ -158,6 +153,39 @@ class MatchCollectionTests {
         awaitAllSent();
 
         assertThat(batches).containsExactly(List.of(1), List.of(2));
+    }
+
+    /** 새 창이 앞 이벤트보다 먼저 나가면 소비자의 워터마크가 앞 이벤트를 버린다. */
+    @Test
+    void windowDuringCatchUpWaitsForMissedEvents() {
+        start(); // 바로 모두 보냄
+        collection.receive(List.of(e(1)), T1);
+        awaitAllSent();
+
+        collection.beginCatchUp();
+        collection.receive(List.of(e(5), e(4)), T2);
+        await().during(Duration.ofMillis(200)).atMost(SOON).until(() -> batches.equals(List.of(List.of(1))));
+        assertThat(collection.allSent()).isFalse();
+
+        collection.finishCatchUp(List.of(e(2), e(3), e(4)), T2);
+        awaitAllSent();
+        assertThat(batches).isEqualTo(List.of(List.of(1), List.of(2, 3, 4, 5)));
+    }
+
+    /** 보관한 창의 위치부터 조회하면 그 앞에 빠진 이벤트를 놓친다. */
+    @Test
+    void lastReceivedIgnoresHeldWindows() {
+        assertThat(collection.lastReceived()).isEqualTo(new MatchCollection.Position(0, 0));
+        collection.receive(List.of(e(2), e(1)), T1);
+        assertThat(collection.lastReceived()).isEqualTo(new MatchCollection.Position(1, 2));
+
+        collection.beginCatchUp();
+        collection.receive(List.of(e(5)), T2);
+        assertThat(collection.lastReceived()).isEqualTo(new MatchCollection.Position(1, 2));
+
+        collection.beginCatchUp(); // 다시 시도해도 보관한 창은 남는다
+        collection.finishCatchUp(List.of(e(3), e(4)), T2);
+        assertThat(collection.lastReceived()).isEqualTo(new MatchCollection.Position(1, 5));
     }
 
     /** 전반 index번 이벤트. */

@@ -2,6 +2,7 @@ package com.pitchlive.eventcollector.schedule;
 
 import java.sql.Timestamp;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -62,6 +63,34 @@ public class MatchScheduleRepository {
                 .param("matchWeek", m.matchWeek())
                 .param("playStatus", m.playStatus())
                 .update();
+    }
+
+    /** 이벤트 구독을 시작했다고 남긴다. 이미 있으면 처음 값을 유지한다. */
+    public void markStarted(int matchId) {
+        jdbc.sql("""
+                UPDATE match SET collection_started_at = now()
+                WHERE match_id = :id AND collection_started_at IS NULL
+                """).param("id", matchId).update();
+    }
+
+    /** Kafka가 경기의 모든 이벤트를 저장했다고 남긴다. 이미 있으면 처음 값을 유지한다. */
+    public void markCollected(int matchId) {
+        jdbc.sql("""
+                UPDATE match SET events_collected_at = now()
+                WHERE match_id = :id AND events_collected_at IS NULL
+                """).param("id", matchId).update();
+    }
+
+    /** 이벤트를 모두 보낸 경기. */
+    public Set<Integer> collected() {
+        return jdbc.sql("SELECT match_id FROM match WHERE events_collected_at IS NOT NULL")
+                .query(Integer.class).set();
+    }
+
+    /** 이벤트 구독을 시작한 적이 있는 경기. */
+    public Set<Integer> started() {
+        return jdbc.sql("SELECT match_id FROM match WHERE collection_started_at IS NOT NULL")
+                .query(Integer.class).set();
     }
 
     public Optional<ScheduledMatch> find(int matchId) {
