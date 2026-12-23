@@ -83,7 +83,7 @@ step "Redis 비우기"
 "${COMPOSE[@]}" exec -T redis redis-cli FLUSHALL
 
 step "본 서비스 테이블 비우기"
-psql_pitch -c 'TRUNCATE match, match_result_team, match_result, match_stats'
+psql_pitch -c 'TRUNCATE match, team, player, match_player, match_result_team, match_result, match_stats'
 
 step "앱 컨테이너 다시 생성"
 "${COMPOSE[@]}" --profile app up -d "${APPS[@]}"

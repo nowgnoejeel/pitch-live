@@ -4,18 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.PitchliveHeaders;
 import com.pitchlive.common.kafka.Topics;
+import com.pitchlive.eventcollector.schedule.MasterDataRepository;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import com.pitchlive.eventcollector.support.FakeHudlClient;
@@ -108,8 +112,11 @@ class CollectorCoordinatorTests {
     @MockitoSpyBean
     RawEventPublisher publisher;
 
-    @Autowired
+    @MockitoSpyBean
     MatchScheduleRepository repo;
+
+    @MockitoSpyBean
+    MasterDataRepository masterData;
 
     @Autowired
     JdbcClient jdbc;
@@ -135,7 +142,7 @@ class CollectorCoordinatorTests {
 
     @BeforeEach
     void setUp() {
-        jdbc.sql("TRUNCATE match").update();
+        jdbc.sql("TRUNCATE match, team, player, match_player").update();
         fake.schedule();
         Map<String, Object> config = Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafkaConnection.getBootstrapServers()),
@@ -300,6 +307,68 @@ class CollectorCoordinatorTests {
         assertThat(jdbc.sql("SELECT count(*) FROM match").query(Integer.class).single()).isEqualTo(1);
     }
 
+    /** 시즌 전체가 일정에 있으므로 바뀐 경기만 저장한다. */
+    @Test
+    void unchangedScheduleIsNotWrittenAgain() {
+        ScheduledMatch first = match(1, now.plus(Duration.ofMinutes(5)), "Scheduled");
+        fake.schedule(first, match(2, now.plus(Duration.ofMinutes(5)), "Scheduled"));
+        coordinator.poll();
+        clearInvocations(repo, masterData);
+
+        coordinator.poll();
+        verify(repo, never()).upsert(any());
+        verify(masterData, never()).saveTeams(anyCollection());
+
+        ScheduledMatch moved = match(2, now.plus(Duration.ofMinutes(10)), "Scheduled");
+        fake.schedule(first, moved);
+        coordinator.poll();
+        verify(repo).upsert(any());
+        verify(repo).upsert(moved);
+    }
+
+    @Test
+    void failedUpsertIsRetriedNextPoll() {
+        doThrow(new IllegalStateException("저장 실패(테스트)")).doCallRealMethod().when(repo).upsert(any());
+        fake.schedule(match(1, now.plus(Duration.ofMinutes(5)), "Scheduled"));
+
+        coordinator.poll();
+        assertThat(repo.find(1)).isEmpty();
+
+        coordinator.poll();
+        assertThat(repo.find(1)).isPresent();
+    }
+
+    /** 팀 저장이 실패해도 경기 수집은 계속하고, 팀은 다음 주기에 다시 저장한다. */
+    @Test
+    void failedTeamSaveIsRetriedWithoutStoppingCollection() {
+        doThrow(new IllegalStateException("저장 실패(테스트)")).doCallRealMethod()
+                .when(masterData).saveTeams(anyCollection());
+        fake.schedule(match(1, now, "InPlay"));
+
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isTrue();
+        assertThat(count("team")).isZero();
+
+        coordinator.poll();
+        assertThat(count("team")).isEqualTo(2);
+    }
+
+    /** 구독을 열 때 읽은 라인업을 저장한다. 실패하면 라인업 조회 실패처럼 다음 주기에 다시 한다. */
+    @Test
+    void failedLineupSaveIsRetriedNextPoll() {
+        doThrow(new IllegalStateException("저장 실패(테스트)")).doCallRealMethod()
+                .when(masterData).saveLineup(any(), anyList());
+        fake.schedule(match(1, now, "InPlay"));
+
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isFalse();
+
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isTrue();
+        assertThat(count("player")).isEqualTo(1);
+        assertThat(count("match_player")).isEqualTo(1);
+    }
+
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void subscribeAfterCloseAllIsDisposed() {
@@ -422,8 +491,12 @@ class CollectorCoordinatorTests {
                         .containsExactly(indexes));
     }
 
+    private int count(String table) {
+        return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
+    }
+
     private static ScheduledMatch match(int id, Instant kickoff, String status) {
-        return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", kickoff, status, 43, 106, "Group Stage", "Lusail");
+        return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", kickoff, status, 43, 106, "Group Stage", "Lusail", 1);
     }
 
     /** period 1의 index번 이벤트. id는 index로만 정해진다(경기 무관). */

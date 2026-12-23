@@ -20,6 +20,7 @@ final class HudlQueries {
                 season_id
                 round_type_name
                 stadium_name
+                match_week
               }
             }
             """;

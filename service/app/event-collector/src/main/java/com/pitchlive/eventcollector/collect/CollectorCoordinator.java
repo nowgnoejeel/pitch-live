@@ -4,11 +4,13 @@ import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.eventcollector.hudl.HudlClient;
 import com.pitchlive.eventcollector.hudl.HudlProperties;
+import com.pitchlive.eventcollector.schedule.MasterDataRepository;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +36,8 @@ public class CollectorCoordinator {
 
     private final MatchScheduleRepository schedule;
 
+    private final MasterDataRepository masterData;
+
     private final RawEventPublisher publisher;
 
     private final HudlProperties properties;
@@ -44,20 +48,24 @@ public class CollectorCoordinator {
 
     private final Map<Integer, MatchCollection> collections = new ConcurrentHashMap<>();
 
+    /** 마지막으로 저장한 일정. 시즌 전체를 주기마다 다시 쓰지 않게 바뀐 경기만 저장한다. poll()만 쓴다. */
+    private final Map<Integer, ScheduledMatch> saved = new HashMap<>();
+
     /** closeAll 뒤에는 새 구독을 열지 않는다(종료 중 돌던 poll이 연 구독이 남지 않게, B-47). */
     private volatile boolean closing;
 
-    public CollectorCoordinator(HudlClient hudl, MatchScheduleRepository schedule, RawEventPublisher publisher,
-            HudlProperties properties, TaskScheduler scheduler) {
+    public CollectorCoordinator(HudlClient hudl, MatchScheduleRepository schedule, MasterDataRepository masterData,
+            RawEventPublisher publisher, HudlProperties properties, TaskScheduler scheduler) {
         this.hudl = hudl;
         this.schedule = schedule;
+        this.masterData = masterData;
         this.publisher = publisher;
         this.properties = properties;
         this.scheduler = scheduler;
         this.policy = new SubscriptionPolicy(properties.subscribeLead());
     }
 
-    /** 한 주기: 일정 조회 → 경기마다 upsert → 구독 시작·종료 판단. 오류는 로그만 남기고 다음 주기에 다시 한다. */
+    /** 한 주기: 일정 조회 → 바뀐 경기와 그 팀 저장 → 구독 시작·종료 판단. 오류는 로그만 남기고 다음 주기에 다시 한다. */
     @Scheduled(fixedDelayString = "${hudl.poll-interval}", initialDelayString = "${hudl.poll-initial-delay:0s}")
     public void poll() {
         if (closing) {
@@ -70,21 +78,46 @@ public class CollectorCoordinator {
             log.error("Hudl 일정 조회 실패: {}", e.toString());
             return;
         }
+        boolean teamsSaved = saveTeams(matches);
         Instant now = Instant.now();
         for (ScheduledMatch match : matches) {
             if (closing) {
                 return;
             }
             try {
-                schedule.upsert(match);
+                if (changed(match)) {
+                    schedule.upsert(match);
+                    if (teamsSaved) {
+                        saved.put(match.matchId(), match);
+                    }
+                }
                 switch (policy.decide(match, now, collections.containsKey(match.matchId()))) {
-                    case SUBSCRIBE -> subscribe(match.matchId());
+                    case SUBSCRIBE -> subscribe(match);
                     case CLOSE -> scheduleClose(match.matchId());
                     case NONE -> { }
                 }
             } catch (RuntimeException e) {
                 log.error("경기 처리 실패 (match_id={}): {}", match.matchId(), e.toString());
             }
+        }
+    }
+
+    private boolean changed(ScheduledMatch match) {
+        return !match.equals(saved.get(match.matchId()));
+    }
+
+    /** 바뀐 경기의 팀을 저장한다. 실패해도 경기 수집은 계속하고, 그 경기들을 다음 주기에 다시 저장한다. */
+    private boolean saveTeams(List<ScheduledMatch> matches) {
+        List<ScheduledMatch> changed = matches.stream().filter(this::changed).toList();
+        if (changed.isEmpty()) {
+            return true;
+        }
+        try {
+            masterData.saveTeams(changed);
+            return true;
+        } catch (RuntimeException e) {
+            log.error("팀 저장 실패: {}", e.toString());
+            return false;
         }
     }
 
@@ -101,11 +134,13 @@ public class CollectorCoordinator {
         return collections.size();
     }
 
-    /** 라인업을 읽고 이벤트 구독을 연다. 발행은 라인업부터 송신 스레드가 한다. 라인업 조회가 실패하면 다음 주기에 다시 시도한다. */
-    private void subscribe(int matchId) {
+    /** 라인업을 읽어 저장하고 이벤트 구독을 연다. 발행은 라인업부터 송신 스레드가 한다. 라인업 조회·저장이 실패하면 다음 주기에 다시 시도한다. */
+    private void subscribe(ScheduledMatch match) {
+        int matchId = match.matchId();
         // 읽지 못하면 구독하지 않고 다음 주기에 다시 시도한다
         publisher.loadTopicMetadata();
         var lineup = new MatchLineup(matchId, hudl.fetchLineup(matchId));
+        masterData.saveLineup(match, lineup.players());
         MatchCollection collection = new MatchCollection(matchId, RETRY_DELAY);
         collection.start(() -> publisher.publishLineup(lineup), events -> publisher.publishEvents(matchId, events));
         try {

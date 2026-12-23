@@ -2,6 +2,7 @@ package com.pitchlive.eventcollector.hudl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LineupSlot;
@@ -58,6 +59,16 @@ class GraphqlHudlClientTests {
             assertThat(m.roundTypeName()).isEqualTo("Final");
             assertThat(m.stadiumName()).isEqualTo("Lusail Stadium");
         });
+    }
+
+    @Test
+    void fetchMatchesReadsMatchWeek() {
+        insertMatch(1, "2026-12-17", "10:02:00", "Scheduled");
+        insertMatch(2, "2026-12-17", "10:02:00", "Scheduled");
+        hudl.sql("UPDATE live_match SET match_week = 38 WHERE match_id = 1").update();
+
+        assertThat(client.fetchMatches()).extracting(ScheduledMatch::matchId, ScheduledMatch::matchWeek)
+                .containsExactlyInAnyOrder(tuple(1, 38), tuple(2, null));
     }
 
     @Test
