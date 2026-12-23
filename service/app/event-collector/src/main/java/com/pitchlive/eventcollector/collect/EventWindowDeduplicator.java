@@ -27,6 +27,11 @@ public class EventWindowDeduplicator {
         return result;
     }
 
+    /** 창의 이벤트가 모두 처음 보는 것인가. 기억하지는 않는다. */
+    boolean allNew(List<LiveMatchEvent> window) {
+        return window.stream().noneMatch(event -> seen.contains(event.id()));
+    }
+
     /** 지금까지 기억한 이벤트 수. */
     public int seenCount() {
         return seen.size();

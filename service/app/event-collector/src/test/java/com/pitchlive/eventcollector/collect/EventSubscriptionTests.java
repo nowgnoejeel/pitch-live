@@ -143,6 +143,33 @@ class EventSubscriptionTests {
         assertThat(fake.fetchCount()).isEqualTo(1);
     }
 
+    /** 연결이 유지돼도 창 크기만큼 새 이벤트가 한꺼번에 오면 그 앞이 비었을 수 있다. */
+    @Test
+    void windowThatSkippedEventsIsFilled() {
+        fake.store(1, events(1, 3));
+        start();
+        awaitPublished(3);
+
+        fake.store(1, events(4, 50));
+        fake.emit(1, events(51, 150));
+
+        awaitPublished(150);
+        assertThat(fake.subscribeCount()).isEqualTo(2);
+    }
+
+    /** 창에 이미 받은 이벤트가 있으면 빈틈이 없다. */
+    @Test
+    void overlappingWindowDoesNotResubscribe() {
+        fake.store(1, events(1, 3));
+        start();
+        awaitPublished(3);
+
+        fake.emit(1, events(3, 102));
+
+        awaitPublished(102);
+        assertThat(fake.subscribeCount()).isEqualTo(1);
+    }
+
     @Test
     void closeStopsReconnecting() {
         start();

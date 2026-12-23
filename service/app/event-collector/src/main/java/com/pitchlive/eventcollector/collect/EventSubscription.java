@@ -157,9 +157,13 @@ class EventSubscription {
 
         /** 예외가 구독 쪽으로 나가면 구독이 끝난다. 다시 열면서 메울 수 있으므로 그대로 둔다. */
         void receive(List<LiveMatchEvent> events) {
-            collection.receive(events, Instant.now());
+            boolean contiguous = collection.receiveWindow(events, window, Instant.now());
             received = true;
             settled.countDown();
+            if (!contiguous) {
+                log.warn("구독 창이 이벤트를 건너뜀 (match_id={}), 다시 연결해 메운다", collection.matchId());
+                end();
+            }
         }
 
         boolean awaitFirstWindow(Duration timeout) throws InterruptedException {

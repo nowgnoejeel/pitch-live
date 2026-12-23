@@ -96,6 +96,24 @@ class MatchCollection {
         }
     }
 
+    /**
+     * 구독 창을 받는다. 가득 찬 창이 모두 처음 보는 이벤트면 그 앞이 비었을 수 있으므로,
+     * 보내지 않고 보관한 채 거짓을 돌려준다. 그러면 lastReceived 뒤를 다시 조회해야 한다.
+     */
+    boolean receiveWindow(List<LiveMatchEvent> window, int limit, Instant receivedAt) {
+        lock.lock();
+        try {
+            boolean gap = !catchingUp && window.size() >= limit && dedup.allNew(window);
+            if (gap) {
+                catchingUp = true;
+            }
+            receive(window, receivedAt);
+            return !gap;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 이후 받은 창을 보관한다. 다시 시도하는 경우 이미 보관한 창은 그대로 둔다. */
     void beginCatchUp() {
         lock.lock();

@@ -55,8 +55,10 @@ import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -112,6 +114,9 @@ class CollectorCoordinatorTests {
 
     @Autowired
     FakeHudlClient fake;
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     MatchBackfill backfill;
@@ -432,6 +437,15 @@ class CollectorCoordinatorTests {
 
         assertThat(fake.subscribed(1)).isFalse();
         assertThat(coordinator.activeSubscriptions()).isZero();
+    }
+
+    /** ContextClosedEvent는 producer 정지보다 먼저 나온다. */
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void contextCloseStopsPublishing() {
+        context.publishEvent(new ContextClosedEvent(context));
+
+        assertThat(publisher.allAcked(1)).isFalse();
     }
 
     @Test

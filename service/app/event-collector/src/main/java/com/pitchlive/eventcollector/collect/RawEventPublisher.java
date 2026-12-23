@@ -14,11 +14,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.RetriableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -40,6 +44,14 @@ public class RawEventPublisher {
 
     /** 수신 지연: 수집기가 창을 받은 시각 − 이벤트 created_at (설계 9의 첫 구간). */
     private final Timer receiveLag;
+
+    /** 종료할 때 진행 중인 전송을 기다리는 시간. Kafka가 멈췄으면 전송이 max.block.ms(60초)까지 막힌다. */
+    private static final Duration CLOSE_WAIT = Duration.ofSeconds(5);
+
+    /** 보내는 동안 읽기 잠금을 잡는다. close()가 진행 중인 전송을 기다릴 때 쓴다. */
+    private final ReentrantReadWriteLock sending = new ReentrantReadWriteLock();
+
+    private volatile boolean closed;
 
     /** 경기(레코드 키)별로 보냈지만 아직 끝나지 않은 레코드 수. 0이 되면 지운다. */
     private final Map<String, Integer> inFlight = new ConcurrentHashMap<>();
@@ -68,7 +80,7 @@ public class RawEventPublisher {
                         String.valueOf(receivedAt.toEpochMilli()).getBytes(StandardCharsets.UTF_8));
                 send(record, event.id());
             } catch (RuntimeException e) {
-                if (canRetry(e)) {
+                if (closed || canRetry(e)) {
                     log.warn("이벤트 발행을 시작하지 못함 (match_id={}, event_id={}): {}", matchId, event.id(),
                             NestedExceptionUtils.getMostSpecificCause(e).toString());
                     return List.copyOf(events.subList(i, events.size()));
@@ -99,20 +111,46 @@ public class RawEventPublisher {
     /**
      * 이 경기에서 보내기 시작한 레코드(라인업 포함)가 모두 끝났는가.
      * 다시 보내도 실패하는 레코드도 끝난 것으로 본다. 아니면 그 경기를 끝없이 다시 채운다.
+     * 종료를 시작하면 전송이 강제로 실패할 수 있어 항상 거짓이다.
      */
     public boolean allAcked(int matchId) {
-        return !inFlight.containsKey(String.valueOf(matchId));
+        return !closed && !inFlight.containsKey(String.valueOf(matchId));
+    }
+
+    /**
+     * 발행을 끝낸다. 이후에는 보내지 않고, 끝난 레코드도 저장됐다고 보지 않는다.
+     * ContextClosedEvent는 producer 정지보다 먼저 나온다. 정지한 뒤에 보내면 Spring이 새 producer를 만들고,
+     * 그 레코드가 먼저 저장되면 소비자의 워터마크가 이전 producer의 앞 이벤트를 버린다.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void close() {
+        closed = true;
+        try {
+            if (sending.writeLock().tryLock(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                sending.writeLock().unlock();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** producer가 복구될 때까지 재시도하므로(delivery.timeout.ms), 비동기 실패는 다시 보내도 소용없는 경우다. */
     private void send(ProducerRecord<String, String> record, UUID eventId) {
-        inFlight.merge(record.key(), 1, Integer::sum);
         CompletableFuture<SendResult<String, String>> sent;
+        sending.readLock().lock();
         try {
-            sent = kafka.send(record);
-        } catch (RuntimeException e) {
-            finished(record.key());
-            throw e;
+            if (closed) {
+                throw new IllegalStateException("종료 중이라 보내지 않음");
+            }
+            inFlight.merge(record.key(), 1, Integer::sum);
+            try {
+                sent = kafka.send(record);
+            } catch (RuntimeException e) {
+                finished(record.key());
+                throw e;
+            }
+        } finally {
+            sending.readLock().unlock();
         }
         sent.whenComplete((result, error) -> {
             finished(record.key());
