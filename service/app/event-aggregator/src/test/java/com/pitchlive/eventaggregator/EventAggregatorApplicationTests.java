@@ -50,6 +50,18 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
         verify(fb).setLeaveGroupOnClose(true);
     }
 
+    /** 저장소나 Kafka가 오래 멈춰도 그룹에서 빠지거나 스레드가 멈추지 않는다 (B-53). */
+    @Test
+    void streamsWaitsOutOutages() {
+        var config = streamsFactory.getStreamsConfiguration();
+        assertThat(String.valueOf(config.get("max.poll.interval.ms"))).isEqualTo("2147483647");
+        long taskTimeout = Long.parseLong(String.valueOf(config.get("task.timeout.ms")));
+        assertThat(taskTimeout).isGreaterThanOrEqualTo(Integer.MAX_VALUE);
+        // Streams는 현재 시각에 이 값을 더해 기한을 잡는다. 넘쳐서 음수가 되면 두 번째 시간 초과에서 바로 멈춘다
+        assertThat(System.currentTimeMillis() + taskTimeout).isPositive();
+        assertThat(String.valueOf(config.get("producer.delivery.timeout.ms"))).isEqualTo("2147483647");
+    }
+
     @Test
     void streamsSessionTimeoutIsTenSeconds() {
         assertThat(String.valueOf(streamsFactory.getStreamsConfiguration().get("session.timeout.ms")))

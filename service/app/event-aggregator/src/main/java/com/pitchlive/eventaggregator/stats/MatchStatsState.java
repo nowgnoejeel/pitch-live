@@ -35,7 +35,7 @@ public record MatchStatsState(
 
     public MatchStatsState apply(LiveMatchEvent e) {
         if (finished || e.period() < appliedPeriod || (e.period() == appliedPeriod && e.index() <= appliedIndex)) {
-            return withChanged(false);
+            return withChanged(isReplayOfLastChange(e));
         }
         List<TeamTally> base = new ArrayList<>(teams);
         if (base.isEmpty() && e.teamId() != null && e.oppositionId() != null) {
@@ -66,6 +66,17 @@ public record MatchStatsState(
                 t.passes() == 0 ? null : percent(t.passesCompleted(), t.passes()), t.corners(), t.fouls(),
                 t.offsides(), t.yellowCards(), t.redCards())).toList();
         return new MatchStats(matchId, version, finished, out, eventCreatedAt);
+    }
+
+    /**
+     * 마지막으로 반영한 이벤트가 다시 왔고 그 이벤트가 통계를 바꿨는가.
+     * 결과를 저장·발행하기 전에 멈췄을 수 있으므로 같은 version을 한 번 더 내보낸다(받는 쪽이 version으로 거른다).
+     * 저장된 changed로는 알 수 없다: 재처리는 더 오래된 이벤트부터 시작하고, 그 이벤트가 changed를 false로 바꾼다.
+     */
+    private boolean isReplayOfLastChange(LiveMatchEvent e) {
+        return version > 0 && e.period() == appliedPeriod && e.index() == appliedIndex
+                && e.createdAt() != null && eventCreatedAt != null
+                && e.createdAt().isEqual(eventCreatedAt);
     }
 
     private MatchStatsState withChanged(boolean value) {

@@ -3,6 +3,8 @@ package com.pitchlive.eventaggregator.stream;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.Topics;
@@ -34,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaStreamsConfiguration;
@@ -43,6 +46,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -84,7 +88,7 @@ class StatsFlowTests extends AggregatorIntegrationTest {
     @Autowired
     KafkaTemplate<String, String> kafka;
 
-    @Autowired
+    @MockitoSpyBean
     StatsSnapshotStore snapshots;
 
     @Autowired
@@ -192,6 +196,27 @@ class StatsFlowTests extends AggregatorIntegrationTest {
     }
 
     @Test
+    void redisOutageRecoversWithoutRestart() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        AtomicInteger failures = new AtomicInteger();
+        doAnswer(call -> {
+            if (failures.getAndIncrement() < 12) {
+                throw new RedisConnectionFailureException("테스트 장애");
+            }
+            return call.callRealMethod();
+        }).when(snapshots).save(argThat(s -> s != null && s.matchId() == m));
+
+        produce(ev(m, 1, 1, "pass").type("pass").outcome("complete").minute(1).build());
+        produce(ev(m, 1, 2, "pass").type("pass").outcome("complete").minute(1).build());
+        awaitStats(m, 2);
+
+        List<MatchStats> all = stats(m);
+        assertThat(all).extracting(MatchStats::version).containsExactly(1L, 2L);
+        assertThat(snapshots.load(m)).contains(all.getLast());
+        assertThat(streams.getKafkaStreams().state()).isEqualTo(KafkaStreams.State.RUNNING);
+    }
+
+    @Test
     void continuesAfterStreamsRestart() {
         int m = NEXT_MATCH_ID.incrementAndGet();
         produce(ev(m, 1, 1, "half-start").minute(0).build());
@@ -212,10 +237,12 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         produce(p1);
         produce(p2);
         produce(ev(m, 1, 4, "pass").type("pass").outcome("complete").minute(2).build());
-        awaitStats(m, countBefore + 1);
+        // 마지막으로 반영한 p2의 중복은 같은 통계를 한 번 더 내보낸다
+        awaitStats(m, countBefore + 2);
 
         List<MatchStats> all = stats(m);
-        assertThat(all).hasSize(countBefore + 1);
+        assertThat(all).hasSize(countBefore + 2);
+        assertThat(all.stream().distinct()).hasSize(countBefore + 1);
         MatchStats last = all.get(all.size() - 1);
         assertThat(passes(last)).isEqualTo(3);
         assertThat(last.version()).isEqualTo(before.version() + 1);
@@ -243,10 +270,12 @@ class StatsFlowTests extends AggregatorIntegrationTest {
         produce(p1);
         produce(p2);
         produce(ev(m, 1, 4, "pass").type("pass").outcome("complete").minute(2).build());
-        awaitStats(m, countBefore + 1);
+        // 마지막으로 반영한 p2의 중복은 같은 통계를 한 번 더 내보낸다
+        awaitStats(m, countBefore + 2);
 
         List<MatchStats> all = stats(m);
-        assertThat(all).hasSize(countBefore + 1);
+        assertThat(all).hasSize(countBefore + 2);
+        assertThat(all.stream().distinct()).hasSize(countBefore + 1);
         MatchStats last = all.get(all.size() - 1);
         assertThat(passes(last)).isEqualTo(3);
         assertThat(last.version()).isEqualTo(before.version() + 1);
