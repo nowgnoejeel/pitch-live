@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.pitchlive.api.competition.SeasonKey;
 import com.pitchlive.api.support.ApiIntegrationTest;
 import com.pitchlive.api.support.SseTestClient;
 import com.pitchlive.common.feed.MatchStatus;
@@ -371,5 +372,37 @@ class SseHubTests extends ApiIntegrationTest {
         }
         assertThat(hub.connectionCount()).isZero();
         assertThat(head("/matches/99/stream").statusCode()).isEqualTo(404);
+    }
+
+    private static final String STANDINGS_STREAM = "/competitions/2/seasons/27/standings/stream";
+
+    @Test
+    void closedStandingsConnectionIsRemoved() {
+        var client = connect(STANDINGS_STREAM);
+        awaitConnections(1);
+        assertThat(hub.standingsSeasons()).containsExactly(new SeasonKey(2, 27));
+
+        client.close();
+
+        awaitConnections(0); // 하트비트 송신이 실패하면 빠진다
+        assertThat(hub.standingsSeasons()).isEmpty();
+    }
+
+    @Test
+    void standingsStreamHeadDoesNotSubscribe() throws Exception {
+        assertThat(standingsStatus("HEAD", STANDINGS_STREAM)).isEqualTo(200);
+        assertThat(hub.connectionCount()).isZero();
+        for (String path : List.of("/competitions/43/seasons/106", "/competitions/9/seasons/9")) {
+            assertThat(standingsStatus("HEAD", path + "/standings/stream")).isEqualTo(404);
+            assertThat(standingsStatus("GET", path + "/standings/stream")).isEqualTo(404);
+        }
+    }
+
+    private int standingsStatus(String method, String path) throws Exception {
+        try (var http = HttpClient.newHttpClient()) {
+            return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                            .method(method, HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(5)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode();
+        }
     }
 }

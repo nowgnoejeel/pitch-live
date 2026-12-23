@@ -3,8 +3,11 @@ package com.pitchlive.api.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.pitchlive.api.competition.StandingRow;
+import com.pitchlive.api.competition.Standings;
 import com.pitchlive.api.sse.SseHub;
 import com.pitchlive.api.support.ApiIntegrationTest;
+import com.pitchlive.api.support.SeasonFixture;
 import com.pitchlive.api.support.SseTestClient;
 import com.pitchlive.common.feed.MatchStatus;
 import com.pitchlive.common.feed.MatchSummary;
@@ -31,6 +34,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.config.TopicBuilder;
@@ -299,5 +303,36 @@ class RelayFlowTests extends ApiIntegrationTest {
         var boot = ctx.getBean("taskScheduler", ThreadPoolTaskScheduler.class);
         assertThat(boot.getThreadNamePrefix()).isEqualTo("scheduling-");
         assertThat(ctx.getBean("statsThrottleScheduler")).isInstanceOf(RelayConfig.ThrottleScheduler.class);
+    }
+
+    @Test
+    void goalReachesStandingsStream(@Autowired StringRedisTemplate redis) {
+        var season = new SeasonFixture(jdbc, redis, json);
+        season.clear();
+        season.match(2, 27, 1, id, "2026-12-26T12:00:00Z", 10, 20);
+        long lagBefore = lagCount("standings");
+        var table = connect("/competitions/2/seasons/27/standings/stream");
+
+        var first = table.next(Duration.ofSeconds(5));
+        assertThat(first).isNotNull();
+        assertThat(first.name()).isEqualTo("standings");
+        assertThat(json.readValue(first.data(), Standings.class).rows())
+                .extracting(StandingRow::played).containsExactly(0, 0);
+
+        season.feed(id, MatchStatus.LIVE, 0, 1);
+        var summary = new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0,
+                List.of(new TeamScore(10, 0, 0), new TeamScore(20, 1, 0)));
+        kafka.send(Topics.MATCH_UPDATES, String.valueOf(id), json.writeValueAsString(
+                new MatchUpdate(id, 1, UpdateKind.TIMELINE, summary, null, null, null, OffsetDateTime.now())));
+
+        var goal = table.next(Duration.ofSeconds(5));
+        assertThat(goal).isNotNull();
+        StandingRow leader = json.readValue(goal.data(), Standings.class).rows().getFirst();
+        assertThat(leader.teamId()).isEqualTo(20);
+        assertThat(leader.points()).isEqualTo(3);
+        assertThat(leader.liveMatchId()).isEqualTo(id);
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(lagCount("standings")).isEqualTo(lagBefore + 1));
+        season.clear();
     }
 }

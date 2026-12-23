@@ -45,7 +45,7 @@ final class SseConnection {
     /** 보낼 것이 생겼거나 닫혔다. 송신 스레드만 기다린다. */
     private final Condition wake = lock.newCondition();
     private final ArrayDeque<Message> updates = new ArrayDeque<>();
-    private Message stats;
+    private Message latest;
     private Message ping;
     /** 지금 보내는 메시지의 송신 시작 시각(nanoTime). sending이 참일 때만 의미가 있다. */
     private long sendStartedAt;
@@ -93,12 +93,12 @@ final class SseConnection {
         warn("SSE 갱신이 " + pending + "건 밀려 연결을 끊습니다", null);
     }
 
-    /** 최신 값만 의미가 있으므로 아직 보내지 못한 통계를 대신한다. */
-    void offerStats(Message m) {
+    /** 통계나 순위표. 최신 값만 의미가 있으므로 아직 보내지 못한 것을 대신한다. */
+    void offerLatest(Message m) {
         lock.lock();
         try {
             if (!closed) {
-                stats = m;
+                latest = m;
                 wake.signal();
             }
         } finally {
@@ -110,7 +110,7 @@ final class SseConnection {
     void offerPing(Message m) {
         lock.lock();
         try {
-            if (!closed && !sending && updates.isEmpty() && stats == null) {
+            if (!closed && !sending && updates.isEmpty() && latest == null) {
                 ping = m;
                 wake.signal();
             }
@@ -140,7 +140,7 @@ final class SseConnection {
             closed = true;
             completeOnExit = complete;
             updates.clear();
-            stats = null;
+            latest = null;
             ping = null;
             wake.signal();
         } finally {
@@ -198,15 +198,15 @@ final class SseConnection {
         }
     }
 
-    /** 갱신 → 통계 → 하트비트 순. 닫히면 모두 비어 있다. */
+    /** 갱신 → 최신 값(통계·순위표) → 하트비트 순. 닫히면 모두 비어 있다. */
     private Message poll() {
         Message m = updates.poll();
         if (m != null) {
             return m;
         }
-        if (stats != null) {
-            m = stats;
-            stats = null;
+        if (latest != null) {
+            m = latest;
+            latest = null;
             return m;
         }
         m = ping;
