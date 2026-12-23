@@ -23,6 +23,12 @@ spring:
         # 강제 종료 뒤 이전 멤버 세션 만료 대기를 줄인다 (기본 45초, B-26).
         # 정적 멤버십(group.instance.id)은 정지 뒤에도 멤버가 남아 reset.sh의 그룹 삭제를 막으므로 쓰지 않는다
         "[session.timeout.ms]": 10000
+        # 저장소가 회복되기를 한 레코드에서 오래 기다려도 그룹에서 빠지지 않게 한다 (기본 5분, B-53).
+        # 인스턴스가 하나라 넘겨받을 다른 소비자가 없다. 앱이 죽은 경우는 위 세션 시간이 걸러 낸다
+        "[max.poll.interval.ms]": 2147483647
+        # Kafka가 멈추면 복구될 때까지 재시도한다 (기본 발행 2분, 태스크 5분)
+        "[producer.delivery.timeout.ms]": 2147483647
+        "[task.timeout.ms]": 9223372036854775807
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -30,6 +36,11 @@ spring:
 
 server:
   port: 8084
+
+pitchlive:
+  stats:
+    # Redis·PostgreSQL 저장에 실패하면 다시 시도하는 간격 (회복될 때까지 반복)
+    retry-interval: 1s
 
 management:
   endpoints:

@@ -50,6 +50,15 @@ class EventAggregatorApplicationTests extends AggregatorIntegrationTest {
         verify(fb).setLeaveGroupOnClose(true);
     }
 
+    /** 저장소나 Kafka가 오래 멈춰도 그룹에서 빠지거나 스레드가 멈추지 않는다 (B-53). */
+    @Test
+    void streamsWaitsOutOutages() {
+        var config = streamsFactory.getStreamsConfiguration();
+        assertThat(String.valueOf(config.get("max.poll.interval.ms"))).isEqualTo("2147483647");
+        assertThat(String.valueOf(config.get("task.timeout.ms"))).isEqualTo("9223372036854775807");
+        assertThat(String.valueOf(config.get("producer.delivery.timeout.ms"))).isEqualTo("2147483647");
+    }
+
     @Test
     void streamsSessionTimeoutIsTenSeconds() {
         assertThat(String.valueOf(streamsFactory.getStreamsConfiguration().get("session.timeout.ms")))

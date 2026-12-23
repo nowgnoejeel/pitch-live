@@ -3,6 +3,8 @@ package com.pitchlive.eventaggregator.stream;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.Topics;
@@ -34,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaStreamsConfiguration;
@@ -43,6 +46,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -84,7 +88,7 @@ class StatsFlowTests extends AggregatorIntegrationTest {
     @Autowired
     KafkaTemplate<String, String> kafka;
 
-    @Autowired
+    @MockitoSpyBean
     StatsSnapshotStore snapshots;
 
     @Autowired
@@ -189,6 +193,27 @@ class StatsFlowTests extends AggregatorIntegrationTest {
             assertThat(stats(m).stream().filter(MatchStats::finished)).hasSize(1);
             assertThat(matchStatsRows(m)).isEqualTo(1);
         });
+    }
+
+    @Test
+    void redisOutageRecoversWithoutRestart() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        AtomicInteger failures = new AtomicInteger();
+        doAnswer(call -> {
+            if (failures.getAndIncrement() < 12) {
+                throw new RedisConnectionFailureException("테스트 장애");
+            }
+            return call.callRealMethod();
+        }).when(snapshots).save(argThat(s -> s != null && s.matchId() == m));
+
+        produce(ev(m, 1, 1, "pass").type("pass").outcome("complete").minute(1).build());
+        produce(ev(m, 1, 2, "pass").type("pass").outcome("complete").minute(1).build());
+        awaitStats(m, 2);
+
+        List<MatchStats> all = stats(m);
+        assertThat(all).extracting(MatchStats::version).containsExactly(1L, 2L);
+        assertThat(snapshots.load(m)).contains(all.getLast());
+        assertThat(streams.getKafkaStreams().state()).isEqualTo(KafkaStreams.State.RUNNING);
     }
 
     @Test

@@ -38,6 +38,9 @@ class MatchStatsRepositoryTests extends AggregatorIntegrationTest {
         assertThat(jdbc.sql("SELECT count(*) FROM match_stats WHERE match_id = 102").query(Integer.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT stats->>'version' FROM match_stats WHERE match_id = 102")
                 .query(String.class).single()).isEqualTo("9");
+        // 재처리로 다시 저장해도 종료 시각은 처음 값이다 (B-54)
+        assertThat(jdbc.sql("SELECT finished_at = '2026-12-17T12:00:00Z'::timestamptz FROM match_stats WHERE match_id = 102")
+                .query(Boolean.class).single()).isTrue();
     }
 
     @Test
