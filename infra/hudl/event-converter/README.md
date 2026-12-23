@@ -34,6 +34,8 @@ python3 stats_oracle.py --season 11/27  # 한 시즌만
 python3 stats_oracle.py --out DIR  # 다른 폴더(raw 캐시도 그 안에서 읽음)
 ```
 
+`verify_season.py`는 본 서비스 DB에서 뽑은 한 시즌의 결과를 정답과 대조합니다. 직접 부르지 않고 `infra/docker/prepare-baseline.sh`가 씁니다.
+
 ## 출력 (`infra/hudl/event`, git 제외)
 | 파일 | 내용 |
 |---|---|

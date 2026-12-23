@@ -77,8 +77,13 @@ class MatchBackfillTests {
     }
 
     private void fill(ScheduledMatch... played) {
-        backfill.request(List.of(played), live::get);
+        backfill.request(List.of(played), this::liveMatches);
         await().atMost(SOON).until(() -> !backfill.isRunning());
+    }
+
+    /** 진행 중인 경기 번호. */
+    private List<Integer> liveMatches() {
+        return live.get() ? List.of(99) : List.of();
     }
 
     @Test
@@ -161,6 +166,62 @@ class MatchBackfillTests {
         assertThat(collected).containsExactlyInAnyOrder(1, 2, 3);
     }
 
+    /** 라이브였던 경기의 복구가 실패하면 과거 경기를 모두 채울 때까지 미루지 않는다. 계속 실패해도 과거 경기는 하나씩 나아간다. */
+    @Test
+    void failedStartedMatchIsRetriedBeforeRemainingHistory() {
+        store(1, 2, 3, 4);
+        when(schedule.started()).thenReturn(Set.of(3, 4));
+        fake.onFetchEvents(matchId -> {
+            if (matchId == 3) {
+                throw new IllegalStateException("조회 실패(테스트)");
+            }
+        });
+        fill(match(1, 0), match(2, 1), match(3, 2), match(4, 3));
+        assertThat(collected).containsExactlyInAnyOrder(4, 1);
+
+        fake.onFetchEvents(matchId -> { });
+        published.clear();
+        fill(match(1, 0), match(2, 1), match(3, 2), match(4, 3));
+        assertThat(published).startsWith("3:lineup");
+        assertThat(collected).containsExactlyInAnyOrder(1, 2, 3, 4);
+    }
+
+    /** 채우지 못한 과거 경기는 세지 않는다. 세면 매번 같은 경기만 시도하고 끝난다. */
+    @Test
+    void failedRecoveryDoesNotStopAtUnfillableHistory() {
+        store(2, 3, 4, 5); // 1은 이벤트가 없다
+        when(schedule.started()).thenReturn(Set.of(5));
+        fake.onFetchEvents(matchId -> {
+            if (matchId == 2 || matchId == 5) {
+                throw new IllegalStateException("조회 실패(테스트)");
+            }
+        });
+
+        fill(match(1, 0), match(2, 1), match(3, 2), match(4, 3), match(5, 4));
+
+        assertThat(collected).containsExactly(3);
+    }
+
+    /** 멈춘 재생이 InPlay로 남아 있으면 왜 채우지 않는지 알 수 있어야 한다. */
+    @Test
+    void waitingForLiveIsLoggedOnce(CapturedOutput output) {
+        store(1);
+        live.set(true);
+
+        fill(match(1, 0));
+        fill(match(1, 0));
+
+        assertThat(output.getOut().lines().filter(l -> l.contains("[99]"))).hasSize(1);
+
+        live.set(false);
+        fill(match(1, 0));
+        live.set(true);
+        store(2);
+        fill(match(2, 1));
+        assertThat(output.getOut().lines().filter(l -> l.contains("[99]")))
+                .as("채우다가 다시 기다리면 다시 알림").hasSize(2);
+    }
+
     @Test
     void unsentEventsAreSentInOrder() {
         store(1);
@@ -183,7 +244,7 @@ class MatchBackfillTests {
         store(1, 2);
         var acked = new AtomicBoolean();
         when(publisher.allAcked(1)).thenAnswer(call -> acked.get());
-        backfill.request(List.of(match(1, 0), match(2, 1)), live::get);
+        backfill.request(List.of(match(1, 0), match(2, 1)), this::liveMatches);
 
         await().during(Duration.ofMillis(300)).atMost(SOON).until(() ->
                 published.size() <= 3 && collected.isEmpty());
@@ -196,14 +257,14 @@ class MatchBackfillTests {
     void closeStopsBackfill() {
         store(1);
         when(publisher.allAcked(1)).thenReturn(false);
-        backfill.request(List.of(match(1, 0)), live::get);
+        backfill.request(List.of(match(1, 0)), this::liveMatches);
         await().atMost(SOON).until(() -> published.size() == 3);
 
         backfill.close();
 
         await().atMost(SOON).until(() -> !backfill.isRunning());
         assertThat(collected).isEmpty();
-        backfill.request(List.of(match(1, 0)), live::get);
+        backfill.request(List.of(match(1, 0)), this::liveMatches);
         assertThat(backfill.isRunning()).isFalse();
     }
 

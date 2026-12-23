@@ -49,11 +49,14 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -74,6 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
         "hudl.poll-interval=1h",
         "hudl.poll-initial-delay=1h",
         "hudl.close-grace=1s"})
+@ExtendWith(OutputCaptureExtension.class)
 class CollectorCoordinatorTests {
 
     @ServiceConnection
@@ -515,6 +519,51 @@ class CollectorCoordinatorTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
         assertEventsPublished(1, 2, 3);
         assertThat(marked("events_collected_at")).isTrue();
+    }
+
+    /** 구독이 끊긴 사이에 경기가 끝나도, 다시 연결해 빠진 이벤트를 모두 보낸 뒤 닫는다. */
+    @Test
+    void matchPlayedWhileDisconnectedIsClosedAfterCatchUp() {
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.emit(1, List.of(e(1, 1)));
+        assertEventsPublished(1);
+
+        fake.onFetchEvents(matchId -> {
+            throw new IllegalStateException("Hudl 연결 끊김(테스트)");
+        });
+        fake.disconnect(1);
+        fake.store(1, List.of(e(1, 2), e(1, 3)));
+        fake.finishAll();
+        coordinator.poll();
+
+        await().during(Duration.ofMillis(2500)).atMost(Duration.ofSeconds(5))
+                .until(() -> coordinator.activeSubscriptions() == 1 && !marked("events_collected_at"));
+        fake.onFetchEvents(matchId -> { });
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertEventsPublished(1, 2, 3);
+        assertThat(marked("events_collected_at")).isTrue();
+    }
+
+    /** 닫지 못하고 반복하는 이유를 남긴다. 유예마다 되풀이하지는 않는다. */
+    @Test
+    void reasonForDelayedCloseIsLoggedOnce(CapturedOutput output) {
+        doReturn(false).when(publisher).allAcked(1);
+        fake.schedule(match(1, now, "InPlay"));
+        pollUntilSubscribed(1);
+        fake.emit(1, List.of(e(1, 1)));
+        assertEventsPublished(1);
+        fake.finishAll();
+        coordinator.poll();
+
+        await().during(Duration.ofMillis(3500)).atMost(Duration.ofSeconds(6))
+                .until(() -> coordinator.activeSubscriptions() == 1);
+        doCallRealMethod().when(publisher).allAcked(1);
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        assertThat(output.getOut().lines().filter(l -> l.contains("구독 종료를 미룸") && l.contains("match_id=1")))
+                .singleElement().asString().contains("Kafka");
     }
 
     @Test

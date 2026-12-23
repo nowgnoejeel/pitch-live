@@ -1,7 +1,7 @@
 # pitch-live
 
 FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 서비스.
-자체 구현 Hudl StatsBomb(2022 월드컵 Open Data 재생, Hasura GraphQL)를 구독해
+자체 구현 Hudl StatsBomb(2022 월드컵, 라리가·프리미어리그 2015/16 Open Data 재생, Hasura GraphQL)를 구독해
 중요 이벤트는 빠른 경로로, 전체 이벤트는 집계 경로로 처리해 웹 화면에 실시간 갱신한다.
 
 ## 세션 시작 시 반드시
@@ -31,7 +31,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 스택: Java + Spring Boot, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
 - Hudl: 실제 Hasura + Postgres. console-api(재생기+콘솔 API)가 변환 파일(infra/hudl/event)을 직접 읽어 시각·배속에 맞춰 이벤트 행 삽입
 - 변환기: Python (infra/hudl/event-converter). 변환 파일·원본은 git 제외(StatsBomb 약관)
-- 이벤트 정정(수정·삭제, VAR 번복) 없음. Hudl(외부 공급자) 장애 없음 가정, 서비스 내부 장애 대응은 일부만 구현
+- 이벤트 정정(수정·삭제, VAR 번복) 없음. Hudl(외부 공급자)은 연결 끊김만 복구하고 장시간 장애·데이터 오류는 다루지 않음. 서비스 내부 장애 대응은 일부만 구현
 - 실행: 로컬 docker compose (공개 배포는 추후 Cloudflare Tunnel, 범위 밖)
 - 화면: 경기 목록 스코어보드(LIVE/예정/종료) + 탭형 상세(타임라인/통계/라인업)
 
@@ -55,7 +55,8 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 통계: `./gradlew :app:event-aggregator:bootRun` (Kafka Streams, raw 이벤트 → 저장소 `match-stats-store` → `pitchlive.match-stats` 발행 + Redis `pitchlive:stats:match:{id}`, 종료 시 `match_stats` 저장. 정답값 `infra/hudl/event-converter/stats_oracle.py`)
 - API: `./gradlew :app:api:bootRun` (REST `GET /matches`·`/matches/{id}`, SSE `/matches/stream`·`/matches/{id}/stream`, 통계 경기당 초당 1회 묶음, 지표 `pitchlive.sse.lag`)
 - 전체 실행(컨테이너): `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build` (앱 5개 + 웹 + Caddy, 호스트 JDK 불필요). 웹 주소 https://localhost:8443(HTTP/2, 웹과 `/api/matches`를 한 주소로 묶음, 설정 `infra/docker/caddy/Caddyfile`), 기존 http://localhost:3000은 한 브라우저에 실시간 화면 5개까지. 전제: `infra/hudl/event`(변환 결과, git 제외)가 먼저 있어야 함(없으면 Docker가 빈 폴더 생성). `token.txt`는 저장소에 있음
-- 데모·초기화: `infra/docker/demo.sh [배속=20] [matchId...]`(기본 3경기, 킥오프 지금+2분), `infra/docker/reset.sh`(모든 저장소 비우고 앱 재생성, 약 40초, 재생 중에도 가능)
+- 데모·초기화: `infra/docker/demo.sh [배속=20] [matchId... | pl]`(기본 월드컵 3경기, `pl`은 프리미어리그 1라운드 10경기, 킥오프 지금+2분), `infra/docker/reset.sh`(시연 시작 상태로: 비우기 → 라리가 덤프 복원 → 프리미어리그 예정 등록, 약 1분, 재생 중에도 가능)
+- 라리가 덤프: `infra/docker/prepare-baseline.sh`(380경기를 채워 정답과 대조 후 `infra/docker/baseline/`에 저장, git 제외, 약 9분, 지금 데이터는 지워짐). 앱이나 DB 스키마가 바뀌면 앱을 새로 빌드해 띄운 뒤 다시 실행
 - 웹: `cd client/web && npm run dev`(개발), `npm test`(Vitest, `src/lib` 순수 로직). api 주소는 접속한 주소로 정함: localhost:3000이면 8080에 직접, 그 밖에는 같은 주소의 `/api`(`src/lib/api.ts`)
 - 구현 계획: `docs/superpowers/plans/` (계획 1~7, 진행 상황은 status.md)
 
