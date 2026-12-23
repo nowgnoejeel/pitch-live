@@ -24,6 +24,12 @@ public final class ReplayExceptions {
                     + ". infra/hudl/event-converter에서 python3 convert.py --match-id " + matchId
                     + "로 변환한 뒤 console-api를 다시 시작하세요.");
         }
+
+        public EventsMissingException(int competitionId, int seasonId, long missing, int total) {
+            super("이벤트 파일이 없는 경기가 있습니다: " + total + "경기 중 " + missing
+                    + "경기. infra/hudl/event-converter에서 python3 convert.py --season " + competitionId + "/" + seasonId
+                    + " --week N(여러 번 지정 가능)으로 모두 변환한 뒤 console-api를 다시 시작하세요.");
+        }
     }
 
     public static class SeasonNotFoundException extends RuntimeException {

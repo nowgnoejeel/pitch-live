@@ -108,6 +108,13 @@ class ConvertTests(unittest.TestCase):
             run(self.out, FakeFetch(), [WORLD_CUP])
         self.assertFalse((self.out / "raw/matches/43/106.json").exists())
 
+    def test_interrupted_conversion_keeps_previous_files(self):
+        run(self.out, FakeFetch(), [WORLD_CUP])
+        before = {f.name: f.read_bytes() for f in self.out.iterdir() if f.is_file()}
+        with patch("convert.os.replace", side_effect=OSError("중단")), self.assertRaises(OSError):
+            run(self.out, FakeFetch(), [WORLD_CUP])
+        self.assertEqual(before, {name: (self.out / name).read_bytes() for name in before})
+
     def listed(self, name):
         return [m["match_id"] for m in json.loads((self.out / name).read_text())]
 

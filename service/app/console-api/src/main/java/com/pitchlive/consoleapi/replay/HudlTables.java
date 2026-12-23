@@ -109,13 +109,15 @@ public class HudlTables {
                 .update();
     }
 
+    /** 함수는 FROM에 둔다. SELECT (함수()).*로 쓰면 컬럼마다 함수를 다시 불러 한 경기에 3초가 걸린다. */
     private void insertEvents(List<ReplayEvent> batch) {
         String events = batch.stream().map(ReplayEvent::json).collect(Collectors.joining(",", "[", "]"));
         jdbc.sql("""
                 INSERT INTO live_match_event
-                SELECT (jsonb_populate_record(null::live_match_event,
-                        e || jsonb_build_object('created_at', now(), 'updated_at', now()))).*
-                FROM jsonb_array_elements(?::jsonb) AS e""")
+                SELECT r.*
+                FROM jsonb_array_elements(?::jsonb) AS e,
+                     jsonb_populate_record(null::live_match_event,
+                             e || jsonb_build_object('created_at', now(), 'updated_at', now())) AS r""")
                 .param(events)
                 .update();
     }

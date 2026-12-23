@@ -128,10 +128,16 @@ def compute_players(raw_events):
     return [rows[player_id] for player_id in sorted(rows)]
 
 
-def write_oracles(out, seasons):
+def write_oracles(out, seasons=None):
+    """seasons를 생략하면 내려받은 시즌만 계산한다."""
+    def match_list(season):
+        return out / f"raw/matches/{season.competition_id}/{season.season_id}.json"
+
+    if seasons is None:
+        seasons = [season for season in SEASONS if match_list(season).exists()]
     count = 0
     for season in seasons:
-        matches = json.loads((out / f"raw/matches/{season.competition_id}/{season.season_id}.json").read_text())
+        matches = json.loads(match_list(season).read_text())
         for m in matches:
             match_id = m["match_id"]
             events = out / f"raw/events/{match_id}.json"
@@ -156,7 +162,7 @@ def main():
     parser.add_argument("--season", type=season_arg, action="append", dest="seasons", metavar="대회/시즌",
                         help="이 시즌만 (예: 11/27, 여러 번 지정 가능)")
     args = parser.parse_args()
-    print(f"{write_oracles(args.out, args.seasons or SEASONS)}경기 정답 파일을 {args.out}에 썼습니다")
+    print(f"{write_oracles(args.out, args.seasons)}경기 정답 파일을 {args.out}에 썼습니다")
 
 
 if __name__ == "__main__":

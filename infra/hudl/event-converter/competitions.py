@@ -10,8 +10,11 @@ class Season(NamedTuple):
 
 
 SEASONS = (
-    Season(43, 106, "UTC", None),  # 2022 FIFA 월드컵
-    Season(11, 27, "Europe/Madrid", None),  # 라리가 2015/16
+    # 2022 FIFA 월드컵. 토너먼트는 대부분 UTC+2로 보이지만, 재생 시각으로만 등록하므로 나누지 않는다
+    Season(43, 106, "UTC", None),
+    # 라리가 2015/16. 대부분 서머타임 없이 1년 내내 UTC+2다(Etc/GMT-2는 부호가 반대인 표기).
+    # 겨울의 약 11경기(주로 바르셀로나)는 현지 시각으로 적힌 것으로 보이며, 1시간 이르게 변환된다
+    Season(11, 27, "Etc/GMT-2", None),
     Season(2, 27, "Europe/Madrid", (1,)),  # 프리미어리그 2015/16 (영국 시각이 아니라 중부 유럽 시각)
 )
 

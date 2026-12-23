@@ -57,9 +57,11 @@ public class SeasonService {
 
     /** 경기마다 커밋해, 수집기가 앞 경기부터 채울 수 있게 한다. */
     private void insertFinished(List<CatalogMatch> matches) {
-        matches.stream().filter(m -> !m.replayable()).findFirst().ifPresent(m -> {
-            throw new EventsMissingException(m.matchId());
-        });
+        long missing = matches.stream().filter(m -> !m.replayable()).count();
+        if (missing > 0) {
+            CatalogMatch first = matches.getFirst();
+            throw new EventsMissingException(first.competitionId(), first.seasonId(), missing, matches.size());
+        }
         for (CatalogMatch match : matches) {
             tables.insertFinishedMatch(match, files.loadLineupsJson(match.matchId()), files.loadEvents(match.matchId()));
         }

@@ -2,6 +2,7 @@
 import itertools
 import unittest
 
+from competitions import season_arg
 from transform import (
     UnknownEventType,
     convert_events,
@@ -89,6 +90,13 @@ class TransformTests(unittest.TestCase):
     def test_kickoff_converted_to_utc(self):
         for date, expected in (("2015-08-08", "2015-08-08T14:00:00Z"), ("2015-12-26", "2015-12-26T15:00:00Z")):
             m = convert_match({**RAW_MATCH, "match_date": date}, "Europe/Madrid")
+            self.assertEqual(m["kickoff_at"], expected)
+
+    def test_la_liga_kickoff_is_utc_plus_2_all_year(self):
+        la_liga = season_arg("11/27")
+        for date, kick_off, expected in (("2015-08-22", "20:30", "2015-08-22T18:30:00Z"),
+                                         ("2016-02-14", "21:30", "2016-02-14T19:30:00Z")):
+            m = convert_match({**RAW_MATCH, "match_date": date, "kick_off": kick_off}, la_liga.timezone)
             self.assertEqual(m["kickoff_at"], expected)
 
     def test_goal_sets_goal_for_and_against(self):

@@ -141,6 +141,10 @@ class PlayerOracleTest(unittest.TestCase):
         written = json.loads((out / "1.players.json").read_text())
         self.assertEqual((written["match_id"], [p["player_id"] for p in written["players"]]), (1, [7]))
         self.assertFalse((out / "2.stats.json").exists())
+        # 시즌을 고르지 않으면 내려받은 시즌만 계산하고, 고른 시즌이 없으면 실패한다
+        self.assertEqual(write_oracles(out), 1)
+        with self.assertRaises(FileNotFoundError):
+            write_oracles(out, [Season(43, 106, "UTC", None)])
 
 
 if __name__ == "__main__":

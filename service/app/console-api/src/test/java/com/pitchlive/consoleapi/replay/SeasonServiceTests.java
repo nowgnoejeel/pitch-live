@@ -93,7 +93,9 @@ class SeasonServiceTests extends ConsoleApiIntegrationTest {
     @Test
     void finishedSeasonNeedsEveryEventFile() {
         assertThatThrownBy(() -> seasons.register(2, 27, SeasonMode.FINISHED))
-                .isInstanceOf(EventsMissingException.class);
+                .isInstanceOf(EventsMissingException.class)
+                .hasMessageContaining("2경기 중 1경기")
+                .hasMessageContaining("--season 2/27 --week");
         assertThat(count("live_match")).isZero();
     }
 }

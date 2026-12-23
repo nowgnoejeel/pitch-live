@@ -39,14 +39,18 @@ def _download(url: str) -> bytes:
         return response.read()
 
 
+def _replace(path: Path, content: bytes) -> None:
+    """다 쓴 뒤 이름을 바꾼다. 도중에 끊겨도 깨진 캐시나 변환 파일이 남지 않는다."""
+    partial = path.with_name(path.name + ".part")
+    partial.write_bytes(content)
+    os.replace(partial, path)
+
+
 def _cache(out_dir: Path, relative: str, fetch: Fetch) -> Path:
     cache = out_dir / "raw" / relative
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        # 내려받다 끊겨도 깨진 파일이 캐시로 남지 않게 다 쓴 뒤 이름을 바꾼다
-        partial = cache.with_name(cache.name + ".part")
-        partial.write_bytes(fetch(BASE_URL + relative))
-        os.replace(partial, cache)
+        _replace(cache, fetch(BASE_URL + relative))
     return cache
 
 
@@ -55,7 +59,7 @@ def _cached_json(out_dir: Path, relative: str, fetch: Fetch):
 
 
 def _write_json(path: Path, value) -> None:
-    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    _replace(path, json.dumps(value, ensure_ascii=False).encode())
 
 
 def _selected(raw_match: dict, season: Season, weeks: list[int] | None, match_ids: list[int] | None) -> bool:
@@ -92,9 +96,8 @@ def _convert_files(out_dir: Path, raw_match: dict, fetch: Fetch) -> None:
         rows = convert_events(raw_events, raw_match)
     except UnknownEventType as e:
         raise UnknownEventType(f"match {match_id}: {e}") from e
-    with gzip.open(out_dir / f"{match_id}.events.jsonl.gz", "wt", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    lines = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    _replace(out_dir / f"{match_id}.events.jsonl.gz", gzip.compress(lines.encode()))
 
     raw_lineups = _cached_json(out_dir, f"lineups/{match_id}.json", fetch)
     _write_json(out_dir / f"{match_id}.lineups.json", convert_lineups(raw_lineups, match_id))
