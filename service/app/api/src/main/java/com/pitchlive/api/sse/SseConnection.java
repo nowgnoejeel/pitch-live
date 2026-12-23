@@ -21,6 +21,8 @@ final class SseConnection {
     record Message(Supplier<SseEmitter.SseEventBuilder> event, Runnable onSent) {
     }
 
+    /** 로그에서 연결을 구분하는 이름. */
+    private final String name;
     private final SseEmitter emitter;
     /** 송신이 멈추지 않았어도 이만큼 밀리면 끊는다(메모리 상한). 한 경기의 갱신은 200건이 안 된다. */
     static final int HARD_LIMIT = 1024;
@@ -40,8 +42,9 @@ final class SseConnection {
     private boolean sending;
     private boolean closed;
 
-    SseConnection(SseEmitter emitter, int maxPending, Duration stallTimeout,
+    SseConnection(String name, SseEmitter emitter, int maxPending, Duration stallTimeout,
             Consumer<SseConnection> onClosed) {
+        this.name = name;
         this.emitter = emitter;
         this.maxPending = maxPending;
         this.stallTimeout = stallTimeout;
@@ -65,7 +68,7 @@ final class SseConnection {
                 return;
             }
         }
-        log.warn("SSE 갱신이 {}건 밀려 연결을 끊습니다", pending);
+        log.warn("SSE 갱신이 {}건 밀려 연결을 끊습니다 ({})", pending, name);
         close();
     }
 
@@ -152,9 +155,10 @@ final class SseConnection {
             try {
                 emitter.send(next.event().get());
                 next.onSent().run();
-            } catch (IOException | RuntimeException e) {
+            } catch (Throwable e) {
+                // Error도 잡는다: 송신 스레드만 죽으면 연결이 하트비트도 없이 남는다(B-56)
                 if (!(e instanceof IOException || e instanceof IllegalStateException)) {
-                    log.warn("SSE 송신 실패", e);
+                    log.warn("SSE 송신 실패 ({})", name, e);
                 }
                 detach();
                 finish(() -> emitter.completeWithError(e));

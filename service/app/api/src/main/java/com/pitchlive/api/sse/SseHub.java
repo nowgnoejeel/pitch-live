@@ -52,12 +52,12 @@ public class SseHub {
     }
 
     public SseEmitter subscribeList() {
-        return open(listConnections::add, listConnections::remove);
+        return open("목록", listConnections::add, listConnections::remove);
     }
 
     public SseEmitter subscribeMatch(int matchId) {
         // 추가·제거를 경기 단위로 원자적으로 한다: 마지막 연결이 나가며 목록을 지우는 순간 들어온 연결도 잃지 않는다
-        return open(c -> matchConnections.compute(matchId, (k, list) -> {
+        return open("경기 " + matchId, c -> matchConnections.compute(matchId, (k, list) -> {
             var l = list == null ? new CopyOnWriteArrayList<SseConnection>() : list;
             l.add(c);
             return l;
@@ -72,9 +72,9 @@ public class SseHub {
         });
     }
 
-    private SseEmitter open(Consumer<SseConnection> add, Consumer<SseConnection> remove) {
+    private SseEmitter open(String name, Consumer<SseConnection> add, Consumer<SseConnection> remove) {
         var emitter = new SseEmitter(0L);
-        var connection = new SseConnection(emitter, maxPending, stallTimeout, remove);
+        var connection = new SseConnection(name, emitter, maxPending, stallTimeout, remove);
         // SseEmitter는 첫 데이터를 쓸 때까지 응답 헤더를 보내지 않는다. 웹은 EventSource open 뒤 스냅샷을 받으므로
         // 연결 직후 주석 한 줄로 헤더를 바로 내보낸다(없으면 첫 하트비트까지 화면이 기다린다).
         // 아직 소켓에 연결되지 않아 emitter가 보관만 하므로 여기서는 막히지 않는다
