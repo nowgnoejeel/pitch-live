@@ -1,0 +1,180 @@
+package com.pitchlive.eventaggregator.players;
+
+import static com.pitchlive.eventaggregator.support.Events.event;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.pitchlive.common.hudl.LineupSlot;
+import com.pitchlive.common.hudl.LiveMatchEvent;
+import com.pitchlive.eventaggregator.support.Events;
+import com.pitchlive.eventaggregator.support.PlayerStores;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+import org.apache.kafka.streams.state.KeyValueStore;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+class PlayerMatchTests {
+
+    private static final int MATCH = 1;
+
+    private final KeyValueStore<String, PlayerMatch.Entry> store = PlayerStores.inMemory();
+    private final PlayerMatch match = new PlayerMatch(store);
+
+    private static Events at(int period, int index, String name) {
+        return event(period, index, name).team(10, 20);
+    }
+
+    private static LiveMatchEvent starting(int... playerIds) {
+        return at(1, 1, "starting-xi").minute(0)
+                .lineup(Arrays.stream(playerIds).mapToObj(id -> new LineupSlot("goalkeeper", id)).toList()).build();
+    }
+
+    private static LiveMatchEvent sub(int period, int index, int minute, int out, int in) {
+        return at(period, index, "substitution").player(out).replacement(in).minute(minute).build();
+    }
+
+    private static LiveMatchEvent card(int period, int index, int minute, int player, String card) {
+        return at(period, index, "bad-behaviour").player(player).card(card).minute(minute).build();
+    }
+
+    private static LiveMatchEvent end(int period, int minute) {
+        return at(period, 90, "half-end").minute(minute).build();
+    }
+
+    private void apply(LiveMatchEvent... events) {
+        for (LiveMatchEvent e : events) {
+            match.apply(e);
+        }
+    }
+
+    private PlayerTally player(int playerId) {
+        return match.players(MATCH).stream().filter(p -> p.playerId() == playerId).findFirst().orElseThrow();
+    }
+
+    static Stream<Arguments> minutes() {
+        return Stream.of(
+                arguments("선발, 2기간 종료까지", List.of(starting(1), end(2, 94)), 1, 90),
+                arguments("마지막 half-end의 분이 90보다 작음", List.of(starting(1), end(2, 89)), 1, 90),
+                arguments("선발, 1기간 47분 교체 아웃", List.of(starting(1), sub(1, 5, 47, 1, 2), end(2, 94)), 1, 45),
+                arguments("2기간 60분 교체 인, 종료까지", List.of(starting(1), sub(2, 5, 60, 1, 2), end(2, 94)), 2, 30),
+                arguments("선발, 2기간 70분 퇴장",
+                        List.of(starting(1), card(2, 5, 70, 1, "red-card"), end(2, 94)), 1, 70),
+                arguments("두 번째 경고로 퇴장",
+                        List.of(starting(1), card(2, 5, 70, 1, "second-yellow"), end(2, 94)), 1, 70),
+                arguments("선발, 승부차기까지", List.of(starting(1), end(5, 121)), 1, 120),
+                arguments("종료 뒤 퇴장",
+                        List.of(starting(1), end(2, 94), card(2, 95, 95, 1, "red-card")), 1, 90));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("minutes")
+    void playerMinutes(String name, List<LiveMatchEvent> events, int playerId, int expected) {
+        events.forEach(match::apply);
+
+        assertThat(player(playerId).minutes()).isEqualTo(expected);
+        assertThat(player(playerId).appeared()).isTrue();
+    }
+
+    @Test
+    void startersAndSubstitutesAreMarked() {
+        apply(starting(1), sub(2, 5, 60, 1, 2));
+
+        assertThat(match.players(MATCH)).extracting(PlayerTally::playerId, PlayerTally::starter, PlayerTally::appeared)
+                .containsExactlyInAnyOrder(tuple(1, true, true),
+                        tuple(2, false, true));
+    }
+
+    @Test
+    void goalsAssistsAndShots() {
+        apply(starting(1, 2),
+                at(1, 2, "shot").player(1).outcome("goal").goal(10, 20).xg(0.5).minute(10).build(),
+                at(1, 3, "shot").player(1).outcome("goal").type("penalty").goal(10, 20).xg(0.25).minute(20).build(),
+                at(1, 4, "shot").player(1).outcome("off-t").xg(0.125).minute(21).build(),
+                at(1, 5, "pass").player(2).outcome("complete").assist().minute(22).build(),
+                at(1, 6, "own-goal-for").player(2).goal(10, 20).minute(23).build(),
+                at(5, 1, "shot").player(2).outcome("goal").type("penalty").xg(0.76).minute(120).build());
+
+        assertThat(player(1)).extracting(PlayerTally::goals, PlayerTally::penaltyGoals, PlayerTally::shots,
+                PlayerTally::shotsOnTarget, PlayerTally::xg, PlayerTally::assists)
+                .containsExactly(2, 1, 3, 2, 0.875, 0);
+        assertThat(player(2)).extracting(PlayerTally::goals, PlayerTally::penaltyGoals, PlayerTally::shots,
+                PlayerTally::shotsOnTarget, PlayerTally::xg, PlayerTally::assists)
+                .containsExactly(0, 0, 0, 0, 0.0, 1);
+    }
+
+    @Test
+    void benchCardIsRecordedWithoutAppearance() {
+        apply(starting(1), card(1, 2, 30, 9, "yellow-card"), end(2, 94));
+
+        assertThat(player(9)).extracting(PlayerTally::appeared, PlayerTally::minutes, PlayerTally::yellowCards,
+                PlayerTally::redCards).containsExactly(false, 0, 1, 0);
+    }
+
+    @Test
+    void foulWithCardIsCounted() {
+        apply(starting(1), at(1, 2, "foul-committed").player(1).card("second-yellow").minute(30).build());
+
+        assertThat(player(1)).extracting(PlayerTally::yellowCards, PlayerTally::redCards).containsExactly(0, 1);
+    }
+
+    @Test
+    void irrelevantEventWritesNothing() {
+        apply(starting(1));
+        @SuppressWarnings("unchecked")
+        KeyValueStore<String, PlayerMatch.Entry> watched = mock(KeyValueStore.class, delegatesTo(store));
+        PlayerMatch watching = new PlayerMatch(watched);
+
+        assertThat(watching.apply(at(1, 2, "pass").player(1).outcome("complete").minute(1).build())).isFalse();
+        assertThat(watching.apply(at(1, 3, "foul-committed").player(1).minute(1).build())).isFalse();
+        assertThat(watching.apply(at(1, 4, "half-end").nextPeriod(2).minute(45).build())).isFalse();
+
+        verify(watched, never()).put(any(), any());
+    }
+
+    @Test
+    void duplicatesAreCountedOnce() {
+        LiveMatchEvent[] events = {starting(1),
+                at(1, 2, "shot").player(1).outcome("goal").goal(10, 20).xg(0.5).minute(10).build(),
+                card(1, 3, 20, 1, "yellow-card"), sub(2, 5, 60, 1, 2), end(2, 94)};
+        apply(events);
+        List<PlayerTally> before = match.players(MATCH);
+
+        apply(events);
+
+        assertThat(match.players(MATCH)).isEqualTo(before);
+    }
+
+    /** 이벤트 하나가 여러 키를 쓴다. 그 사이에 죽으면 앞쪽 키만 반영된 채로 같은 이벤트가 다시 온다. */
+    @Test
+    void replayAfterPartialWriteCountsOnce() {
+        apply(starting(1));
+        PlayerMatch.Entry progress = store.get("1|");
+        LiveMatchEvent shot = at(1, 2, "shot").player(1).outcome("saved").xg(0.5).minute(10).build();
+        apply(shot);
+        store.put("1|", progress);
+
+        apply(shot);
+
+        assertThat(player(1).shots()).isEqualTo(1);
+        assertThat(player(1).xg()).isEqualTo(0.5);
+    }
+
+    @Test
+    void eventsWithoutPlayerOrTeamAreSkipped() {
+        apply(starting(1), at(1, 2, "shot").outcome("saved").minute(3).build(),
+                event(1, 3, "shot").player(1).outcome("saved").minute(3).build(),
+                at(1, 4, "starting-xi").minute(0).build());
+
+        assertThat(match.players(MATCH)).singleElement().satisfies(p -> assertThat(p.shots()).isZero());
+    }
+}

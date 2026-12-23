@@ -38,7 +38,7 @@ class StatsTopologyTests {
     @BeforeEach
     void setUp() {
         StreamsBuilder builder = new StreamsBuilder();
-        StatsTopology.build(builder, JSON, sunk::add);
+        StatsTopology.build(builder, JSON, sunk::add, (matchId, players) -> { });
         Properties props = new Properties();
         props.put(StreamsConfig.APPLICATION_ID_CONFIG, "stats-topology-test");
         props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");

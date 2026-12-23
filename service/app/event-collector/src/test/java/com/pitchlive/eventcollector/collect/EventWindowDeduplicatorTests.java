@@ -33,6 +33,6 @@ class EventWindowDeduplicatorTests {
         return new LiveMatchEvent(new UUID(0, period * 1000L + index), 1, period, index,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null);
+                null, null, null);
     }
 }

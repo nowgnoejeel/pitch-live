@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 
+import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.Topics;
 import com.pitchlive.common.stats.MatchStats;
@@ -193,6 +194,19 @@ class StatsFlowTests extends AggregatorIntegrationTest {
             assertThat(stats(m).stream().filter(MatchStats::finished)).hasSize(1);
             assertThat(matchStatsRows(m)).isEqualTo(1);
         });
+    }
+
+    @Test
+    void savesPlayersAtFinish() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        produce(ev(m, 1, 1, "starting-xi").minute(0).lineup(List.of(new LineupSlot("goalkeeper", 7))).build());
+        produce(ev(m, 2, 1, "pass").player(7).outcome("complete").assist().minute(50).build());
+        produce(ev(m, 2, 2, "half-end").minute(90).build());
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(
+                jdbc.sql("SELECT player_id, minutes, assists FROM match_player_stats WHERE match_id = :m")
+                        .param("m", m).query().listOfRows())
+                .containsExactly(Map.of("player_id", 7, "minutes", 90, "assists", 1)));
     }
 
     @Test

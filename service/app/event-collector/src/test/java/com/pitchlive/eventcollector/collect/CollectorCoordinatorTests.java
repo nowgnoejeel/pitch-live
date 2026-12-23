@@ -503,7 +503,7 @@ class CollectorCoordinatorTests {
     private static LiveMatchEvent e(int matchId, int index) {
         return new LiveMatchEvent(new UUID(0, index), matchId, 1, index, 0, index, null, null, "Pass", null, null,
                 10, 20, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
                 OffsetDateTime.now(ZoneOffset.UTC));
     }
 

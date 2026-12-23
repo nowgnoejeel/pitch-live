@@ -1,5 +1,6 @@
 package com.pitchlive.eventaggregator.stream;
 
+import com.pitchlive.eventaggregator.store.PlayerStatsRepository;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,8 +18,10 @@ public class StatsStreamsConfig {
     }
 
     @Bean
-    StatsTopologyDefined statsTopology(StreamsBuilder builder, JsonMapper json, StatsSink sink) {
-        StatsTopology.build(builder, json, sink);
+    StatsTopologyDefined statsTopology(StreamsBuilder builder, JsonMapper json, StatsSink sink,
+            PlayerStatsRepository players, StoreRetry retry) {
+        StatsTopology.build(builder, json, sink, (matchId, tallies) -> retry.run(
+                "PostgreSQL 선수 기록 (match_id=" + matchId + ")", () -> players.save(matchId, tallies)));
         return new StatsTopologyDefined();
     }
 

@@ -48,6 +48,7 @@ public record LiveMatchEvent(
         Double endZ,
         String formation,
         List<LineupSlot> lineup,
+        Boolean assist,
         OffsetDateTime createdAt) {
 
     /** 발생 순서: (period, index) 오름차순. */
