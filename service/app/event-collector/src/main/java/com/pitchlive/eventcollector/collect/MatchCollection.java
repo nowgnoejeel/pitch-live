@@ -13,14 +13,17 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.Disposable;
 
 /**
- * 경기 하나의 수집 상태: 이벤트 구독 핸들, 중복 제거 집합, 아직 못 보낸 이벤트, 해제 예약 여부.
+ * 경기 하나의 수집 상태: 중복 제거 집합, 마지막으로 받은 위치, 아직 못 보낸 이벤트, 해제 예약 여부.
  * 구독 스레드는 이벤트를 넣기만 하고, 발행은 경기마다 하나인 송신 스레드가 한다.
  * 발행은 오래 막힐 수 있는데(max.block.ms 60초) 구독 스레드가 함께 막히면 Hudl이 연결을 끊는다(B-60).
  */
 class MatchCollection {
+
+    /** 이벤트의 위치. 0, 0은 받은 이벤트가 없음. */
+    record Position(int period, int index) {
+    }
 
     private static final Logger log = LoggerFactory.getLogger(MatchCollection.class);
 
@@ -46,7 +49,13 @@ class MatchCollection {
 
     private boolean closed;
 
-    private Disposable subscription;
+    private Position lastReceived = new Position(0, 0);
+
+    /** 빠진 이벤트를 조회하는 중인가. 그동안 받은 창은 held에 두고 보내지 않는다. */
+    private boolean catchingUp;
+
+    /** 조회하는 동안 받은 이벤트. 먼저 보내면 소비자의 워터마크가 뒤늦게 보낸 앞 이벤트를 버린다. */
+    private final List<ReceivedEvent> held = new ArrayList<>();
 
     private final AtomicBoolean closing = new AtomicBoolean();
 
@@ -72,33 +81,91 @@ class MatchCollection {
         });
     }
 
-    void attach(Disposable subscription) {
-        lock.lock();
-        try {
-            this.subscription = subscription;
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    /** 창에서 처음 보는 이벤트를 보낼 목록에 넣는다. 발행을 기다리지 않는다. */
+    /** 창에서 처음 보는 이벤트를 보낼 목록에 넣는다. 조회 중이면 끝날 때까지 보관한다. 발행을 기다리지 않는다. */
     void receive(List<LiveMatchEvent> window, Instant receivedAt) {
         lock.lock();
         try {
             for (LiveMatchEvent event : dedup.fresh(window)) {
-                unsent.add(new ReceivedEvent(event, receivedAt));
+                held.add(new ReceivedEvent(event, receivedAt));
             }
-            changed.signal();
+            if (!catchingUp) {
+                release();
+            }
         } finally {
             lock.unlock();
         }
     }
 
-    /** 먼저 할 발행과 받은 이벤트의 발행을 모두 시작했는가. */
+    /**
+     * 구독 창을 받는다. 가득 찬 창이 모두 처음 보는 이벤트면 그 앞이 비었을 수 있으므로,
+     * 보내지 않고 보관한 채 거짓을 돌려준다. 그러면 lastReceived 뒤를 다시 조회해야 한다.
+     */
+    boolean receiveWindow(List<LiveMatchEvent> window, int limit, Instant receivedAt) {
+        lock.lock();
+        try {
+            boolean gap = !catchingUp && window.size() >= limit && dedup.allNew(window);
+            if (gap) {
+                catchingUp = true;
+            }
+            receive(window, receivedAt);
+            return !gap;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 이후 받은 창을 보관한다. 다시 시도하는 경우 이미 보관한 창은 그대로 둔다. */
+    void beginCatchUp() {
+        lock.lock();
+        try {
+            catchingUp = true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** lastReceived 뒤를 조회한 결과와 보관한 창을 합쳐 보낼 목록에 넣는다. */
+    void finishCatchUp(List<LiveMatchEvent> fetched, Instant receivedAt) {
+        lock.lock();
+        try {
+            catchingUp = false;
+            receive(fetched, receivedAt);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 빠짐없이 받은 마지막 이벤트의 위치. 보관 중인 이벤트는 앞이 비어 있을 수 있어 세지 않는다. */
+    Position lastReceived() {
+        lock.lock();
+        try {
+            return lastReceived;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 보관한 이벤트를 보낼 목록으로 옮긴다. */
+    private void release() {
+        if (held.isEmpty()) {
+            return;
+        }
+        held.sort(ORDER);
+        LiveMatchEvent last = held.getLast().event();
+        if (last.period() > lastReceived.period()
+                || last.period() == lastReceived.period() && last.index() > lastReceived.index()) {
+            lastReceived = new Position(last.period(), last.index());
+        }
+        unsent.addAll(held);
+        held.clear();
+        changed.signal();
+    }
+
+    /** 먼저 할 발행과 받은 이벤트의 발행을 모두 시작했는가. 빠진 이벤트를 조회하는 중이면 거짓. */
     boolean allSent() {
         lock.lock();
         try {
-            return firstSent && unsent.isEmpty();
+            return firstSent && !catchingUp && unsent.isEmpty();
         } finally {
             lock.unlock();
         }
@@ -109,15 +176,12 @@ class MatchCollection {
         return closing.compareAndSet(false, true);
     }
 
-    /** 구독을 해제하고 송신 스레드를 끝낸다. 진행 중인 발행은 기다리지 않는다. */
+    /** 송신 스레드를 끝낸다. 진행 중인 발행은 기다리지 않는다. */
     void close() {
         lock.lock();
         try {
             closed = true;
             changed.signal();
-            if (subscription != null) {
-                subscription.dispose();
-            }
         } finally {
             lock.unlock();
         }

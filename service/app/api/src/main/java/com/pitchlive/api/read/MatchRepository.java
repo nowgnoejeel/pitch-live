@@ -1,37 +1,67 @@
 package com.pitchlive.api.read;
 
+import com.pitchlive.common.feed.MatchSummary;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
-/** `match` 테이블(수집기 소유)을 읽기만 한다. */
+/** 경기 정보(수집기 소유 `match`·`competition_season`)와 끝난 경기의 요약(event-feed 소유 `match_result`)을 읽기만 한다. */
 @Repository
 public class MatchRepository {
 
-    private static final String SELECT = """
-            select match_id, match_name, home_team_id, home_team_name, away_team_id, away_team_name,
-                   kickoff_at, round_type_name, stadium_name, play_status
-            from match
+    private static final String COLUMNS = """
+            m.match_id, m.match_name, m.home_team_id, m.home_team_name, m.away_team_id, m.away_team_name,
+            m.kickoff_at, m.round_type_name, m.stadium_name, m.play_status,
+            m.competition_id, m.season_id, c.competition_name, m.match_week
+            """;
+
+    private static final String FROM = """
+            from match m
+            left join competition_season c on c.competition_id = m.competition_id and c.season_id = m.season_id
             """;
 
     private final JdbcClient jdbc;
+    private final JsonMapper mapper;
 
-    public MatchRepository(JdbcClient jdbc) {
+    public MatchRepository(JdbcClient jdbc, JsonMapper mapper) {
         this.jdbc = jdbc;
+        this.mapper = mapper;
     }
 
-    public List<MatchInfo> findAll() {
-        return jdbc.sql(SELECT).query((rs, n) -> map(rs)).list();
+    /** 결과가 아직 저장되지 않은 경기: 예정, 진행 중, 방금 끝난 경기. */
+    public List<MatchInfo> findWithoutResult() {
+        return jdbc.sql("select " + COLUMNS + FROM
+                        + "where not exists (select 1 from match_result r where r.match_id = m.match_id)")
+                .query((rs, n) -> map(rs)).list();
+    }
+
+    /** 결과가 저장된 경기를 최근 것부터. 스냅샷은 크므로 경기를 고른 뒤에 요약만 꺼낸다. */
+    public List<FinishedMatch> findRecentFinished(int limit) {
+        return jdbc.sql("with recent as materialized (select " + COLUMNS + FROM + """
+                        where exists (select 1 from match_result r where r.match_id = m.match_id)
+                        order by m.kickoff_at desc, m.match_id desc limit ?)
+                        select recent.*, (r.snapshot -> 'summary')::text as summary
+                        from recent join match_result r on r.match_id = recent.match_id
+                        order by recent.kickoff_at desc, recent.match_id desc
+                        """)
+                .param(limit)
+                .query((rs, n) -> new FinishedMatch(map(rs),
+                        mapper.readValue(rs.getString("summary"), MatchSummary.class)))
+                .list();
     }
 
     public Optional<MatchInfo> findById(int matchId) {
-        return jdbc.sql(SELECT + " where match_id = ?").param(matchId).query((rs, n) -> map(rs)).optional();
+        return jdbc.sql("select " + COLUMNS + FROM + "where m.match_id = ?")
+                .param(matchId).query((rs, n) -> map(rs)).optional();
     }
 
-    private static MatchInfo map(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static MatchInfo map(ResultSet rs) throws SQLException {
         return new MatchInfo(
                 rs.getInt("match_id"),
                 rs.getString("match_name"),
@@ -42,6 +72,10 @@ public class MatchRepository {
                 rs.getObject("kickoff_at", OffsetDateTime.class).withOffsetSameInstant(ZoneOffset.UTC),
                 rs.getString("round_type_name"),
                 rs.getString("stadium_name"),
-                rs.getString("play_status"));
+                rs.getString("play_status"),
+                (Integer) rs.getObject("competition_id"),
+                (Integer) rs.getObject("season_id"),
+                rs.getString("competition_name"),
+                (Integer) rs.getObject("match_week"));
     }
 }

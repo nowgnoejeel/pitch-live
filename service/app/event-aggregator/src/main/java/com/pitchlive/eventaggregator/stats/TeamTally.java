@@ -27,7 +27,7 @@ public record TeamTally(
         int redCards) {
 
     /** 승부차기 기간. 슈팅·xG는 여기서 세지 않는다(설계 7.4). */
-    static final int SHOOTOUT_PERIOD = 5;
+    public static final int SHOOTOUT_PERIOD = 5;
 
     public static TeamTally zero(int teamId) {
         return new TeamTally(teamId, 0, 0, 0.0, 0, 0, 0, 0, 0, 0, 0);
@@ -61,7 +61,7 @@ public record TeamTally(
                 yellow, red);
     }
 
-    private static boolean onTarget(String outcome) {
+    public static boolean onTarget(String outcome) {
         return "goal".equals(outcome) || "saved".equals(outcome) || "saved-to-post".equals(outcome);
     }
 }

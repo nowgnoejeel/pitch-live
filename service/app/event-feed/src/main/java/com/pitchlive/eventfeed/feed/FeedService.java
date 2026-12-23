@@ -66,7 +66,6 @@ public class FeedService {
                 state = restore(matchId);
                 states.put(matchId, state);
             }
-            boolean wasFinished = state.finished();
             List<MatchUpdate> updates = action.apply(state);
             // 갱신 없는 이벤트는 다시 적용해도 상태가 같으므로 저장하지 않는다
             if (!updates.isEmpty()) {
@@ -75,8 +74,8 @@ public class FeedService {
                 snapshots.save(snapshot, updates);
                 lastSaved.put(matchId, new Saved(snapshot, List.copyOf(updates)));
                 publisher.publish(updates);
-                // 종료 저장은 진행 중 → 종료 전이 시점에만 한다
-                complete(state, !wasFinished && state.finished());
+                // 끝난 뒤에도 갱신(뒤늦은 카드·라인업)이 있으면 결과를 다시 저장한다. 종료 시각은 처음 값이 남는다
+                complete(state);
             }
             // 종료된 경기의 뒤늦은 중복 이벤트는 매번 Redis GET 두 번(스냅샷·outbox)을 쓴다(의도된 동작).
             // 메모리 상태는 비우고 워터마크는 Redis 스냅샷에서 복원하므로 해롭지 않다.
@@ -102,7 +101,7 @@ public class FeedService {
         }
         if (!pending.isEmpty()) {
             publisher.republish(pending);
-            complete(state, state.finished());
+            complete(state);
         }
         return state;
     }
@@ -120,13 +119,11 @@ public class FeedService {
         return Optional.of(saved.snapshot());
     }
 
-    /** 발행 뒤 마무리. 종료된 경기만 outbox를 비운다(진행 중에는 다음 저장이 덮어쓴다). */
-    private void complete(MatchFeedState state, boolean saveResult) {
-        MatchSnapshot snapshot = state.snapshot();
-        if (saveResult) {
-            results.save(snapshot, Instant.now());
-        }
+    /** 발행 뒤 마무리. 종료된 경기만 결과를 저장하고 outbox를 비운다(진행 중에는 다음 저장이 덮어쓴다). */
+    private void complete(MatchFeedState state) {
         if (state.finished()) {
+            MatchSnapshot snapshot = state.snapshot();
+            results.save(snapshot, Instant.now());
             snapshots.clearPending(snapshot.matchId());
         }
     }

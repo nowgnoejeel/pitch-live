@@ -3,6 +3,8 @@
 
 # StatsBomb 약관: 변환 파일·원본 데이터는 저장소에 올리지 않음
 infra/hudl/event/
+infra/docker/baseline/
+infra/docker/baseline.tmp/
 
 # IDE
 .idea/

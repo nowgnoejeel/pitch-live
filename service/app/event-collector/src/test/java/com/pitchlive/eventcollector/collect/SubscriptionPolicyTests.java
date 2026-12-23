@@ -46,6 +46,6 @@ class SubscriptionPolicyTests {
 
     private static ScheduledMatch match(String playStatus) {
         return new ScheduledMatch(1, "A vs B", 10, "A", 20, "B", KICKOFF, playStatus,
-                43, 106, "Group Stage", "Stadium");
+                43, 106, "Group Stage", "Stadium", null);
     }
 }

@@ -141,11 +141,68 @@ class ConsoleControllerTests extends ConsoleApiIntegrationTest {
     }
 
     @Test
-    void rejectsMatchAlreadyInDatabase() {
+    void scheduledMatchReplaysOnlyOnce() {
+        // console-api가 재시작해 재생 목록을 잃어도 DB의 라인업으로 이미 재생한 경기를 안다
         tables.insertMatch(catalog.find(2).orElseThrow(), NOW);
+        tables.insertLineups("""
+                [{"match_id": 2, "team_id": 300, "player_id": 301}]""");
 
         assertThat(register("""
                 {"matchId": 2}""")).hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void matchWithoutEventsCannotReplay() {
+        assertThat(register("""
+                {"matchId": 6}""")).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                .bodyJson().hasPathSatisfying("$.detail", v -> assertThat(v).asString().contains("이벤트 파일"));
+        assertThat(tables.matchExists(6)).isFalse();
+    }
+
+    private MvcTestResult registerSeason(String body) {
+        return mvc.post().uri("/console/seasons").contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+    }
+
+    @Test
+    void registersSeason() {
+        assertThat(registerSeason("""
+                {"competitionId": 11, "seasonId": 27, "mode": "finished"}"""))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson().isStrictlyEqualTo("""
+                {"competitionId": 11, "seasonId": 27, "mode": "finished", "matches": 2}""");
+    }
+
+    @Test
+    void rejectsInvalidSeasonRequests() {
+        assertThat(registerSeason("""
+                {"competitionId": 11, "seasonId": 27}""")).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(registerSeason("""
+                {"competitionId": 11, "seasonId": 27, "mode": "live"}""")).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(registerSeason("""
+                {"competitionId": 11, "seasonId": 99, "mode": "finished"}""")).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void seasonConflictAndMissingEventsHaveReasons() {
+        assertThat(registerSeason("""
+                {"competitionId": 2, "seasonId": 27, "mode": "finished"}"""))
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                .bodyJson().hasPathSatisfying("$.detail", v -> assertThat(v).asString().contains("이벤트 파일"));
+        registerSeason("""
+                {"competitionId": 2, "seasonId": 27, "mode": "scheduled"}""");
+        assertThat(registerSeason("""
+                {"competitionId": 2, "seasonId": 27, "mode": "scheduled"}"""))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPathSatisfying("$.detail", v -> assertThat(v).asString().contains("reset.sh"));
+    }
+
+    @Test
+    void scheduledSeasonIsNotRegisteredForReplayYet() {
+        registerSeason("""
+                {"competitionId": 2, "seasonId": 27, "mode": "scheduled"}""");
+
+        assertThat(mvc.get().uri("/console/matches")).bodyJson()
+                .hasPathSatisfying("$[?(@.matchId == 7)].registered", v -> assertThat(v).asList().containsExactly(false));
     }
 
     @Test
@@ -156,10 +213,15 @@ class ConsoleControllerTests extends ConsoleApiIntegrationTest {
         assertThat(mvc.get().uri("/console/matches"))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$.length()", v -> assertThat(v).isEqualTo(3))
+                .hasPathSatisfying("$.length()", v -> assertThat(v).isEqualTo(6))
+                // 이벤트 파일이 없는 경기는 재생할 수 없으므로 나오지 않는다
+                .hasPathSatisfying("$[?(@.matchId == 6)]", v -> assertThat(v).asList().isEmpty())
+                .hasPathSatisfying("$[?(@.matchId == 4)].competitionId", v -> assertThat(v).asList().containsExactly(11))
+                .hasPathSatisfying("$[?(@.matchId == 4)].seasonId", v -> assertThat(v).asList().containsExactly(27))
                 .hasPathSatisfying("$[?(@.matchId == 1)].registered", v -> assertThat(v).asList().containsExactly(true))
                 .hasPathSatisfying("$[?(@.matchId == 2)].registered", v -> assertThat(v).asList().containsExactly(false))
-                .hasPathSatisfying("$[0].homeTeamName", v -> assertThat(v).isEqualTo("Team 100"));
+                .hasPathSatisfying("$[?(@.matchId == 1)].homeTeamName",
+                        v -> assertThat(v).asList().containsExactly("Team 100"));
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.pitchlive.consoleapi.catalog.CatalogMatch;
 import com.pitchlive.consoleapi.catalog.MatchCatalog;
 import com.pitchlive.consoleapi.catalog.MatchFiles;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.AlreadyReplayedException;
+import com.pitchlive.consoleapi.replay.ReplayExceptions.EventsMissingException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.InvalidReplayRequestException;
 import com.pitchlive.consoleapi.replay.ReplayExceptions.MatchNotFoundException;
 import java.time.Clock;
@@ -60,14 +61,21 @@ public class ReplayService {
             throw new InvalidReplayRequestException("kickoffAt이 현재 시각보다 이전입니다: " + kickoff);
         }
         CatalogMatch match = catalog.find(matchId).orElseThrow(() -> new MatchNotFoundException(matchId));
-        if (replays.containsKey(matchId) || tables.matchExists(matchId)) {
+        if (!match.replayable()) {
+            throw new EventsMissingException(matchId);
+        }
+        if (replays.containsKey(matchId)) {
             throw new AlreadyReplayedException();
         }
 
         List<ReplayBatch> batches = ReplaySchedule.plan(files.loadEvents(matchId), kickoff, replaySpeed);
         String lineups = files.loadLineupsJson(matchId);
         transaction.executeWithoutResult(status -> {
-            tables.insertMatch(match, kickoff);
+            if (!tables.matchExists(matchId)) {
+                tables.insertMatch(match, kickoff);
+            } else if (!tables.rescheduleMatch(matchId, kickoff)) {
+                throw new AlreadyReplayedException();
+            }
             tables.insertLineups(lineups);
         });
 
@@ -81,7 +89,7 @@ public class ReplayService {
         return replays.values().stream().map(Replay::view).toList();
     }
 
-    /** 재생 등록된 경기 id (DB 기준 — 재시작 후에도 유지). */
+    /** 다시 재생할 수 없는 경기 id (DB 기준 — 재시작 후에도 유지). */
     public Set<Integer> registeredMatchIds() {
         return tables.registeredMatchIds();
     }

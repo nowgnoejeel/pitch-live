@@ -1,7 +1,7 @@
 # pitch-live
 
 FotMob을 레퍼런스로 한 백엔드 포트폴리오용 **라이브 스코어 서비스**입니다.
-Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵 Open Data를 시각·배속에 맞춰 재생, Hasura GraphQL)을 구독해,
+Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵, 라리가·프리미어리그 2015/16 Open Data를 시각·배속에 맞춰 재생, Hasura GraphQL)을 구독해,
 중요 이벤트(골·카드·교체 등)는 **빠른 경로**로, 전체 이벤트는 **집계 경로**(Kafka Streams 통계)로 처리하고 웹 화면에 실시간으로 보여 줍니다.
 
 - 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
@@ -43,7 +43,8 @@ flowchart LR
 - **빈틈 없는 화면 갱신**: 갱신마다 경기별 version을 붙여, 웹이 스냅샷 뒤로 이어 붙이고 빈 번호가 보이면 스냅샷을 다시 받습니다. 경기 중 새로고침해도 끝난 화면이 처음부터 연 화면과 같습니다.
 - **느린 클라이언트 격리**: SSE 연결마다 송신 대기열과 가상 스레드를 둬, 막힌 연결이 자기 송신만 막습니다. 이전에는 공용 스레드가 소켓을 직접 써서 막힌 연결 1개가 모든 화면을 60초 멈췄습니다. 갱신이 64건 넘게 밀리고 송신이 5초 넘게 멈춘 연결은 끊고, 브라우저가 다시 연결해 스냅샷을 받습니다. WebFlux로도 풀 수 있지만 대기열·넘침 규칙은 똑같이 필요하고 1만 연결이 이미 목표 이내라, 바꿀 범위가 작은 쪽을 골랐습니다.
 - **내부 장애 복구**: Redis·PostgreSQL·Kafka가 잠시 멈춰도 앱을 재시작하지 않고 이어 갑니다. 수집기는 수신과 발행을 다른 스레드로 나눠 Kafka가 멈춰도 구독을 유지하고, 돌아올 때까지 발행을 재시도합니다. 집계와 event-feed는 저장될 때까지 같은 이벤트를 붙들어 순서를 지킵니다. 20배속 4경기 재생 중 Redis 90초(데이터까지 비움), PostgreSQL 80초, Kafka 190초를 멈춘 실험에서 이벤트 9,952건의 누락·중복이 0이었고 점수와 통계가 정답과 같았습니다. 앱과 저장소가 함께 죽는 이중 장애는 다루지 않습니다.
-- **정확성 검증**: 통계는 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 64경기 모두 일치합니다.
+- **빠진 이벤트 복구**: Hudl 구독이 끊기거나 수집기가 재시작하면 마지막으로 받은 위치 뒤를 조회해 메웁니다. 메우는 동안 새 이벤트를 붙들어 순서를 지킵니다. 과거 시즌도 같은 조회와 같은 토픽으로 채워, 라이브와 과거 경기의 계산 코드가 하나입니다. 프리미어리그 10경기를 20배속으로 동시에 재생하면서 Hudl 연결을 모두 끊고 수집기를 60초 멈춘 실험에서 이벤트 24,248건의 누락이 0이었고, 점수·통계·선수 기록이 정답과 같았습니다.
+- **정확성 검증**: 팀 통계와 선수 기록은 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 454경기 모두 일치합니다.
 
 ## 지연 (로컬 실측, 서버 지표 p95)
 
@@ -81,7 +82,7 @@ v0.2.2에서 송신 스레드를 연결마다 하나씩 끝까지 쓰도록 바�
 - Python 3 (표준 라이브러리만 사용): Open Data를 내려받아 Hudl 형식으로 변환, **최초 1회** (인터넷 필요)
 
 ```bash
-cd infra/hudl/event-converter && python3 convert.py   # 변환 결과 -> infra/hudl/event/
+cd infra/hudl/event-converter && python3 convert.py   # 원본 약 1.3GB를 내려받아 변환 -> infra/hudl/event/
 ```
 
 > **`up` 전에 꼭 있어야 하는 파일**
@@ -127,12 +128,31 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 infra/docker/reset.sh
 ```
 
-## 데모
+### v0.2.x에서 올릴 때
+
+경기 목록 파일과 테이블이 바뀌었습니다. 이미 끝난 경기에는 선수 기록이 생기지 않고, 경기 도중에 올리면 그 경기의 선수 기록이 틀립니다. 앱을 올린 뒤 반드시 초기화하세요.
 
 ```bash
+(cd infra/hudl/event-converter && python3 convert.py)
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+infra/docker/prepare-baseline.sh   # 라리가 기록 만들기 (생략하면 라리가 없이 시작)
+infra/docker/reset.sh
+```
+
+## 데모
+
+처음 한 번 라리가 시즌을 채워 두면, 초기화할 때마다 라리가 2015/16 380경기가 끝난 기록으로, 프리미어리그 2015/16 380경기가 예정으로 놓입니다.
+
+```bash
+infra/docker/prepare-baseline.sh   # 처음 한 번 (약 9분, 지금 데이터는 지워짐). 380경기가 정답과 모두 같을 때만 저장. 도는 동안 demo.sh·reset.sh 금지
+infra/docker/reset.sh              # 저장한 기록을 복원하고 프리미어리그를 예정으로 등록
+```
+
+```bash
+infra/docker/demo.sh 20 pl      # 프리미어리그 1라운드 10경기를 같은 시각에 킥오프
 infra/docker/demo.sh            # 기본: 20배속, 개막전·3:3·결승 3경기를 지금+2분에 킥오프
 infra/docker/demo.sh 60 3869685 # 배속과 경기 지정
-infra/docker/reset.sh           # 초기화: 모든 저장소를 비우고 앱을 다시 띄움 (약 40초)
+infra/docker/reset.sh           # 초기화: 시연 시작 상태로 되돌림 (약 1분)
 ```
 
 `demo.sh`를 실행한 뒤 웹 화면을 열어 두면 3경기가 예정 → LIVE → 종료로 옮겨 갑니다. 20배속이면 약 9분 안에 모두 끝납니다
@@ -155,5 +175,5 @@ cd client/web && npm ci && npm run dev                                   # 웹 (
 
 <img src="client/web/public/statsbomb-logo.png" alt="StatsBomb" height="48">
 
-**Data: StatsBomb.** 경기 데이터는 [StatsBomb Open Data](https://github.com/statsbomb/open-data)(2022 월드컵)입니다.
+**Data: StatsBomb.** 경기 데이터는 [StatsBomb Open Data](https://github.com/statsbomb/open-data)(2022 월드컵, 라리가 2015/16, 프리미어리그 2015/16)입니다.
 이용 약관상 출처 표기(화면·README에 "StatsBomb"와 로고)가 필요하고, 원본 데이터와 변환 파일은 이 저장소에 포함하지 않습니다. 직접 받아 변환해 쓰세요.

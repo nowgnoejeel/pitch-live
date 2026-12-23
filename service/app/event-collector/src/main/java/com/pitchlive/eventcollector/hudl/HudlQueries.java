@@ -20,6 +20,7 @@ final class HudlQueries {
                 season_id
                 round_type_name
                 stadium_name
+                match_week
               }
             }
             """;
@@ -38,44 +39,65 @@ final class HudlQueries {
             }
             """;
 
-    /** 한 경기의 최신 이벤트 창. LiveMatchEvent의 필드만 고른다. */
+    /** LiveMatchEvent의 필드. */
+    private static final String EVENT_FIELDS = """
+            fragment EventFields on live_match_event {
+              id
+              match_id
+              period
+              index
+              minute
+              second
+              timestamp
+              next_period
+              name
+              type
+              outcome
+              team_id
+              opposition_id
+              player_id
+              recipient_id
+              replacement_id
+              card
+              body_part
+              technique
+              position
+              goal_for
+              goal_against
+              xg
+              start_x
+              start_y
+              end_x
+              end_y
+              end_z
+              formation
+              lineup
+              assist
+              created_at
+            }
+            """;
+
+    /** 한 경기의 최신 이벤트 창. */
     static final String EVENTS = """
             subscription ($id: Int!, $n: Int!) {
               live_match_event(where: {match_id: {_eq: $id}}, order_by: {period: desc, index: desc}, limit: $n) {
-                id
-                match_id
-                period
-                index
-                minute
-                second
-                timestamp
-                next_period
-                name
-                type
-                outcome
-                team_id
-                opposition_id
-                player_id
-                recipient_id
-                replacement_id
-                card
-                body_part
-                technique
-                position
-                goal_for
-                goal_against
-                xg
-                start_x
-                start_y
-                end_x
-                end_y
-                end_z
-                formation
-                lineup
-                created_at
+                ...EventFields
               }
             }
-            """;
+            """ + EVENT_FIELDS;
+
+    /** 한 경기에서 (period, index)가 주어진 값보다 큰 이벤트. */
+    static final String EVENTS_AFTER = """
+            query ($id: Int!, $period: smallint!, $index: Int!, $n: Int!) {
+              live_match_event(
+                  where: {match_id: {_eq: $id}, _or: [
+                    {period: {_gt: $period}},
+                    {period: {_eq: $period}, index: {_gt: $index}}]},
+                  order_by: {period: asc, index: asc}, limit: $n) {
+                ...EventFields
+              }
+            }
+            """ + EVENT_FIELDS;
 
     private HudlQueries() {
     }

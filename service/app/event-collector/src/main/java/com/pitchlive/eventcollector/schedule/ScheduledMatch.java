@@ -15,7 +15,8 @@ public record ScheduledMatch(
         Integer competitionId,
         Integer seasonId,
         String roundTypeName,
-        String stadiumName) {
+        String stadiumName,
+        Integer matchWeek) {
 
     /** 경기가 끝났는지(play_status가 Played). */
     public boolean played() {

@@ -1,11 +1,6 @@
 spring:
   application:
     name: event-collector
-  task:
-    scheduling:
-      pool:
-        # 일정 조회(HTTP)와 구독 해제 예약이 서로 막지 않게
-        size: 2
   datasource:
     url: ${PITCHLIVE_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pitchlive}
     username: pitchlive
@@ -41,9 +36,9 @@ hudl:
   poll-initial-delay: 0s
   subscribe-lead: 1m
   event-window: 100
-  # Played를 본 뒤 구독을 닫기까지의 유예. 못 보낸 이벤트가 있으면 이 간격으로 다시 확인하고, 다 보낸 뒤 닫는다
+  # Played를 본 뒤 구독을 닫기까지의 유예. 이 간격으로 확인하고, Kafka가 모두 저장한 뒤 닫는다
   close-grace: 3s
-  # 일정·라인업 HTTP 조회의 연결·읽기 타임아웃 (Hudl이 멈춰도 스케줄러 스레드가 묶이지 않게)
+  # 일정·라인업 HTTP 조회의 연결·읽기 타임아웃 (Hudl이 멈춰도 스레드가 묶이지 않게)
   http-timeout: 5s
 
 server:
