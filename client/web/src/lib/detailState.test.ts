@@ -108,7 +108,7 @@ describe("detailState", () => {
   test("lineupUpdateReplacesLineupsAndPlayers", () => {
     let s = applySnapshot(initialDetail(), detail(5));
     const lineups: TeamLineup[] = [
-      { team_id: 1, formation: 442, starting_xi: [], substitutions: [] },
+      { team_id: 1, formation: "442", starting_xi: [], on_pitch: [], substitutions: [] },
     ];
     const players = [
       { team_id: 1, team_name: "Home", player_id: 9, player_name: "A" },
@@ -229,7 +229,7 @@ describe("detailState", () => {
 
   test("lineupUpdateWithoutListsKeepsCurrent", () => {
     const d = detail(1);
-    d.feed!.lineups = [{ team_id: 1, formation: 442, starting_xi: [], substitutions: [] }];
+    d.feed!.lineups = [{ team_id: 1, formation: "442", starting_xi: [], on_pitch: [], substitutions: [] }];
     d.feed!.players = [{ team_id: 1, team_name: "Home", player_id: 9, player_name: "P" }];
     let s = applySnapshot(initialDetail(), d);
     s = applyUpdate(s, upd(2, "LINEUP")); // lineups·players 없음

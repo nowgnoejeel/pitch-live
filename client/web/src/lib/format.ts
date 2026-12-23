@@ -138,8 +138,8 @@ function teamScores(
 }
 
 /** 352 → `3-5-2`, 없으면 빈 문자열 */
-export function formationText(f: number | undefined): string {
-  return f === undefined ? "" : String(f).split("").join("-");
+export function formationText(f: string | undefined): string {
+  return f === undefined ? "" : f.split("").join("-");
 }
 
 /** nickname → name → `#id` */

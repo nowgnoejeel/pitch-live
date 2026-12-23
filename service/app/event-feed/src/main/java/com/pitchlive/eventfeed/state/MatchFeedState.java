@@ -115,6 +115,8 @@ public final class MatchFeedState {
 
         if ("starting-xi".equals(name)) {
             lineupChanged = setStartingXi(e);
+        } else if ("tactical-shift".equals(name)) {
+            lineupChanged = shiftTactics(e);
         } else if ("half-start".equals(name)) {
             if (startedPeriods.add(e.period())) {
                 status = MatchStatus.LIVE;
@@ -130,6 +132,9 @@ public final class MatchFeedState {
             Optional<TimelineKind> kind = EventClassifier.timelineKind(e);
             if (kind.isPresent()) {
                 entry = entry(e, kind.get());
+                if (isSentOff(kind.get())) {
+                    lineupChanged = removeSentOff(e);
+                }
             }
             if (e.period() == EventClassifier.SHOOTOUT_PERIOD && "shot".equals(name)) {
                 if ("goal".equals(e.outcome())) {
@@ -201,7 +206,7 @@ public final class MatchFeedState {
         List<LineupSlot> xi = e.lineup() == null ? List.of() : List.copyOf(e.lineup());
         int i = lineupIndex(e.teamId());
         List<SubstitutionRecord> subs = i >= 0 ? lineups.get(i).substitutions() : List.of();
-        TeamLineup next = new TeamLineup(e.teamId(), e.formation(), xi, subs);
+        TeamLineup next = new TeamLineup(e.teamId(), e.formation(), xi, xi, subs);
         return putLineup(i, next);
     }
 
@@ -210,10 +215,58 @@ public final class MatchFeedState {
             return false;
         }
         int i = lineupIndex(e.teamId());
-        TeamLineup cur = i >= 0 ? lineups.get(i) : new TeamLineup(e.teamId(), null, List.of(), List.of());
+        TeamLineup cur = lineupOrEmpty(i, e.teamId());
         List<SubstitutionRecord> subs = new ArrayList<>(cur.substitutions());
-        subs.add(new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId()));
-        return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(), List.copyOf(subs)));
+        SubstitutionRecord sub = new SubstitutionRecord(e.period(), e.minute(), e.playerId(), e.replacementId());
+        subs.add(sub);
+        return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(),
+                sub.applyTo(cur.onPitch()), List.copyOf(subs)));
+    }
+
+    private static boolean isSentOff(TimelineKind kind) {
+        return kind == TimelineKind.RED_CARD || kind == TimelineKind.SECOND_YELLOW;
+    }
+
+    /** 퇴장 선수의 자리를 비운다. 코트에 없는 선수면 그대로 둔다. */
+    private boolean removeSentOff(LiveMatchEvent e) {
+        if (e.teamId() == null || e.playerId() == null) {
+            return false;
+        }
+        int i = lineupIndex(e.teamId());
+        if (i < 0) {
+            return false;
+        }
+        TeamLineup cur = lineups.get(i);
+        List<LineupSlot> onPitch = cur.onPitch().stream().filter(slot -> slot.playerId() != e.playerId()).toList();
+        return putLineup(i, new TeamLineup(cur.teamId(), cur.formation(), cur.startingXi(), onPitch,
+                cur.substitutions()));
+    }
+
+    /** 타임라인에 퇴장 기록이 있는 선수인지. 타임라인은 스냅샷에 남아 재시작 뒤에도 같다. */
+    private boolean wasSentOff(int playerId) {
+        return timeline.stream().anyMatch(t -> isSentOff(t.kind()) && t.playerId() != null
+                && t.playerId() == playerId);
+    }
+
+    /**
+     * 전술 변경: 포메이션과 지금 자리를 통째로 바꾼다. 이벤트에 없는 값은 유지한다.
+     * 원본 명단에는 퇴장 선수가 남아 있으므로 뺀다(B-55).
+     */
+    private boolean shiftTactics(LiveMatchEvent e) {
+        if (e.teamId() == null) {
+            return false;
+        }
+        int i = lineupIndex(e.teamId());
+        TeamLineup cur = lineupOrEmpty(i, e.teamId());
+        String formation = e.formation() == null ? cur.formation() : e.formation();
+        List<LineupSlot> onPitch = e.lineup() == null || e.lineup().isEmpty()
+                ? cur.onPitch()
+                : e.lineup().stream().filter(slot -> !wasSentOff(slot.playerId())).toList();
+        return putLineup(i, new TeamLineup(cur.teamId(), formation, cur.startingXi(), onPitch, cur.substitutions()));
+    }
+
+    private TeamLineup lineupOrEmpty(int index, int teamId) {
+        return index >= 0 ? lineups.get(index) : new TeamLineup(teamId, null, List.of(), List.of(), List.of());
     }
 
     private boolean putLineup(int index, TeamLineup next) {

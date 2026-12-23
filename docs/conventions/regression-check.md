@@ -17,7 +17,7 @@
 ```bash
 docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 infra/docker/reset.sh
-infra/docker/demo.sh                   # 기본 3경기, 20배속, 킥오프 지금+2분
+infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, 킥오프 지금+2분
 ```
 
 - 전제: `infra/hudl/event`(변환 결과, git 제외)가 있어야 한다.
@@ -32,6 +32,7 @@ infra/docker/demo.sh                   # 기본 3경기, 20배속, 킥오프 지
 | 3857286 | 카타르 vs 에콰도르 | 0:2 |
 | 3857259 | 카메룬 vs 세르비아 | 3:3 |
 | 3869685 | 아르헨티나 vs 프랑스 | 3:3, 승부차기 4:2 |
+| 3857273 | 웨일스 vs 이란 | 0:2 |
 
 ## 4. 화면 확인 (Playwright)
 
@@ -39,6 +40,7 @@ infra/docker/demo.sh                   # 기본 3경기, 20배속, 킥오프 지
   `import { chromium } from "/home/nowgnoejeel/.nvm/versions/node/v26.15.0/lib/node_modules/playwright/index.mjs";`
 - 스크린샷은 `.superpowers/screens/<단계>/`(git 제외)에 둔다.
 - 웹: http://localhost:3000 (데스크톱 1280px, 모바일 390px)
+- 같은 브라우저 컨텍스트에 실시간 화면은 5개까지만 연다(B-59). 더 필요하면 컨텍스트를 나눈다
 
 확인 항목:
 
@@ -47,7 +49,7 @@ infra/docker/demo.sh                   # 기본 3경기, 20배속, 킥오프 지
 3. 승부차기 점수 표기 `3 (4)`
 4. 상세 타임라인(골·카드·교체·기간 시작/종료)
 5. 상세 통계 탭 값 갱신
-6. 상세 라인업 탭(포메이션 `4-4-2` 형식, 교체 반영)
+6. 상세 라인업 탭(포메이션 `4-4-2` 형식, 교체 반영, 전술 변경 뒤 포메이션 반영). 퇴장 선수는 코트에서 빠지고 "퇴장" 목록에 표시(3857273, 웨일스)
 7. 경기 중 새로고침 뒤에도 빈틈·중복 없이 이어 붙음 — 새로고침은 **킥오프 뒤 2회 이상**, 끝난 뒤 새로 연 화면과 내용이 같은지 비교
 8. 갱신 강조(초록 배경) 동작
 9. 브라우저 콘솔 오류 없음
@@ -71,6 +73,7 @@ curl -s 'localhost:8080/actuator/metrics/pitchlive.sse.lag.percentile?tag=phi:0.
 
 - `pitchlive.sse.lag`는 `stream` 태그(`update`·`stats`)마다 따로 기록된다. 태그를 좁히지 않으면 actuator가 두 값을 **더해** 보여 주므로 `&tag=stream:update`(또는 `stats`)를 붙인다.
 
+- `pitchlive.sse.lag`는 **상세 화면(SSE)이 열려 있어야** 기록된다. 연결마다 송신이 끝난 뒤 한 번씩 센다(v0.2.0부터).
 - **p95는 재생 중에** 읽는다. 백분위 게이지(`pitchlive.*.lag.percentile`, `phi=0.95`)는 최근 약 2분 창이라 재생이 끝나고 2분쯤 지나면 0이 된다.
 - **평균**(TOTAL_TIME ÷ COUNT)은 앱이 뜬 뒤 누적이다. `reset.sh` 직후(앱 재생성 뒤) 시작한 재생에서만 그 재생의 값이고, 그렇지 않으면 이전 재생의 레코드가 섞인다.
 

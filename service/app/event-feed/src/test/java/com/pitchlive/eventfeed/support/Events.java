@@ -25,7 +25,7 @@ public final class Events {
     private Integer goalFor;
     private Integer goalAgainst;
     private int matchId = 1;
-    private Integer formation;
+    private String formation;
     private List<LineupSlot> lineup;
 
     private Events(int period, int index, String name) {
@@ -90,7 +90,7 @@ public final class Events {
         return this;
     }
 
-    public Events formation(int formation) {
+    public Events formation(String formation) {
         this.formation = formation;
         return this;
     }

@@ -1,12 +1,18 @@
 "use client";
 
-import { formationText, minuteLabel, playerName } from "@/lib/format";
-import { bench, currentLineup, pitchRows } from "@/lib/lineup";
+import {
+  formationText,
+  minuteLabel,
+  playerName,
+  timelineText,
+} from "@/lib/format";
+import { bench, currentLineup, pitchRows, sentOff } from "@/lib/lineup";
 import type {
   LineupPlayer,
   MatchInfo,
   SubstitutionRecord,
   TeamLineup,
+  TimelineEntry,
 } from "@/lib/types";
 import styles from "./LineupTab.module.css";
 
@@ -25,14 +31,17 @@ function TeamPitch({
   side,
   team,
   players,
+  timeline,
 }: {
   name: string;
   side: "home" | "away";
   team: TeamLineup;
   players: LineupPlayer[];
+  timeline: TimelineEntry[];
 }) {
-  const { onPitch, subbedOff } = currentLineup(team);
-  const benchPlayers = bench(team, players);
+  const { onPitch, subbedOff } = currentLineup(team, timeline);
+  const benchPlayers = bench(team, players, timeline);
+  const sentOffEntries = sentOff(team, timeline);
 
   // 포메이션 줄대로(골키퍼 줄부터). 화면은 공격이 위라 뒤집어 그린다
   const rows = pitchRows(onPitch, team.formation).reverse();
@@ -83,6 +92,29 @@ function TeamPitch({
         </div>
       </div>
 
+      {sentOffEntries.length > 0 && (
+        <div className={styles.listBlock}>
+          <h4 className={styles.listTitle}>퇴장</h4>
+          <ul className={styles.list}>
+            {sentOffEntries.map((e) => (
+              <li key={e.event_id}>
+                <span className={`${styles.num} tabular`}>
+                  {e.player_id !== undefined && jersey(players, e.player_id)}
+                </span>
+                <span className={styles.listName}>
+                  {playerName(players, e.player_id)}
+                </span>
+                <span className={`${styles.subOut} tabular`}>
+                  <span aria-hidden>{timelineText(e, players).icon}</span>
+                  {e.minute !== undefined &&
+                    ` ${minuteLabel(e.period, e.minute)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {subbedOff.length > 0 && (
         <div className={styles.listBlock}>
           <h4 className={styles.listTitle}>교체 아웃</h4>
@@ -132,15 +164,17 @@ function TeamPitch({
   );
 }
 
-/** 라인업: 팀마다 포메이션과 반 코트(현재 뛰는 선수), 교체 아웃·벤치 목록(D9) */
+/** 라인업: 팀마다 포메이션과 반 코트(현재 뛰는 선수), 퇴장·교체 아웃·벤치 목록(D9) */
 export function LineupTab({
   match,
   lineups,
   players,
+  timeline,
 }: {
   match: MatchInfo;
   lineups: TeamLineup[];
   players: LineupPlayer[];
+  timeline: TimelineEntry[];
 }) {
   const home = lineups.find((l) => l.team_id === match.home_team_id);
   const away = lineups.find((l) => l.team_id === match.away_team_id);
@@ -155,6 +189,7 @@ export function LineupTab({
           side="home"
           team={home}
           players={players}
+          timeline={timeline}
         />
       )}
       {away && (
@@ -163,6 +198,7 @@ export function LineupTab({
           side="away"
           team={away}
           players={players}
+          timeline={timeline}
         />
       )}
     </div>

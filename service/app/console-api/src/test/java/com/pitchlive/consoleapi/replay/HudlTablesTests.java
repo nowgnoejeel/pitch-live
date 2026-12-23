@@ -57,7 +57,7 @@ class HudlTablesTests extends ConsoleApiIntegrationTest {
                 SELECT "timestamp"::text AS ts, lineup->0->>'player_id' AS keeper, formation, status, finished
                 FROM live_match_event WHERE id = ?::uuid""").param(batch.getFirst().id()).query().singleRow();
         assertThat(first).containsEntry("ts", "00:00:00").containsEntry("keeper", "101")
-                .containsEntry("formation", 442).containsEntry("status", "COMPLETE").containsEntry("finished", true);
+                .containsEntry("formation", "442").containsEntry("status", "COMPLETE").containsEntry("finished", true);
         Map<String, Object> match = jdbc.sql(
                 "SELECT match_home_score, match_play_status FROM live_match WHERE match_id = 1").query().singleRow();
         assertThat(match).containsEntry("match_home_score", 1).containsEntry("match_play_status", "InPlay");
@@ -69,5 +69,14 @@ class HudlTablesTests extends ConsoleApiIntegrationTest {
 
         assertThat(jdbc.sql("SELECT player_id FROM live_lineup WHERE match_id = 1 ORDER BY player_id")
                 .query(Integer.class).list()).containsExactly(101, 201);
+    }
+
+    @Test
+    void insertLineupsStoresIntegerNationality() {
+        tables.insertLineups("""
+                [{"match_id": 1, "team_id": 100, "player_id": 101, "player_nationality": 61}]""");
+
+        assertThat(jdbc.sql("SELECT player_nationality FROM live_lineup WHERE player_id = 101").query().singleRow())
+                .containsEntry("player_nationality", 61);
     }
 }

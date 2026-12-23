@@ -2,6 +2,7 @@ package com.pitchlive.api.sse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.pitchlive.api.support.ApiIntegrationTest;
 import com.pitchlive.api.support.SseTestClient;
@@ -10,16 +11,25 @@ import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.feed.UpdateKind;
+import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.stats.MatchStats;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
@@ -28,7 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 부모의 @SpringBootTest properties(스키마 등)를 가리지 않도록 속성은 @TestPropertySource로 준다
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = "pitchlive.sse.heartbeat=200ms")
+@TestPropertySource(properties = {"pitchlive.sse.heartbeat=200ms", "pitchlive.sse.stall-timeout=500ms"})
+@ExtendWith(OutputCaptureExtension.class)
 class SseHubTests extends ApiIntegrationTest {
 
     @LocalServerPort
@@ -43,6 +54,9 @@ class SseHubTests extends ApiIntegrationTest {
     @Autowired
     JsonMapper mapper;
 
+    @Autowired
+    MeterRegistry meters;
+
     private final List<SseTestClient> clients = new ArrayList<>();
 
     @BeforeEach
@@ -53,6 +67,7 @@ class SseHubTests extends ApiIntegrationTest {
         jdbc.sql("delete from match").update();
         insert(1);
         insert(2);
+        awaitConnections(0); // 앞 테스트가 닫은 연결은 다음 송신이 실패해야 허브에서 빠진다
     }
 
     @AfterEach
@@ -233,5 +248,105 @@ class SseHubTests extends ApiIntegrationTest {
         var event = again.next(Duration.ofSeconds(3));
         assertThat(event).isNotNull();
         assertThat(event.id()).isEqualTo("9");
+    }
+
+    /** 소켓 버퍼를 빨리 채우려고 긴 이름으로 약 100KB를 만든다. */
+    private MatchUpdate bigUpdate(int id, long version) {
+        return new MatchUpdate(id, version, UpdateKind.LINEUP, summary(id), null, List.of(),
+                List.of(new LineupPlayer(id * 10, "Home", 1, "x".repeat(100_000), null, 1)),
+                OffsetDateTime.parse("2022-11-20T10:00:00Z"));
+    }
+
+    @Test
+    void stalledClientDoesNotDelayOthers() throws Exception {
+        try (var stalled = new Socket()) {
+            stalled.setReceiveBufferSize(4096);
+            stalled.connect(new InetSocketAddress("localhost", port));
+            stalled.getOutputStream().write("GET /matches/1/stream HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+            var healthy = connect("/matches/1/stream");
+            awaitConnections(2);
+
+            long start = System.nanoTime();
+            long version = 0;
+            while (hub.connectionCount() == 2 && System.nanoTime() - start < 20_000_000_000L) {
+                var update = bigUpdate(1, ++version);
+                assertTimeoutPreemptively(Duration.ofSeconds(3), () -> hub.sendUpdate(update));
+                var event = healthy.next(Duration.ofSeconds(3));
+                assertThat(event).isNotNull();
+                assertThat(event.id()).isEqualTo(String.valueOf(version));
+            }
+
+            assertThat(hub.connectionCount()).isEqualTo(1); // 막힌 연결만 끊긴다
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(30));
+        }
+    }
+
+    @Test
+    void lagRecordedPerSuccessfulSend() {
+        var lag = meters.get("pitchlive.sse.lag").tag("stream", "update").timer();
+        long before = lag.count();
+        hub.sendUpdate(update(1, 1)); // 연결이 없으면 기록하지 않는다
+        connect("/matches/1/stream");
+        connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.sendUpdate(update(1, 2));
+
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(3))
+                .until(() -> lag.count() == before + 2);
+    }
+
+    @Test
+    void burstDoesNotDropHealthyClients() {
+        var burst = new ArrayList<SseTestClient>();
+        for (int i = 0; i < 20; i++) {
+            burst.add(connect("/matches/1/stream"));
+        }
+        awaitConnections(20);
+
+        for (int v = 1; v <= 200; v++) {
+            hub.sendUpdate(update(1, v));
+        }
+
+        for (var c : burst) {
+            for (int v = 1; v <= 200; v++) {
+                var event = c.next(Duration.ofSeconds(5));
+                assertThat(event).isNotNull();
+                assertThat(event.id()).isEqualTo(String.valueOf(v));
+            }
+        }
+        assertThat(hub.connectionCount()).isEqualTo(20);
+    }
+
+    /** JSON으로 바꾸는 중에 실패하는 요약. */
+    private MatchSummary unserializable(int id) {
+        return new MatchSummary(id, MatchStatus.LIVE, 1, 10, 0, new AbstractList<>() {
+            @Override
+            public TeamScore get(int index) {
+                throw new IllegalArgumentException("직렬화 오류");
+            }
+
+            @Override
+            public int size() {
+                return 1;
+            }
+        });
+    }
+
+    @Test
+    void serializationFailureLogsWhichStream(CapturedOutput output) {
+        connect("/matches/stream");
+        connect("/matches/1/stream");
+        awaitConnections(2);
+
+        hub.sendSummary(unserializable(1));
+        hub.sendUpdate(new MatchUpdate(1, 1, UpdateKind.SUMMARY, unserializable(1), null, null, null,
+                OffsetDateTime.parse("2022-11-20T10:00:00Z")));
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> output.getAll().contains("SSE 송신 실패 (목록)")
+                && output.getAll().contains("SSE 송신 실패 (경기 1)"));
+        assertThat(output).contains("직렬화 오류");
+        awaitConnections(0);
     }
 }

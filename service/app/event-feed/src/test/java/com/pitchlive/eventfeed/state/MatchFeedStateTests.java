@@ -6,16 +6,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.pitchlive.common.feed.MatchSnapshot;
 import com.pitchlive.common.feed.MatchStatus;
 import com.pitchlive.common.feed.MatchUpdate;
+import com.pitchlive.common.feed.TeamLineup;
 import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.feed.TimelineEntry;
 import com.pitchlive.common.feed.TimelineKind;
 import com.pitchlive.common.feed.UpdateKind;
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LineupSlot;
+import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MatchFeedStateTests {
 
@@ -147,11 +151,114 @@ class MatchFeedStateTests {
         for (int i = 1; i <= 11; i++) {
             xi.add(new LineupSlot("P" + i, 100 + i));
         }
-        var ups = s.apply(event(1, 1, "starting-xi").team(10, 20).formation(442).lineup(xi).minute(0).build());
+        var ups = s.apply(event(1, 1, "starting-xi").team(10, 20).formation("442").lineup(xi).minute(0).build());
         assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.LINEUP);
-        assertThat(ups.get(0).lineups().get(0).formation()).isEqualTo(442);
+        assertThat(ups.get(0).lineups().get(0).formation()).isEqualTo("442");
         assertThat(ups.get(0).lineups().get(0).startingXi()).hasSize(11);
         assertThat(ups.get(0).summary().status()).isEqualTo(MatchStatus.PRE_MATCH);
+    }
+
+    /** 선수 101~111이 P1~P11 자리에 선 선발 명단. */
+    private static List<LineupSlot> eleven() {
+        List<LineupSlot> xi = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            xi.add(new LineupSlot("P" + i, 100 + i));
+        }
+        return xi;
+    }
+
+    /** 선발과 같은 선수가 Q1~Q11 자리로 옮긴 명단(순서는 반대). */
+    private static List<LineupSlot> shifted() {
+        List<LineupSlot> slots = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            slots.add(new LineupSlot("Q" + i, 112 - i));
+        }
+        return slots;
+    }
+
+    private MatchFeedState withLineup() {
+        var s = MatchFeedState.start(1);
+        s.apply(event(1, 1, "starting-xi").team(10, 20).formation("442").lineup(eleven()).minute(0).build());
+        s.apply(event(1, 2, "half-start").team(10, 20).minute(0).build());
+        return s;
+    }
+
+    private static TeamLineup lineup(MatchFeedState s) {
+        return s.snapshot().lineups().get(0);
+    }
+
+    @Test
+    void startingXiFillsOnPitch() {
+        assertThat(lineup(withLineup()).onPitch()).isEqualTo(eleven());
+    }
+
+    @Test
+    void substitutionReplacesSlotOnPitch() {
+        var s = withLineup();
+        s.apply(event(1, 3, "substitution").team(10, 20).player(103).replacement(112).minute(0).build());
+        List<LineupSlot> expected = eleven();
+        expected.set(2, new LineupSlot("P3", 112));
+        assertThat(lineup(s).onPitch()).isEqualTo(expected);
+        assertThat(lineup(s).startingXi()).isEqualTo(eleven());
+    }
+
+    @Test
+    void substitutionWithoutReplacementRemovesSlot() {
+        var s = withLineup();
+        s.apply(event(1, 3, "substitution").team(10, 20).player(103).minute(0).build());
+        assertThat(lineup(s).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
+        assertThat(lineup(s).substitutions()).hasSize(1);
+    }
+
+    @Test
+    void tacticalShiftReplacesFormationAndPositions() {
+        var s = withLineup();
+        var timeline = s.snapshot().timeline();
+        var ups = s.apply(event(1, 3, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0)
+                .build());
+        assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.LINEUP);
+        TeamLineup sent = ups.get(0).lineups().get(0);
+        assertThat(sent.formation()).isEqualTo("352");
+        assertThat(sent.onPitch()).isEqualTo(shifted());
+        assertThat(sent.startingXi()).isEqualTo(eleven());
+        assertThat(s.snapshot().timeline()).isEqualTo(timeline);
+    }
+
+    @Test
+    void sameTacticalShiftEmitsNothing() {
+        var s = withLineup();
+        assertThat(s.apply(event(1, 3, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0)
+                .build())).hasSize(1);
+        assertThat(s.apply(event(1, 4, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0)
+                .build())).isEmpty();
+    }
+
+    @Test
+    void tacticalShiftWithoutLineupKeepsPositions() {
+        var s = withLineup();
+        s.apply(event(1, 3, "tactical-shift").team(10, 20).formation("352").minute(0).build());
+        s.apply(event(1, 4, "tactical-shift").team(10, 20).formation("343").lineup(List.of()).minute(0).build());
+        assertThat(lineup(s).formation()).isEqualTo("343");
+        assertThat(lineup(s).onPitch()).isEqualTo(eleven());
+    }
+
+    @Test
+    void substitutionAfterShiftTakesShiftedPosition() {
+        var s = withLineup();
+        s.apply(event(1, 3, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0).build());
+        s.apply(event(1, 4, "substitution").team(10, 20).player(103).replacement(112).minute(0).build());
+        // 103은 shifted()에서 Q9 자리(112 - 9)로 옮겼다
+        assertThat(lineup(s).onPitch().get(8)).isEqualTo(new LineupSlot("Q9", 112));
+        assertThat(lineup(s).onPitch()).hasSize(11).noneMatch(slot -> slot.playerId() == 103);
+    }
+
+    @Test
+    void restoredStateKeepsShift() {
+        var s = withLineup();
+        s.apply(event(1, 3, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0).build());
+        var restored = MatchFeedState.from(s.snapshot());
+        assertThat(lineup(restored).formation()).isEqualTo("352");
+        assertThat(lineup(restored).onPitch()).isEqualTo(shifted());
     }
 
     @Test
@@ -227,5 +334,53 @@ class MatchFeedStateTests {
         assertThat(snap.summary().teams()).containsExactly(new TeamScore(10, 0, 0), new TeamScore(20, 0, 0));
         assertThat(snap.summary().status()).isEqualTo(MatchStatus.PRE_MATCH);
         assertThat(snap.timeline()).isEmpty();
+    }
+
+    private static LiveMatchEvent card(int index, String card, int playerId) {
+        return event(1, index, "foul-committed").team(10, 20).player(playerId).card(card).minute(0).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"red-card", "second-yellow"})
+    void sentOffPlayerLeavesPitch(String card) {
+        var s = withLineup();
+        var ups = s.apply(card(3, card, 103));
+        assertThat(ups).extracting(MatchUpdate::kind).containsExactly(UpdateKind.TIMELINE, UpdateKind.LINEUP);
+        assertThat(lineup(s).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
+        assertThat(lineup(s).startingXi()).isEqualTo(eleven());
+    }
+
+    @Test
+    void yellowCardKeepsPlayerOnPitch() {
+        var s = withLineup();
+        assertThat(s.apply(card(3, "yellow-card", 103))).extracting(MatchUpdate::kind)
+                .containsExactly(UpdateKind.TIMELINE);
+        assertThat(lineup(s).onPitch()).isEqualTo(eleven());
+    }
+
+    @Test
+    void redCardForPlayerOffPitchEmitsTimelineOnly() {
+        var s = withLineup();
+        assertThat(s.apply(card(3, "red-card", 199))).extracting(MatchUpdate::kind)
+                .containsExactly(UpdateKind.TIMELINE);
+    }
+
+    @Test
+    void tacticalShiftAfterRedCardExcludesSentOffPlayer() {
+        var s = withLineup();
+        s.apply(card(3, "red-card", 103));
+        s.apply(event(1, 4, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0).build());
+        assertThat(lineup(s).formation()).isEqualTo("352");
+        assertThat(lineup(s).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
+    }
+
+    @Test
+    void restoredStateExcludesSentOffPlayerFromShift() {
+        var s = withLineup();
+        s.apply(card(3, "red-card", 103));
+        var restored = MatchFeedState.from(s.snapshot());
+        restored.apply(event(1, 4, "tactical-shift").team(10, 20).formation("352").lineup(shifted()).minute(0)
+                .build());
+        assertThat(lineup(restored).onPitch()).hasSize(10).noneMatch(slot -> slot.playerId() == 103);
     }
 }

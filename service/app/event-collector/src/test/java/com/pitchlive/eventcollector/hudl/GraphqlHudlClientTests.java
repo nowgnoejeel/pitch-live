@@ -127,7 +127,7 @@ class GraphqlHudlClientTests {
                 assertThat(e.timestamp()).isEqualTo(LocalTime.parse("00:00:02.500"));
                 assertThat(e.name()).isEqualTo("Starting XI");
                 assertThat(e.teamId()).isEqualTo(10);
-                assertThat(e.formation()).isEqualTo(433);
+                assertThat(e.formation()).isEqualTo("433");
                 assertThat(e.lineup()).containsExactly(new LineupSlot("Goalkeeper", 101));
                 assertThat(e.createdAt()).isNotNull();
             });
@@ -246,7 +246,7 @@ class GraphqlHudlClientTests {
         hudl.sql("""
                 INSERT INTO live_match_event (id, match_id, period, "index", minute, second, "timestamp", name,
                     team_id, formation, lineup, created_at)
-                VALUES (:id, :matchId, :period, :index, 0, :index, CAST(:timestamp AS time), 'Starting XI', 10, 433,
+                VALUES (:id, :matchId, :period, :index, 0, :index, CAST(:timestamp AS time), 'Starting XI', 10, '433',
                     CAST('[{"position":"Goalkeeper","player_id":101}]' AS jsonb), now())
                 """)
                 .param("id", id)

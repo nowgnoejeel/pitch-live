@@ -75,7 +75,7 @@ public final class EventDirFixture {
         row.put("status", "COMPLETE");
         row.put("finished", true);
         if (name.equals("half-start") && period == 1) {
-            row.put("formation", 442);
+            row.put("formation", "442");
             row.put("lineup", List.of(Map.of("position", "goalkeeper", "player_id", teamId + 1)));
         }
         return row;

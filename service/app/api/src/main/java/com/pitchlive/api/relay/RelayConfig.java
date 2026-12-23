@@ -2,8 +2,6 @@ package com.pitchlive.api.relay;
 
 import com.pitchlive.api.ApiProperties;
 import com.pitchlive.api.sse.SseHub;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,10 +16,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 public class RelayConfig {
 
     private static final Logger log = LoggerFactory.getLogger(RelayConfig.class);
-
-    static Timer lagTimer(MeterRegistry meters, String stream) {
-        return Timer.builder("pitchlive.sse.lag").tag("stream", stream).publishPercentiles(0.95).register(meters);
-    }
 
     @Bean
     SummaryChangeFilter summaryChangeFilter() {
@@ -59,9 +53,8 @@ public class RelayConfig {
     }
 
     @Bean
-    StatsThrottle statsThrottle(ApiProperties props, SseHub hub, MeterRegistry meters,
+    StatsThrottle statsThrottle(ApiProperties props, SseHub hub,
             ThrottleScheduler statsThrottleScheduler) {
-        Timer lag = lagTimer(meters, "stats");
         Duration interval = props.sse().statsInterval();
         return new StatsThrottle(interval, Clock.systemUTC(),
                 statsThrottleScheduler,
@@ -69,9 +62,6 @@ public class RelayConfig {
                     // 예외가 StatsThrottle 밖으로 나가면 보관 중인 값이 조용히 사라진다
                     try {
                         hub.sendStats(s); // 표시용 xG 반올림은 sendStats가 한다
-                        if (s.eventCreatedAt() != null) {
-                            lag.record(Duration.between(s.eventCreatedAt().toInstant(), Instant.now()));
-                        }
                     } catch (RuntimeException e) {
                         log.warn("통계 SSE 송신 실패 matchId={} version={}", s.matchId(), s.version(), e);
                     }

@@ -138,7 +138,8 @@ def _convert_event(e: dict, name: str, index: int, raw_match: dict) -> dict:
 
     tactics = e.get("tactics")
     if tactics:
-        row["formation"] = tactics.get("formation")
+        if tactics.get("formation") is not None:
+            row["formation"] = str(tactics["formation"])
         row["lineup"] = [
             {"position": _name_of(p.get("position")), "player_id": _id_of(p.get("player"))}
             for p in tactics.get("lineup", [])
@@ -179,7 +180,7 @@ def convert_lineups(raw_lineups: list[dict], match_id: int) -> list[dict]:
                 "player_name": p.get("player_name"),
                 "player_nickname": p.get("player_nickname"),
                 "lineup_jersey": p.get("jersey_number"),
-                "player_nationality": (p.get("country") or {}).get("name"),
+                "player_nationality": _id_of(p.get("country")),
             }
             rows.append({k: v for k, v in row.items() if v is not None})
     return rows

@@ -39,6 +39,7 @@ flowchart LR
 - **순서와 멱등성**: 키를 `match_id`로 둬 경기 안 순서를 보장하고, 두 경로 모두 경기별 `(period, index)` 워터마크로 재전송을 걸러 재시작해도 점수·version이 변하지 않습니다.
 - **상태 저장 집계**: 통계는 Kafka Streams `aggregate`(RocksDB + changelog)로 누적해 재시작 때 복원합니다. 지연을 숨기는 묶음 처리는 하지 않고(캐시 0, `linger.ms` 0), 화면 전송만 경기당 초당 1회로 묶습니다.
 - **빈틈 없는 화면 갱신**: 갱신마다 경기별 version을 붙여, 웹이 스냅샷 뒤로 이어 붙이고 빈 번호가 보이면 스냅샷을 다시 받습니다. 경기 중 새로고침해도 끝난 화면이 처음부터 연 화면과 같습니다.
+- **느린 클라이언트 격리**: SSE 연결마다 송신 대기열과 가상 스레드를 둬, 막힌 연결이 자기 송신만 막습니다. 이전에는 공용 스레드가 소켓을 직접 써서 막힌 연결 1개가 모든 화면을 60초 멈췄습니다. 갱신이 64건 넘게 밀리고 송신이 5초 넘게 멈춘 연결은 끊고, 브라우저가 다시 연결해 스냅샷을 받습니다. WebFlux로도 풀 수 있지만 대기열·넘침 규칙은 똑같이 필요하고 1만 연결이 이미 목표 이내라, 바꿀 범위가 작은 쪽을 골랐습니다.
 - **정확성 검증**: 통계는 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 64경기 모두 일치합니다.
 
 ## 지연 (로컬 실측, 서버 지표 p95)
@@ -49,6 +50,16 @@ flowchart LR
 | 통계 → SSE 송신 (초당 1회 묶음 대기 포함) | 0.80~1.14초 | 2초 이내 |
 
 측정 방법은 [회귀 점검 절차](docs/conventions/regression-check.md)의 "지연 측정"에 있습니다.
+
+### SSE 부하 (연결별 대기열 적용 전후)
+
+합성 메시지를 Kafka에 넣고 클라이언트가 받을 때까지 잰 p95입니다. 부하 생성기와 api가 같은 PC(6코어)를 나눠 썼고, 모든 측정에서 갱신 누락과 정상 연결 끊김은 없었습니다.
+
+| 상황 | 갱신 (전 → 후) | 통계 (전 → 후) |
+|---|---|---|
+| 정상 1천 + 막힌 연결 1개 | 57.3초 → 0.02초 | 0.23초(최대 60초) → 0.25초(최대 0.5초) |
+| 정상 1천 + 막힌 연결 100개 | 측정 안 함 → 0.03초 | 측정 안 함 → 0.23초 |
+| 정상 1만 (2회씩) | 0.28~0.30초 → 0.08초 | 0.31~0.35초 → 0.14초 |
 
 ## 준비물
 
@@ -80,6 +91,18 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 | api (REST·SSE) | http://localhost:8080 (`/matches`, `/matches/{id}`, `/matches/stream`, `/matches/{id}/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
+
+### v0.1.x에서 올릴 때
+
+변환 파일 형식과 라인업 데이터가 바뀌었습니다. 변환을 다시 하고(받아 둔 원본을 재사용), Hasura와 앱을 새로 띄운 뒤 초기화하세요.
+다시 변환하지 않으면 재생 등록이 실패합니다. `reset.sh`는 저장된 경기 결과를 모두 지웁니다. 생략하면 이전 경기의 라인업에는 교체만 반영되고 전술 변경은 반영되지 않습니다.
+
+```bash
+(cd infra/hudl/event-converter && python3 convert.py)
+docker compose -f infra/docker/docker-compose.yml up -d --force-recreate hasura   # 떠 있던 Hasura는 새로 만들어야 마이그레이션을 적용
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+infra/docker/reset.sh
+```
 
 ## 데모
 
