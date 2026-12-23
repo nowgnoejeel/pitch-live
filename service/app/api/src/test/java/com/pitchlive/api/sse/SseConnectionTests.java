@@ -10,7 +10,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -302,7 +304,7 @@ class SseConnectionTests {
 
         await().atMost(SOON).until(() -> e.failed.get() == 1);
         assertThat(closed).hasValue(1);
-        assertThat(output).contains("SSE 송신 실패 (경기 1)");
+        await().atMost(SOON).until(() -> output.getAll().contains("SSE 송신 실패 (경기 1)"));
     }
 
     @Test
@@ -317,5 +319,99 @@ class SseConnectionTests {
 
         assertThat(closed).hasValue(1);
         assertThat(output).contains("SSE 갱신이 1건 밀려 연결을 끊습니다 (경기 1)");
+    }
+
+    private static Message failing(RuntimeException e) {
+        return new Message(() -> {
+            throw e;
+        }, () -> { });
+    }
+
+    @Test
+    void wrappedSendFailureIsLoggedWithItsCause(CapturedOutput output) {
+        var e = new RecordingEmitter(false);
+
+        // Spring은 IOException이 아닌 송신 오류를 IllegalStateException으로 감싼다
+        connection(e, 64).offerUpdate(failing(
+                new IllegalStateException("Failed to send", new IllegalArgumentException("직렬화 오류"))));
+
+        await().atMost(SOON).until(() -> output.getAll().contains("SSE 송신 실패 (경기 1)"));
+        assertThat(output).contains("직렬화 오류");
+    }
+
+    @Test
+    void disconnectedClientIsNotLogged(CapturedOutput output) {
+        var completed = new RecordingEmitter(false);
+        var brokenPipe = new RecordingEmitter(false);
+
+        connection(completed, 64).offerUpdate(failing(new IllegalStateException("already completed")));
+        connection(brokenPipe, 64).offerUpdate(failing(new IllegalStateException("Failed to send",
+                new IllegalArgumentException(new IOException("Broken pipe")))));
+
+        await().atMost(SOON).until(() -> completed.failed.get() == 1 && brokenPipe.failed.get() == 1);
+        await().during(Duration.ofMillis(200)).atMost(SOON).until(() -> !output.getAll().contains("SSE 송신 실패"));
+    }
+
+    @Test
+    void responseEndsBeforeFailureIsLogged(CapturedOutput output) {
+        var logged = new AtomicReference<Boolean>();
+        var e = new RecordingEmitter(false) {
+            @Override
+            public void completeWithError(Throwable ex) {
+                logged.set(output.getAll().contains("SSE 송신 실패"));
+            }
+        };
+
+        connection(e, 64).offerUpdate(failing(new IllegalArgumentException("테스트")));
+
+        await().atMost(SOON).until(() -> output.getAll().contains("SSE 송신 실패 (경기 1)"));
+        assertThat(logged).hasValue(false);
+    }
+
+    @Test
+    void responseEndsEvenIfRemovalFails(CapturedOutput output) {
+        var e = new RecordingEmitter(false);
+        var c = new SseConnection("경기 1", e, 64, Duration.ofHours(1), x -> {
+            throw new Error("테스트");
+        });
+
+        c.offerUpdate(failing(new IllegalArgumentException("테스트")));
+
+        await().atMost(SOON).until(() -> e.failed.get() == 1);
+        // 마지막 로그까지 기다린다. 늦게 남으면 다른 테스트의 출력에 섞인다
+        await().atMost(SOON).until(() -> output.getAll().contains("SSE 송신 실패 (경기 1)"));
+    }
+
+    @Test
+    void errorWhileEndingResponseIsLogged(CapturedOutput output) {
+        var e = new RecordingEmitter(false) {
+            @Override
+            public void complete() {
+                throw new Error("테스트");
+            }
+        };
+
+        connection(e, 64).close();
+
+        await().atMost(SOON).until(() -> output.getAll().contains("SSE 연결 정리 실패 (경기 1)"));
+    }
+
+    @Test
+    void failedThreadStartIsRetriedOnNextMessage() {
+        var e = new RecordingEmitter(false);
+        var fail = new AtomicBoolean(true);
+        var c = new SseConnection("경기 1", e, 64, Duration.ofHours(1), x -> closed.incrementAndGet(), task -> {
+            if (fail.getAndSet(false)) {
+                throw new Error("테스트");
+            }
+            Thread.ofVirtual().start(task);
+        });
+
+        c.offerUpdate(msg("1")); // 예외가 나가면 공용 스레드가 나머지 연결을 건너뛴다
+        c.offerUpdate(msg("2"));
+
+        await().atMost(SOON).until(() -> acked.get() == 2);
+        assertThat(e.sent).isEqualTo(lines(1, 2));
+        assertThat(closed).hasValue(0);
     }
 }

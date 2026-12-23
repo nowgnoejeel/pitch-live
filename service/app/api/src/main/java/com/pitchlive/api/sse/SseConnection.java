@@ -3,6 +3,7 @@ package com.pitchlive.api.sse;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -30,6 +31,8 @@ final class SseConnection {
     private final int maxPending;
     private final Duration stallTimeout;
     private final Consumer<SseConnection> onClosed;
+    /** 송신 작업을 새 스레드에서 시작한다. */
+    private final Executor sender;
 
     /** 아래 상태를 지킨다. 이 락을 잡은 채 emitter나 onClosed를 부르지 않는다(막힌 송신에 함께 묶인다). */
     private final Object lock = new Object();
@@ -44,7 +47,14 @@ final class SseConnection {
 
     SseConnection(String name, SseEmitter emitter, int maxPending, Duration stallTimeout,
             Consumer<SseConnection> onClosed) {
+        this(name, emitter, maxPending, stallTimeout, onClosed,
+                task -> Thread.ofVirtual().name("sse-send").start(task));
+    }
+
+    SseConnection(String name, SseEmitter emitter, int maxPending, Duration stallTimeout,
+            Consumer<SseConnection> onClosed, Executor sender) {
         this.name = name;
+        this.sender = sender;
         this.emitter = emitter;
         this.maxPending = maxPending;
         this.stallTimeout = stallTimeout;
@@ -128,10 +138,19 @@ final class SseConnection {
         return sending && System.nanoTime() - sendStartedAt >= stallTimeout.toNanos();
     }
 
+    /**
+     * 시작하지 못하면(메모리 부족 등) 밀린 것을 둔 채 다음 메시지나 하트비트 때 다시 시도한다.
+     * 예외를 내보내면 공용 스레드가 나머지 연결을 건너뛴다(B-57). 닫는 중이었다면 다시 시도하지 못한다(B-58).
+     */
     private void startDrain() {
         if (!draining) {
             draining = true;
-            Thread.ofVirtual().name("sse-send").start(this::drain);
+            try {
+                sender.execute(this::drain);
+            } catch (Throwable e) {
+                draining = false;
+                warn("SSE 송신 스레드 시작 실패", e);
+            }
         }
     }
 
@@ -156,12 +175,13 @@ final class SseConnection {
                 emitter.send(next.event().get());
                 next.onSent().run();
             } catch (Throwable e) {
-                // Error도 잡는다: 송신 스레드만 죽으면 연결이 하트비트도 없이 남는다(B-56)
-                if (!(e instanceof IOException || e instanceof IllegalStateException)) {
-                    log.warn("SSE 송신 실패 ({})", name, e);
-                }
-                detach();
+                // Error도 잡는다: 송신 스레드만 죽으면 연결이 하트비트도 없이 남는다(B-56).
+                // 로그도 실패할 수 있으므로 정리를 먼저 한다
+                finish(this::detach);
                 finish(() -> emitter.completeWithError(e));
+                if (!isDisconnect(e)) {
+                    warn("SSE 송신 실패", e);
+                }
                 return;
             }
         }
@@ -183,11 +203,39 @@ final class SseConnection {
         return m;
     }
 
-    private static void finish(Runnable end) {
+    /**
+     * 클라이언트가 끊었거나 이미 끝난 연결인지. Spring은 IOException이 아닌 송신 오류(직렬화 등)를
+     * IllegalStateException으로 감싸므로, 원인이 있으면 원인으로 판단한다.
+     */
+    private static boolean isDisconnect(Throwable e) {
+        if (e instanceof IllegalStateException && e.getCause() == null) {
+            return true;
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof IOException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 정리 단계 하나를 실행한다. 실패해도 다음 단계로 넘어간다. */
+    private void finish(Runnable step) {
         try {
-            end.run();
+            step.run();
         } catch (RuntimeException ignored) {
             // 이미 끝난 emitter
+        } catch (Throwable e) {
+            warn("SSE 연결 정리 실패", e);
+        }
+    }
+
+    /** 로그를 남기다 실패해도(메모리 부족 등) 송신·정리를 막지 않는다. */
+    private void warn(String message, Throwable e) {
+        try {
+            log.warn("{} ({})", message, name, e);
+        } catch (Throwable ignored) {
+            // 남길 방법이 없다
         }
     }
 }
