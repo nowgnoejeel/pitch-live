@@ -9,11 +9,11 @@
 
 | ID | 출처 | 내용 | 처리 예정 |
 |---|---|---|---|
-| B-58 | v0.2.0 추가 브랜치 3 최종 리뷰 | Minor(api `SseConnection`, ①~③은 메모리 고갈 때만): ① 연결을 닫는 순간 송신 스레드 시작이 실패하면 이미 목록에서 빠져 응답이 끝나지 않고 재시도도 없음 ② 시작에 실패했다고 보고된 스레드가 실제로 돌면 송신이 겹쳐 순서가 바뀔 수 있음 ③ 시작 실패마다 락을 잡은 채 스택을 남김(처음 한 번만 남기기) ④ 목록에서 빼는 단계의 `RuntimeException`은 로그 없이 넘어감 ⑤ 하트비트로 재시도하는 경우와 닫는 중 시작 실패의 테스트가 없음 | 미정 (v0.2.1에서 제외: 메모리 고갈 때만 생기고, 이번 범위인 저장소·Kafka 장애와 무관) |
-| B-60 | v0.2.1 브랜치 1 최종 리뷰 | Minor(수집기 `CollectorCoordinator.onWindow`): 경기 마지막 창에서 발행을 시작하지 못하면 다시 보낼 다음 창이 없어 남은 이벤트가 사라지고, 로그는 "다음 창에서 다시 보냄"으로 남음. 토픽 정보를 미리 읽으므로 producer 버퍼(32MB)가 가득 찰 때 정도만 가능(점검용 4경기 전체가 4.3MB). 구독을 닫을 때 남은 이벤트를 한 번 더 보내거나 오류로 남기기 | 미정 |
-| B-61 | v0.2.1 브랜치 2 최종 리뷰 | Minor(집계): ① 저장 호출 자체가 막혀 있으면(Redis 응답 대기 최대 60초, PostgreSQL 연결 대기 약 30초) 종료가 바로 되지 않음(실측 10~15초, 데이터 손실 없음) ② 같은 이유로 재시도 간격과 경고 로그가 늦어짐(Redis 첫 경고가 60초 뒤인 경우 있음). 둘 다 `spring.data.redis.timeout`과 `spring.datasource.hikari.connection-timeout`을 2~3초로 줄이면 해결 ③ `MatchStatsState`·`StatsTopology` 설명에 마지막 이벤트를 다시 내보내는 동작이 빠져 있음 | 미정 |
-| B-62 | v0.2.1 브랜치 3 최종 리뷰 | Minor(event-feed `FeedService`): 경기 마지막 `half-end`는 팀별로 2개인데 첫 번째에서 메모리 상태를 지운다. 두 번째를 처리하기 전에 Redis 데이터가 사라지면 빈 상태에서 다시 종료 처리해 `match_result`가 0:0으로 덮일 수 있음(두 이벤트의 시각이 같아 가능한 시간이 매우 짧음). 종료 뒤에도 마지막 상태를 남기거나, version이 더 낮은 스냅샷으로는 결과를 덮지 않게 하기 | 미정 |
-| B-63 | v0.2.1 브랜치 4 최종 리뷰 | Minor(프록시): `https://localhost:8443/api/matches`에 `Origin` 헤더가 붙으면 같은 주소인데도 api가 CORS로 403을 준다. Chromium은 같은 출처 GET·EventSource에 `Origin`을 보내지 않아 화면은 정상(Firefox·Safari는 미확인). Caddy에서 `Origin`을 지우는 방법이 후보. Cloudflare Tunnel로 공개하기 전에 확인 | 미정 |
+| B-58 | v0.2.0 추가 브랜치 3 최종 리뷰 | Minor(api `SseConnection`, ①~③은 메모리 고갈 때만): ① 연결을 닫는 순간 송신 스레드 시작이 실패하면 이미 목록에서 빠져 응답이 끝나지 않고 재시도도 없음 ② 시작에 실패했다고 보고된 스레드가 실제로 돌면 송신이 겹쳐 순서가 바뀔 수 있음 ③ 시작 실패마다 락을 잡은 채 스택을 남김(처음 한 번만 남기기) ④ 목록에서 빼는 단계의 `RuntimeException`은 로그 없이 넘어감 ⑤ 하트비트로 재시도하는 경우와 닫는 중 시작 실패의 테스트가 없음 | v0.2.2 (`docs/superpowers/plans/2026-12-23-v0-2-2.md`) |
+| B-60 | v0.2.1 브랜치 1 최종 리뷰 | Minor(수집기 `CollectorCoordinator.onWindow`): 경기 마지막 창에서 발행을 시작하지 못하면 다시 보낼 다음 창이 없어 남은 이벤트가 사라지고, 로그는 "다음 창에서 다시 보냄"으로 남음. 토픽 정보를 미리 읽으므로 producer 버퍼(32MB)가 가득 찰 때 정도만 가능(점검용 4경기 전체가 4.3MB). 구독을 닫을 때 남은 이벤트를 한 번 더 보내거나 오류로 남기기 | v0.2.2 (`docs/superpowers/plans/2026-12-23-v0-2-2.md`) |
+| B-61 | v0.2.1 브랜치 2 최종 리뷰 | Minor(집계): ① 저장 호출 자체가 막혀 있으면(Redis 응답 대기 최대 60초, PostgreSQL 연결 대기 약 30초) 종료가 바로 되지 않음(실측 10~15초, 데이터 손실 없음) ② 같은 이유로 재시도 간격과 경고 로그가 늦어짐(Redis 첫 경고가 60초 뒤인 경우 있음). 둘 다 `spring.data.redis.timeout`과 `spring.datasource.hikari.connection-timeout`을 2~3초로 줄이면 해결 ③ `MatchStatsState`·`StatsTopology` 설명에 마지막 이벤트를 다시 내보내는 동작이 빠져 있음 | v0.2.2 (`docs/superpowers/plans/2026-12-23-v0-2-2.md`) |
+| B-62 | v0.2.1 브랜치 3 최종 리뷰 | Minor(event-feed `FeedService`): 경기 마지막 `half-end`는 팀별로 2개인데 첫 번째에서 메모리 상태를 지운다. 두 번째를 처리하기 전에 Redis 데이터가 사라지면 빈 상태에서 다시 종료 처리해 `match_result`가 0:0으로 덮일 수 있음(두 이벤트의 시각이 같아 가능한 시간이 매우 짧음). 종료 뒤에도 마지막 상태를 남기거나, version이 더 낮은 스냅샷으로는 결과를 덮지 않게 하기 | v0.2.2 (`docs/superpowers/plans/2026-12-23-v0-2-2.md`) |
+| B-63 | v0.2.1 브랜치 4 최종 리뷰 | Minor(프록시): `https://localhost:8443/api/matches`에 `Origin` 헤더가 붙으면 같은 주소인데도 api가 CORS로 403을 준다. Chromium은 같은 출처 GET·EventSource에 `Origin`을 보내지 않아 화면은 정상(Firefox·Safari는 미확인). Caddy에서 `Origin`을 지우는 방법이 후보. Cloudflare Tunnel로 공개하기 전에 확인 | v0.2.2 (`docs/superpowers/plans/2026-12-23-v0-2-2.md`) |
 
 ## 완료
 
