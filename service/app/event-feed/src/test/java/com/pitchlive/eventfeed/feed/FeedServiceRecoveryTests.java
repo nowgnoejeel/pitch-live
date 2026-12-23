@@ -270,6 +270,39 @@ class FeedServiceRecoveryTests {
         assertThat(store.snapshots.get(MATCH).summary().teams().getFirst().score()).isEqualTo(1);
     }
 
+    private void assertGoalKeptAfterRedisLoss() {
+        store.failNextSave = true;
+        assertFails(SUBSTITUTION_AFTER_GOAL);
+        store.snapshots.clear();
+        store.pending.clear();
+
+        service.onEvent(SUBSTITUTION_AFTER_GOAL);
+
+        assertGoalKept();
+    }
+
+    /** 골은 Redis에 저장됐지만 응답을 못 받아 Redis에서 되살린 뒤, 다음 저장 전에 Redis 데이터가 사라진다. */
+    @Test
+    void redisLossAfterLostReplyKeepsGoal() {
+        service.onEvent(HALF_START);
+        store.failAfterNextSave = true;
+        assertFails(GOAL);
+        service.onEvent(GOAL);
+
+        assertGoalKeptAfterRedisLoss();
+    }
+
+    /** 앱을 다시 켜 Redis에서 되살린 뒤, 다음 저장 전에 Redis 데이터가 사라진다. */
+    @Test
+    void redisLossAfterRestartKeepsGoal() {
+        service.onEvent(HALF_START);
+        service.onEvent(GOAL);
+        service = newService();
+        service.onEvent(GOAL);
+
+        assertGoalKeptAfterRedisLoss();
+    }
+
     @Test
     void finishedMatchIsDroppedFromMemory() {
         service.onEvent(HALF_START);

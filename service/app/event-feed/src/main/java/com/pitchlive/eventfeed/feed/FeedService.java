@@ -35,7 +35,7 @@ public class FeedService {
     private final Map<Integer, MatchFeedState> states = new HashMap<>();
 
     /**
-     * 진행 중인 경기에서 마지막으로 저장에 성공한 스냅샷과 갱신. 처리에 실패해도 버리지 않는다.
+     * 진행 중인 경기에서 마지막으로 저장했거나 Redis에서 되살린 스냅샷과 갱신. 처리에 실패해도 버리지 않는다.
      * 처리 실패와 Redis 데이터 소실이 겹쳐도 빈 상태에서 다시 시작하지 않게 한다 (B-54).
      */
     private final Map<Integer, Saved> lastSaved = new HashMap<>();
@@ -94,6 +94,11 @@ public class FeedService {
         MatchFeedState state = loadLatest(matchId).map(MatchFeedState::from)
                 .orElseGet(() -> MatchFeedState.start(matchId));
         List<MatchUpdate> pending = snapshots.loadPending(matchId);
+        MatchSnapshot restored = state.snapshot();
+        if (restored.version() > 0) {
+            // 다음 저장 전에 Redis 데이터가 사라져도 되살린 상태를 잃지 않는다
+            lastSaved.put(matchId, new Saved(restored, List.copyOf(pending)));
+        }
         if (!pending.isEmpty()) {
             publisher.republish(pending);
             complete(state, state.finished());
