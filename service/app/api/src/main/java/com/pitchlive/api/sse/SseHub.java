@@ -95,11 +95,11 @@ public class SseHub {
             emitter.completeWithError(e);
             return emitter;
         }
-        add.accept(connection);
-        emitter.onCompletion(connection::detach);
-        emitter.onTimeout(connection::detach);
-        emitter.onError(e -> connection.detach());
         try {
+            add.accept(connection);
+            emitter.onCompletion(connection::detach);
+            emitter.onTimeout(connection::detach);
+            emitter.onError(e -> connection.detach());
             connection.start();
         } catch (Throwable e) {
             // 요청이 실패하면 웹이 다시 연결한다

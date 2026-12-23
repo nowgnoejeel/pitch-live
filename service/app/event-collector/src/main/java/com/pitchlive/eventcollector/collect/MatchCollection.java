@@ -1,61 +1,106 @@
 package com.pitchlive.eventcollector.collect;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import reactor.core.Disposable;
 
 /**
  * 경기 하나의 수집 상태: 이벤트 구독 핸들, 중복 제거 집합, 아직 못 보낸 이벤트, 해제 예약 여부.
- * 창은 구독 스레드에서, 남은 이벤트 발행과 해제는 스케줄러 스레드에서 오므로 발행은 한 번에 하나만 한다.
- * 발행은 오래 막힐 수 있어(max.block.ms 60초) 해제는 그 잠금을 기다리지 않는다.
+ * 구독 스레드는 이벤트를 넣기만 하고, 발행은 경기마다 하나인 송신 스레드가 한다.
+ * 발행은 오래 막힐 수 있는데(max.block.ms 60초) 구독 스레드가 함께 막히면 Hudl이 연결을 끊는다(B-60).
  */
 class MatchCollection {
 
+    private static final Logger log = LoggerFactory.getLogger(MatchCollection.class);
+
+    private static final Comparator<ReceivedEvent> ORDER =
+            Comparator.comparing(ReceivedEvent::event, LiveMatchEvent.ORDER);
+
     private final int matchId;
+
+    /** 발행을 시작하지 못했을 때 다시 시도하기까지의 간격. */
+    private final Duration retryDelay;
+
+    /** 아래 상태를 지킨다. 발행하는 동안에는 잡지 않는다. */
+    private final ReentrantLock lock = new ReentrantLock();
+
+    private final Condition changed = lock.newCondition();
 
     private final EventWindowDeduplicator dedup = new EventWindowDeduplicator();
 
-    /** 처음 봤지만 아직 발행을 시작하지 못한 이벤트 (B-60). */
-    private List<LiveMatchEvent> unsent = List.of();
+    /** 받았지만 아직 발행을 시작하지 못한 이벤트. 발행 중인 것은 발행이 끝날 때까지 앞쪽에 남아 있다. */
+    private final List<ReceivedEvent> unsent = new ArrayList<>();
 
-    /** dedup과 unsent를 지키고 발행 순서를 지킨다. */
-    private final Object sendLock = new Object();
+    private boolean firstSent;
 
-    private final AtomicBoolean closing = new AtomicBoolean();
+    private boolean closed;
 
     private Disposable subscription;
 
-    MatchCollection(int matchId) {
+    private final AtomicBoolean closing = new AtomicBoolean();
+
+    MatchCollection(int matchId, Duration retryDelay) {
         this.matchId = matchId;
+        this.retryDelay = retryDelay;
     }
 
     int matchId() {
         return matchId;
     }
 
-    synchronized void attach(Disposable subscription) {
-        this.subscription = subscription;
+    /**
+     * 송신 스레드를 띄운다. 닫을 때까지 돈다.
+     *
+     * @param first 이벤트보다 먼저 할 발행(라인업). 예외를 던지면 다시 시도한다
+     * @param publish (period, index) 오름차순으로 발행하고 시작하지 못한 이벤트를 돌려준다. 예외를 던지면 모두 못 보낸 것으로 남긴다
+     */
+    void start(Runnable first, UnaryOperator<List<ReceivedEvent>> publish) {
+        Thread.ofVirtual().name("match-sender-" + matchId).start(() -> {
+            sendFirst(first);
+            sendLoop(publish);
+        });
     }
 
-    /**
-     * 못 보낸 이벤트와 창에서 처음 보는 이벤트를 (period, index) 오름차순으로 발행한다. 보낼 것이 없으면 publish를 부르지 않는다.
-     *
-     * @param publish 발행하고 시작하지 못한 이벤트를 돌려준다. 예외를 던지면 모두 못 보낸 것으로 남긴다
-     * @return 못 보내고 남은 이벤트 수
-     */
-    int send(List<LiveMatchEvent> window, UnaryOperator<List<LiveMatchEvent>> publish) {
-        synchronized (sendLock) {
-            List<LiveMatchEvent> events = new ArrayList<>(unsent);
-            events.addAll(dedup.fresh(window));
-            events.sort(LiveMatchEvent.ORDER);
-            unsent = List.copyOf(events);
-            if (!unsent.isEmpty()) {
-                unsent = List.copyOf(publish.apply(unsent));
+    void attach(Disposable subscription) {
+        lock.lock();
+        try {
+            this.subscription = subscription;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 창에서 처음 보는 이벤트를 보낼 목록에 넣는다. 발행을 기다리지 않는다. */
+    void receive(List<LiveMatchEvent> window, Instant receivedAt) {
+        lock.lock();
+        try {
+            for (LiveMatchEvent event : dedup.fresh(window)) {
+                unsent.add(new ReceivedEvent(event, receivedAt));
             }
-            return unsent.size();
+            changed.signal();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 먼저 할 발행과 받은 이벤트의 발행을 모두 시작했는가. */
+    boolean allSent() {
+        lock.lock();
+        try {
+            return firstSent && unsent.isEmpty();
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -64,10 +109,89 @@ class MatchCollection {
         return closing.compareAndSet(false, true);
     }
 
-    /** 구독을 해제한다. 중복 제거 집합은 이 객체와 함께 버려진다. */
-    synchronized void close() {
-        if (subscription != null) {
-            subscription.dispose();
+    /** 구독을 해제하고 송신 스레드를 끝낸다. 진행 중인 발행은 기다리지 않는다. */
+    void close() {
+        lock.lock();
+        try {
+            closed = true;
+            changed.signal();
+            if (subscription != null) {
+                subscription.dispose();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void sendFirst(Runnable first) {
+        while (!isClosed()) {
+            try {
+                first.run();
+                lock.lock();
+                try {
+                    firstSent = true;
+                } finally {
+                    lock.unlock();
+                }
+                return;
+            } catch (Throwable e) {
+                log.warn("라인업을 보내지 못해 다시 시도 (match_id={}): {}", matchId, e.toString());
+                LockSupport.parkNanos(retryDelay.toNanos());
+            }
+        }
+    }
+
+    private boolean isClosed() {
+        lock.lock();
+        try {
+            return closed;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void sendLoop(UnaryOperator<List<ReceivedEvent>> publish) {
+        for (List<ReceivedEvent> batch = next(); !batch.isEmpty(); batch = next()) {
+            List<ReceivedEvent> left = batch;
+            try {
+                left = publish.apply(batch);
+            } catch (Throwable e) {
+                // 스레드가 끝나면 이 경기의 발행이 멈추므로 남겨 두고 다시 시도한다
+                log.error("이벤트 발행 실패 (match_id={}): {}", matchId, e.toString());
+            }
+            if (keep(batch.size(), left)) {
+                log.warn("이벤트 {}개를 보내지 못해 보관함 (match_id={})", left.size(), matchId);
+                LockSupport.parkNanos(retryDelay.toNanos());
+            }
+        }
+    }
+
+    /** 보낼 이벤트가 생길 때까지 기다렸다가 순서대로 돌려준다. 닫혔으면 빈 목록. */
+    private List<ReceivedEvent> next() {
+        lock.lock();
+        try {
+            while (unsent.isEmpty() && !closed) {
+                changed.awaitUninterruptibly();
+            }
+            if (closed) {
+                return List.of();
+            }
+            unsent.sort(ORDER);
+            return List.copyOf(unsent);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 앞쪽 count개를 못 보낸 것(left)으로 바꾼다. 발행하는 동안 받은 이벤트는 그 뒤에 있다. 남은 것이 있으면 true. */
+    private boolean keep(int count, List<ReceivedEvent> left) {
+        lock.lock();
+        try {
+            unsent.subList(0, count).clear();
+            unsent.addAll(0, left);
+            return !left.isEmpty();
+        } finally {
+            lock.unlock();
         }
     }
 }

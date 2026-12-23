@@ -50,14 +50,15 @@ public class RawEventPublisher {
      * 발행을 시작하지 못하면(토픽 정보 없음, 버퍼 가득 참 등) 거기서 멈추고 남은 이벤트를 돌려준다.
      * 뒤 이벤트를 먼저 보내면 소비자의 (period, index) 워터마크가 앞 이벤트를 버리기 때문이다.
      */
-    public List<LiveMatchEvent> publishEvents(int matchId, List<LiveMatchEvent> events, Instant collectedAt) {
-        byte[] collectedAtHeader = String.valueOf(collectedAt.toEpochMilli()).getBytes(StandardCharsets.UTF_8);
+    public List<ReceivedEvent> publishEvents(int matchId, List<ReceivedEvent> events) {
         for (int i = 0; i < events.size(); i++) {
-            LiveMatchEvent event = events.get(i);
+            LiveMatchEvent event = events.get(i).event();
+            Instant receivedAt = events.get(i).receivedAt();
             try {
                 ProducerRecord<String, String> record = new ProducerRecord<>(Topics.MATCH_EVENTS_RAW,
                         String.valueOf(matchId), json.writeValueAsString(event));
-                record.headers().add(PitchliveHeaders.COLLECTED_AT, collectedAtHeader);
+                record.headers().add(PitchliveHeaders.COLLECTED_AT,
+                        String.valueOf(receivedAt.toEpochMilli()).getBytes(StandardCharsets.UTF_8));
                 send(record, event.id());
             } catch (RuntimeException e) {
                 if (canRetry(e)) {
@@ -70,7 +71,7 @@ public class RawEventPublisher {
                 continue;
             }
             if (event.createdAt() != null) {
-                receiveLag.record(Duration.between(event.createdAt().toInstant(), collectedAt));
+                receiveLag.record(Duration.between(event.createdAt().toInstant(), receivedAt));
             }
         }
         return List.of();

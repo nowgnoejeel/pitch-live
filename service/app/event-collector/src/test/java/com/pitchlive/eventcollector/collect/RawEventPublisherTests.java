@@ -32,11 +32,11 @@ import tools.jackson.databind.json.JsonMapper;
 class RawEventPublisherTests {
 
     private static final OffsetDateTime CREATED_AT = OffsetDateTime.parse("2026-12-23T00:00:00Z");
-    private static final Instant COLLECTED_AT = Instant.parse("2026-12-23T00:00:01Z");
+    private static final Instant RECEIVED_AT = Instant.parse("2026-12-23T00:00:01Z");
 
-    private final LiveMatchEvent e1 = event(1);
-    private final LiveMatchEvent e2 = event(2);
-    private final LiveMatchEvent e3 = event(3);
+    private final ReceivedEvent e1 = event(1);
+    private final ReceivedEvent e2 = event(2);
+    private final ReceivedEvent e3 = event(3);
 
     @SuppressWarnings("unchecked")
     private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
@@ -44,8 +44,8 @@ class RawEventPublisherTests {
     private final RawEventPublisher publisher =
             new RawEventPublisher(kafka, JsonMapper.builder().build(), meters);
 
-    private List<LiveMatchEvent> publishAll() {
-        return publisher.publishEvents(1, List.of(e1, e2, e3), COLLECTED_AT);
+    private List<ReceivedEvent> publishAll() {
+        return publisher.publishEvents(1, List.of(e1, e2, e3));
     }
 
     private static CompletableFuture<SendResult<String, String>> acked() {
@@ -78,7 +78,7 @@ class RawEventPublisherTests {
 
         assertThat(publishAll()).isEmpty();
         verifySends(3);
-        assertThat(output.getOut()).contains(e2.id().toString());
+        assertThat(output.getOut()).contains(e2.event().id().toString());
     }
 
     @Test
@@ -91,7 +91,7 @@ class RawEventPublisherTests {
         ack.completeExceptionally(new RecordTooLargeException("너무 큼"));
 
         assertThat(output.getOut().lines().filter(l -> l.contains("ERROR"))).singleElement().asString()
-                .contains(e1.id().toString());
+                .contains(e1.event().id().toString());
     }
 
     @Test
@@ -112,10 +112,10 @@ class RawEventPublisherTests {
         verify(kafka).partitionsFor(Topics.LINEUPS_RAW);
     }
 
-    private static LiveMatchEvent event(int index) {
-        return new LiveMatchEvent(new UUID(0, index), 1, 1, index, 0, index, null, null, "Pass", null, null,
+    private static ReceivedEvent event(int index) {
+        return new ReceivedEvent(new LiveMatchEvent(new UUID(0, index), 1, 1, index, 0, index, null, null, "Pass", null, null,
                 10, 20, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null,
-                CREATED_AT);
+                CREATED_AT), RECEIVED_AT);
     }
 }
