@@ -1,14 +1,22 @@
 # event-converter (변환기)
 
-StatsBomb Open Data(2022 FIFA 월드컵, competition 43 / season 106, 64경기)를 내려받아
-Hudl Live 형식 파일로 바꾸는 **1회성 CLI**입니다. 규칙은 설계 문서 6.1을 따릅니다.
+StatsBomb Open Data를 내려받아 Hudl Live 형식 파일로 바꾸는 **1회성 CLI**입니다. 규칙은 설계 문서 6.1을 따릅니다.
+
+| 대회 | 대회/시즌 | 기본으로 변환하는 이벤트 |
+|---|---|---|
+| 2022 FIFA 월드컵 | 43/106 | 64경기 |
+| 라리가 2015/16 | 11/27 | 380경기 |
+| 프리미어리그 2015/16 | 2/27 | 1라운드 10경기 (경기 목록은 380경기) |
+
+처음 실행하면 원본을 약 1.3GB 내려받습니다.
 
 ## 실행
-표준 라이브러리만 사용하므로 `python3`(3.12 이상)만 있으면 됩니다. 패키지 없이 파일 두 개입니다: `convert.py`(진입점: 내려받기·파일 쓰기), `transform.py`(변환 규칙).
+표준 라이브러리만 사용하므로 `python3`(3.12 이상)만 있으면 됩니다. `convert.py`(진입점: 내려받기·파일 쓰기), `transform.py`(변환 규칙), `competitions.py`(다루는 대회·시즌).
 
 ```bash
 cd infra/hudl/event-converter
-python3 convert.py                # 64경기 전체 → ../event
+python3 convert.py                # 위 표의 기본 범위 전체 → ../event
+python3 convert.py --season 2/27 --week 1 --week 2  # 고른 라운드만
 python3 convert.py --match-id 3857286  # 한 경기만
 python3 -m unittest discover -s tests -t .      # 테스트
 ```
@@ -17,21 +25,23 @@ v0.1.x에서 만든 파일은 v0.2.0부터 쓸 수 없습니다(국적이 이름
 [루트 README](../../../README.md)의 "v0.1.x에서 올릴 때"를 따르세요.
 
 ## 정답값 계산 (통계 검증용)
-`stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계를 계산합니다(설계 11, 계획 5 A6 규칙).
+`stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계와 선수 기록을 계산합니다(설계 11, 계획 5 A6 규칙).
 `convert.py`로 raw 캐시를 만든 뒤 실행하며, event-aggregator의 `OracleStatsTests`가 이 결과와 정확히 비교합니다.
 
 ```bash
-python3 stats_oracle.py            # 64경기 → ../event/<match_id>.stats.json (git 제외)
+python3 stats_oracle.py            # 원본 이벤트가 있는 모든 경기 → ../event (git 제외)
+python3 stats_oracle.py --season 11/27  # 한 시즌만
 python3 stats_oracle.py --out DIR  # 다른 폴더(raw 캐시도 그 안에서 읽음)
 ```
 
 ## 출력 (`infra/hudl/event`, git 제외)
 | 파일 | 내용 |
 |---|---|
-| `matches.json` | 경기 목록 (`live_match` 컬럼 이름, 일정·점수는 재생 등록 때 정함) |
+| `matches-<대회>-<시즌>.json` | 시즌 전체의 경기 목록 (`live_match` 컬럼 이름 + 원래 킥오프 `kickoff_at`, 최종 점수) |
 | `<match_id>.events.jsonl.gz` | `live_match_event` 행, (period, index) 순 |
 | `<match_id>.lineups.json` | `live_lineup` 행 |
-| `<match_id>.stats.json` | `stats_oracle.py`가 만든 통계 정답값 |
+| `<match_id>.stats.json` | `stats_oracle.py`가 만든 점수·팀 통계 정답값 |
+| `<match_id>.players.json` | `stats_oracle.py`가 만든 선수 기록 정답값 |
 | `raw/` | 내려받은 원본 캐시 (있으면 다시 받지 않음) |
 
 필드 이름은 `infra/hudl/hasura/migrations`의 컬럼 이름과 같습니다.

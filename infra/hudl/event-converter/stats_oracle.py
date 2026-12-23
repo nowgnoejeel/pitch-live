@@ -1,16 +1,24 @@
-"""원본 Open Data JSON에서 경기별 팀 통계 정답값을 계산한다 (설계 문서 11).
+"""원본 Open Data JSON에서 경기별 팀 통계와 선수 기록의 정답값을 계산한다 (설계 문서 11).
 
 변환 파일이 아니라 raw 캐시를 읽으므로 변환기·Java 집계와 독립이다. 정의는 계획 5의 A6 규칙표와 같다.
-출력 `<match_id>.stats.json` = {"match_id", "teams": [홈, 원정]} (키는 Java TeamStats JSON과 같음).
+이벤트 원본이 있는 경기만 계산한다. 출력:
+  <match_id>.stats.json    {"match_id", "score": [홈, 원정], "teams": [홈, 원정]} (팀의 키는 Java TeamStats JSON과 같음).
+                           score는 이벤트가 아니라 원본 경기 목록의 점수
+  <match_id>.players.json  {"match_id", "players": [...]} (키는 match_player_stats 컬럼과 같음)
 """
 import argparse
 import json
 from pathlib import Path
 
+from competitions import SEASONS, season_arg
+
 SHOOTOUT_PERIOD = 5
 ON_TARGET = {"Goal", "Saved", "Saved to Post"}
 YELLOW = {"Yellow Card"}
 RED = {"Second Yellow", "Red Card"}
+CARD_DETAIL = {"Foul Committed": "foul_committed", "Bad Behaviour": "bad_behaviour"}
+# 기간별 출전 시간의 시작과 끝(분). 추가 시간은 세지 않는다
+PERIOD_MINUTES = {1: (0, 45), 2: (45, 90), 3: (90, 105), 4: (105, 120), 5: (120, 120)}
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "event"
 
 
@@ -43,8 +51,8 @@ def compute_stats(raw_events, home_id, away_id):
             t["shots"] += 1
             t["on_target"] += _name(s.get("outcome")) in ON_TARGET
             t["xg"] += s.get("statsbomb_xg") or 0.0
-        elif kind in ("Foul Committed", "Bad Behaviour"):
-            d = e.get("foul_committed" if kind == "Foul Committed" else "bad_behaviour") or {}
+        elif kind in CARD_DETAIL:
+            d = e.get(CARD_DETAIL[kind]) or {}
             card = _name(d.get("card"))
             t["fouls"] += kind == "Foul Committed"
             t["yellow"] += card in YELLOW
@@ -63,18 +71,92 @@ def compute_stats(raw_events, home_id, away_id):
     return {"teams": teams}
 
 
+def _clock(event):
+    low, high = PERIOD_MINUTES[event["period"]]
+    return min(max(event["minute"], low), high)
+
+
+def compute_players(raw_events):
+    """출전했거나 카드를 받은 선수의 기록. 교체 없이 다쳐서 빠진 시간은 빼지 않는다."""
+    rows, on_since = {}, {}
+
+    def row(player_id, event):
+        return rows.setdefault(player_id, {
+            "player_id": player_id, "team_id": event["team"]["id"], "starter": False, "appeared": False,
+            "minutes": 0, "goals": 0, "penalty_goals": 0, "assists": 0, "shots": 0, "shots_on_target": 0,
+            "xg": 0.0, "yellow_cards": 0, "red_cards": 0})
+
+    def enter(player_id, event, clock):
+        row(player_id, event)["appeared"] = True
+        on_since[player_id] = clock
+
+    def leave(player_id, clock):
+        if player_id in on_since:
+            rows[player_id]["minutes"] += clock - on_since.pop(player_id)
+
+    events = sorted(raw_events, key=lambda e: (e["period"], e["index"]))
+    for e in events:
+        kind = e["type"]["name"]
+        player_id = (e.get("player") or {}).get("id")
+        if kind == "Starting XI":
+            for p in e["tactics"]["lineup"]:
+                enter(p["player"]["id"], e, 0)
+                rows[p["player"]["id"]]["starter"] = True
+        elif kind == "Substitution":
+            leave(player_id, _clock(e))
+            enter(e["substitution"]["replacement"]["id"], e, _clock(e))
+        elif kind == "Pass" and (e.get("pass") or {}).get("goal_assist"):
+            row(player_id, e)["assists"] += 1
+        elif kind == "Shot" and e["period"] != SHOOTOUT_PERIOD:
+            s, r = e.get("shot") or {}, row(player_id, e)
+            goal = _name(s.get("outcome")) == "Goal"
+            r["shots"] += 1
+            r["shots_on_target"] += _name(s.get("outcome")) in ON_TARGET
+            r["xg"] += s.get("statsbomb_xg") or 0.0
+            r["goals"] += goal
+            r["penalty_goals"] += goal and _name(s.get("type")) == "Penalty"
+        elif kind in CARD_DETAIL and player_id is not None:
+            card = _name((e.get(CARD_DETAIL[kind]) or {}).get("card"))
+            if card in YELLOW:
+                row(player_id, e)["yellow_cards"] += 1
+            elif card in RED:
+                row(player_id, e)["red_cards"] += 1
+                leave(player_id, _clock(e))
+    end = PERIOD_MINUTES[events[-1]["period"]][1]
+    for player_id in list(on_since):
+        leave(player_id, end)
+    return [rows[player_id] for player_id in sorted(rows)]
+
+
+def write_oracles(out, seasons):
+    count = 0
+    for season in seasons:
+        matches = json.loads((out / f"raw/matches/{season.competition_id}/{season.season_id}.json").read_text())
+        for m in matches:
+            match_id = m["match_id"]
+            events = out / f"raw/events/{match_id}.json"
+            if not events.exists():
+                continue
+            raw = json.loads(events.read_text())
+            stats = compute_stats(raw, m["home_team"]["home_team_id"], m["away_team"]["away_team_id"])
+            _write(out / f"{match_id}.stats.json",
+                   {"match_id": match_id, "score": [m["home_score"], m["away_score"]], **stats})
+            _write(out / f"{match_id}.players.json", {"match_id": match_id, "players": compute_players(raw)})
+            count += 1
+    return count
+
+
+def _write(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False))
+
+
 def main():
-    parser = argparse.ArgumentParser(description="원본 JSON에서 경기별 통계 정답 파일 생성")
+    parser = argparse.ArgumentParser(description="원본 JSON에서 경기별 정답 파일 생성")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="출력 폴더 (기본 ../event); raw 캐시도 여기서 읽음")
+    parser.add_argument("--season", type=season_arg, action="append", dest="seasons", metavar="대회/시즌",
+                        help="이 시즌만 (예: 11/27, 여러 번 지정 가능)")
     args = parser.parse_args()
-    matches = json.loads((args.out / "raw/matches/43/106.json").read_text())
-    for m in matches:
-        match_id = m["match_id"]
-        raw = json.loads((args.out / f"raw/events/{match_id}.json").read_text())
-        result = compute_stats(raw, m["home_team"]["home_team_id"], m["away_team"]["away_team_id"])
-        (args.out / f"{match_id}.stats.json").write_text(
-            json.dumps({"match_id": match_id, **result}, ensure_ascii=False))
-    print(f"{len(matches)}경기 정답 파일을 {args.out}에 썼습니다")
+    print(f"{write_oracles(args.out, args.seasons or SEASONS)}경기 정답 파일을 {args.out}에 썼습니다")
 
 
 if __name__ == "__main__":

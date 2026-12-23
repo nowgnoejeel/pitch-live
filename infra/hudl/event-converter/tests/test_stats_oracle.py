@@ -1,7 +1,11 @@
 """정답 계산기 테스트. 데이터는 손으로 만든 합성 값이다 (Open Data 내용 아님)."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from stats_oracle import _percent, compute_stats
+from competitions import Season
+from stats_oracle import _percent, compute_players, compute_stats, write_oracles
 
 HOME, AWAY = 100, 200
 
@@ -57,6 +61,86 @@ class StatsOracleTest(unittest.TestCase):
         # 12.5 → 12 (Java Math.rint와 같은 반올림 짝수)
         self.assertEqual(_percent(1, 8), 12)
         self.assertEqual(_percent(3, 8), 38)
+
+
+def at(period, minute, name, player=None, team=HOME, key=None, **detail):
+    event = {"period": period, "minute": minute, "team": {"id": team}, "type": {"name": name}}
+    if player is not None:
+        event["player"] = {"id": player}
+    if key:
+        event[key] = detail
+    return event
+
+
+def starting(*players):
+    return at(1, 0, "Starting XI", key="tactics", lineup=[{"player": {"id": p}} for p in players])
+
+
+def sub(period, minute, off, on):
+    return at(period, minute, "Substitution", off, key="substitution", replacement={"id": on})
+
+
+def card(period, minute, player, name, kind="Foul Committed"):
+    return at(period, minute, kind, player, key=kind.lower().replace(" ", "_"), card=named(name))
+
+
+def shot(period, player, outcome="Goal", kind="Open Play", xg=0.25):
+    return at(period, 10, "Shot", player, key="shot", outcome=named(outcome), type=named(kind), statsbomb_xg=xg)
+
+
+def players(*events):
+    numbered = [{**e, "index": i} for i, e in enumerate(events, 1)]
+    return {p["player_id"]: p for p in compute_players(numbered)}
+
+
+class PlayerOracleTest(unittest.TestCase):
+    def test_player_minutes(self):
+        end = at(2, 94, "Half End")
+        shootout_end = at(5, 127, "Half End")
+        cases = {
+            "선발, 2기간 종료까지": (players(starting(1), end), 1, 90),
+            "선발, 1기간 47분 교체 아웃": (players(starting(1), sub(1, 47, 1, 2), end), 1, 45),
+            "2기간 60분 교체 인, 종료까지": (players(starting(1), sub(2, 60, 1, 2), end), 2, 30),
+            "선발, 2기간 70분 퇴장": (players(starting(1), card(2, 70, 1, "Red Card"), end), 1, 70),
+            "두 번째 경고로 퇴장": (players(starting(1), card(2, 70, 1, "Second Yellow"), end), 1, 70),
+            "선발, 승부차기까지": (players(starting(1), shootout_end), 1, 120),
+            "종료 뒤 퇴장": (players(starting(1), end, card(2, 95, 1, "Red Card")), 1, 90),
+        }
+        for name, (result, player, minutes) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(result[player]["minutes"], minutes)
+
+    def test_player_goals_and_cards(self):
+        result = players(
+            starting(1, 2),
+            shot(1, 1), shot(1, 1, kind="Penalty", xg=0.5), shot(1, 1, "Saved"), shot(1, 1, "Off T"),
+            at(1, 20, "Pass", 2, key="pass", goal_assist=True), at(1, 21, "Pass", 2, key="pass", shot_assist=True),
+            at(1, 30, "Own Goal For"), at(1, 30, "Own Goal Against", 2),
+            card(2, 50, 9, "Yellow Card", "Bad Behaviour"),
+            shot(5, 1, kind="Penalty"), at(5, 125, "Half End"))
+        one, two, bench = result[1], result[2], result[9]
+        self.assertEqual((one["goals"], one["penalty_goals"]), (2, 1))
+        self.assertEqual((one["shots"], one["shots_on_target"], one["xg"]), (4, 3, 1.25))
+        self.assertEqual((two["goals"], two["assists"]), (0, 1))
+        self.assertEqual((one["starter"], one["appeared"], one["team_id"]), (True, True, HOME))
+        self.assertEqual((bench["starter"], bench["appeared"], bench["minutes"], bench["yellow_cards"]),
+                         (False, False, 0, 1))
+
+    def test_writes_only_matches_with_raw_events(self):
+        out = Path(tempfile.mkdtemp())
+        (out / "raw/matches/11").mkdir(parents=True)
+        (out / "raw/events").mkdir()
+        teams = {"home_team": {"home_team_id": HOME}, "away_team": {"away_team_id": AWAY},
+                 "home_score": 3, "away_score": 2}
+        (out / "raw/matches/11/27.json").write_text(json.dumps([{"match_id": m, **teams} for m in (1, 2)]))
+        (out / "raw/events/1.json").write_text(json.dumps([{**starting(7), "index": 1}, {**at(2, 90, "Half End"), "index": 1}]))
+
+        self.assertEqual(write_oracles(out, [Season(11, 27, "Europe/Madrid", None)]), 1)
+
+        self.assertEqual(json.loads((out / "1.stats.json").read_text())["score"], [3, 2])
+        written = json.loads((out / "1.players.json").read_text())
+        self.assertEqual((written["match_id"], [p["player_id"] for p in written["players"]]), (1, [7]))
+        self.assertFalse((out / "2.stats.json").exists())
 
 
 if __name__ == "__main__":

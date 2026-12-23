@@ -22,6 +22,8 @@ RAW_MATCH = {
     "stadium": {"id": 9, "name": "Test Arena"},
     "match_date": "2022-11-20",
     "kick_off": "16:00:00.000",
+    "home_score": 2,
+    "away_score": 1,
 }
 MATCH = RAW_MATCH
 _counter = itertools.count(1)
@@ -77,6 +79,18 @@ class TransformTests(unittest.TestCase):
         r = convert_events([ev(1, "Pass", **{"pass": {"recipient": {"id": 7}, "end_location": [60.0, 40.0], "type": {"name": "Corner"}}})], MATCH)[0]
         self.assertEqual((r["outcome"], r["recipient_id"], r["end_x"], r["type"]), ("complete", 7, 60.0, "corner"))
 
+    def test_assist_only_on_goal_assist(self):
+        rows = convert_events([ev(1, "Pass", **{"pass": {"goal_assist": True}}),
+                               ev(1, "Pass", **{"pass": {"shot_assist": True}}),
+                               ev(1, "Pass", **{"pass": {"goal_assist": False}})], MATCH)
+        self.assertEqual([r.get("assist") for r in rows], [True, None, None])
+        self.assertNotIn("assist", rows[1])
+
+    def test_kickoff_converted_to_utc(self):
+        for date, expected in (("2015-08-08", "2015-08-08T14:00:00Z"), ("2015-12-26", "2015-12-26T15:00:00Z")):
+            m = convert_match({**RAW_MATCH, "match_date": date}, "Europe/Madrid")
+            self.assertEqual(m["kickoff_at"], expected)
+
     def test_goal_sets_goal_for_and_against(self):
         r = convert_events([ev(1, "Shot", team=HOME, shot={"outcome": {"name": "Goal"}, "statsbomb_xg": 0.3})], MATCH)[0]
         self.assertEqual((r["goal_for"], r["goal_against"], r["xg"]), (HOME, AWAY, 0.3))
@@ -123,10 +137,11 @@ class TransformTests(unittest.TestCase):
         self.assertEqual([r.get("next_period") for r in rows], [2, 3, 4, 5, None])
 
     def test_convert_match_and_lineups(self):
-        m = convert_match(RAW_MATCH)
+        m = convert_match(RAW_MATCH, "UTC")
         self.assertEqual(m["match_name"], "Home FC vs Away FC")
         self.assertEqual(m["round_type_name"], "Group Stage")
         self.assertNotIn("match_date", m)
+        self.assertEqual((m["match_home_score"], m["match_away_score"]), (2, 1))
         l = convert_lineups([{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "player_nickname": "AB", "jersey_number": 4, "country": {"id": 61, "name": "X"}}]}], 1)
         self.assertEqual(l, [{"match_id": 1, "team_id": HOME, "team_name": "Home FC", "player_id": 9, "player_name": "A B", "player_nickname": "AB", "lineup_jersey": 4, "player_nationality": 61}])
 
