@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
@@ -40,7 +42,16 @@ public class SseHub {
     private final Timer updateLag;
     private final Timer statsLag;
 
+    /** 연결마다 하나씩 송신 스레드를 띄운다. */
+    private final Executor sender;
+
+    @Autowired
     public SseHub(ApiProperties props, MeterRegistry meters) {
+        this(props, meters, task -> Thread.ofVirtual().name("sse-send").start(task));
+    }
+
+    SseHub(ApiProperties props, MeterRegistry meters, Executor sender) {
+        this.sender = sender;
         this.maxPending = props.sse().maxPending();
         this.stallTimeout = props.sse().stallTimeout();
         this.updateLag = lagTimer(meters, "update");
@@ -74,7 +85,7 @@ public class SseHub {
 
     private SseEmitter open(String name, Consumer<SseConnection> add, Consumer<SseConnection> remove) {
         var emitter = new SseEmitter(0L);
-        var connection = new SseConnection(name, emitter, maxPending, stallTimeout, remove);
+        var connection = new SseConnection(name, emitter, maxPending, stallTimeout, remove, sender);
         // SseEmitter는 첫 데이터를 쓸 때까지 응답 헤더를 보내지 않는다. 웹은 EventSource open 뒤 스냅샷을 받으므로
         // 연결 직후 주석 한 줄로 헤더를 바로 내보낸다(없으면 첫 하트비트까지 화면이 기다린다).
         // 아직 소켓에 연결되지 않아 emitter가 보관만 하므로 여기서는 막히지 않는다
@@ -88,6 +99,13 @@ public class SseHub {
         emitter.onCompletion(connection::detach);
         emitter.onTimeout(connection::detach);
         emitter.onError(e -> connection.detach());
+        try {
+            connection.start();
+        } catch (Throwable e) {
+            // 요청이 실패하면 웹이 다시 연결한다
+            connection.detach();
+            throw e;
+        }
         return emitter;
     }
 
