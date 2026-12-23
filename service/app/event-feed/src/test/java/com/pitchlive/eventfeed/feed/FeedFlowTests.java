@@ -262,6 +262,27 @@ class FeedFlowTests {
         awaitUpdate(m, u -> u.summary().status() == MatchStatus.LIVE);
     }
 
+    /** 다시 해도 같은 코드 오류는 기본 정책(10번 시도)대로 그 레코드만 건너뛴다. */
+    @Test
+    void logicErrorRecordIsSkippedAfterTenAttempts() {
+        int m = NEXT_MATCH_ID.incrementAndGet();
+        AtomicInteger attempts = new AtomicInteger();
+        doAnswer(call -> {
+            List<MatchUpdate> updates = call.getArgument(1);
+            if (updates.getFirst().timelineEntry().kind() == TimelineKind.PERIOD_START) {
+                attempts.incrementAndGet();
+                throw new IllegalStateException("코드 오류(테스트)");
+            }
+            return call.callRealMethod();
+        }).when(snapshots).save(argThat(s -> s != null && s.matchId() == m), anyList());
+
+        produce(ev(m, 1, 1, "half-start").minute(0).build());
+        produce(ev(m, 1, 30, "shot").goal(10, 20).player(7).minute(12).build());
+
+        await().atMost(Duration.ofSeconds(30)).until(() -> updates(m).stream().anyMatch(FeedFlowTests::isGoal));
+        assertThat(attempts.get()).isEqualTo(10);
+    }
+
     @Test
     void redisOutageLongerThanDefaultRetriesLosesNothing(CapturedOutput output) {
         int m = NEXT_MATCH_ID.incrementAndGet();

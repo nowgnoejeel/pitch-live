@@ -21,14 +21,13 @@ public class MatchResultRepository {
         this.mapper = mapper;
     }
 
-    /** 한 트랜잭션으로 저장한다. 이미 있으면 덮어쓰고 팀 행은 지우고 다시 넣는다. */
+    /** 한 트랜잭션으로 저장한다. 이미 있으면 덮어쓰되 종료 시각은 처음 값을 유지하고, 팀 행은 지우고 다시 넣는다. */
     @Transactional
     public void save(MatchSnapshot snapshot, Instant finishedAt) {
         jdbc.sql("""
                 INSERT INTO match_result (match_id, finished_at, snapshot)
                 VALUES (:matchId, :finishedAt, :snapshot::jsonb)
                 ON CONFLICT (match_id) DO UPDATE SET
-                    finished_at = EXCLUDED.finished_at,
                     snapshot = EXCLUDED.snapshot
                 """)
                 .param("matchId", snapshot.matchId())
