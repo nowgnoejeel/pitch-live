@@ -21,6 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations="
                 + "file:../event-collector/src/main/resources/db/migration/V1__match.sql,"
+                + "file:../event-collector/src/main/resources/db/migration/V2__domain.sql,"
                 + "file:../event-feed/src/main/resources/db/migration/V1__match_result.sql,"
                 + "file:../event-aggregator/src/main/resources/db/migration/V1__match_stats.sql"
 })

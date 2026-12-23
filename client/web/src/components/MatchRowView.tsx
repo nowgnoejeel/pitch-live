@@ -11,7 +11,7 @@ import {
 import type { MatchRow } from "@/lib/types";
 import styles from "./MatchRowView.module.css";
 
-/** 목록 한 줄: 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다. */
+/** 목록 한 줄: 대회 이름, 그 아래 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다. */
 export function MatchRowView({ row }: { row: MatchRow }) {
   const { match, summary } = row;
   const live = summary?.status === "LIVE" || summary?.status === "BREAK";
@@ -22,6 +22,9 @@ export function MatchRowView({ row }: { row: MatchRow }) {
 
   return (
     <Link href={`/matches/${match.match_id}`} className={styles.row}>
+      {match.competition_name && (
+        <span className={styles.competition}>{match.competition_name}</span>
+      )}
       <span className={`${styles.team} ${styles.home}`}>
         {match.home_team_name}
       </span>

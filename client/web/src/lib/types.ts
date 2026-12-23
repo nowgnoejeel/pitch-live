@@ -12,6 +12,11 @@ export interface MatchInfo {
   round_type_name?: string;
   stadium_name?: string;
   play_status: string;
+  competition_id?: number;
+  season_id?: number;
+  /** 등록되지 않은 대회면 없다 */
+  competition_name?: string;
+  match_week?: number;
 }
 
 export type MatchStatus = "PRE_MATCH" | "LIVE" | "BREAK" | "FINISHED";

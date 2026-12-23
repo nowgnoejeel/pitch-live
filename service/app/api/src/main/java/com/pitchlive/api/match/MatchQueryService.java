@@ -1,6 +1,7 @@
 package com.pitchlive.api.match;
 
 import com.pitchlive.api.display.StatsDisplay;
+import com.pitchlive.api.read.FinishedMatch;
 import com.pitchlive.api.read.MatchInfo;
 import com.pitchlive.api.read.MatchRepository;
 import com.pitchlive.api.read.SnapshotReader;
@@ -10,11 +11,20 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** `match` 테이블과 스냅샷을 합쳐 목록·상세를 만든다 (C1~C3). */
 @Service
 public class MatchQueryService {
+
+    /** 예정·종료 구역에 보여줄 경기 수. */
+    private static final int SECTION_LIMIT = 10;
+
+    /** 같은 시각에 시작하는 경기가 많으므로 match_id로 순서를 고정한다. */
+    private static final Comparator<MatchRow> BY_KICKOFF =
+            Comparator.comparing((MatchRow r) -> r.match().kickoffAt()).thenComparing(r -> r.match().matchId());
 
     private final MatchRepository matches;
     private final SnapshotReader snapshots;
@@ -24,13 +34,22 @@ public class MatchQueryService {
         this.snapshots = snapshots;
     }
 
+    /** 홈 화면 목록: LIVE 전부, 예정은 가까운 경기, 종료는 최근 경기만. */
     public MatchList list() {
-        List<MatchInfo> all = matches.findAll();
-        Map<Integer, MatchSummary> summaries = snapshots.summaries(all.stream().map(MatchInfo::matchId).toList());
+        // 결과 없는 경기를 먼저 읽는다: 두 조회 사이에 끝난 경기가 양쪽에서 빠지지 않고 겹치기만 한다
+        List<MatchInfo> withoutResult = matches.findWithoutResult();
+        List<FinishedMatch> recentFinished = matches.findRecentFinished(SECTION_LIMIT);
+        Set<Integer> saved = recentFinished.stream().map(f -> f.match().matchId()).collect(Collectors.toSet());
+        Map<Integer, MatchSummary> summaries =
+                snapshots.summaries(withoutResult.stream().map(MatchInfo::matchId).toList());
         List<MatchRow> live = new ArrayList<>();
         List<MatchRow> scheduled = new ArrayList<>();
         List<MatchRow> finished = new ArrayList<>();
-        for (MatchInfo m : all) {
+        recentFinished.forEach(f -> finished.add(new MatchRow(f.match(), f.summary())));
+        for (MatchInfo m : withoutResult) {
+            if (saved.contains(m.matchId())) {
+                continue;
+            }
             MatchSummary summary = summaries.get(m.matchId());
             var row = new MatchRow(m, summary);
             switch (MatchSection.of(summary == null ? null : summary.status(), m.playStatus())) {
@@ -39,11 +58,14 @@ public class MatchQueryService {
                 case FINISHED -> finished.add(row);
             }
         }
-        Comparator<MatchRow> byKickoff = Comparator.comparing(r -> r.match().kickoffAt());
-        live.sort(byKickoff);
-        scheduled.sort(byKickoff);
-        finished.sort(byKickoff.reversed());
-        return new MatchList(live, scheduled, finished);
+        live.sort(BY_KICKOFF);
+        scheduled.sort(BY_KICKOFF);
+        finished.sort(BY_KICKOFF.reversed());
+        return new MatchList(live, first(scheduled), first(finished));
+    }
+
+    private static List<MatchRow> first(List<MatchRow> rows) {
+        return rows.subList(0, Math.min(SECTION_LIMIT, rows.size()));
     }
 
     public Optional<MatchDetail> detail(int matchId) {

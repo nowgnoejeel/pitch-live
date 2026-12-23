@@ -33,7 +33,7 @@ class MatchScheduleRepositoryTests {
 
     private static ScheduledMatch match(int id, String status) {
         return new ScheduledMatch(id, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
-                status, 43, 106, "Group Stage", "Lusail");
+                status, 43, 106, "Group Stage", "Lusail", 1);
     }
 
     @Test
@@ -58,7 +58,7 @@ class MatchScheduleRepositoryTests {
         assertThat(updatedAt(1)).as("값이 같으면 updated_at 유지").isEqualTo(first);
 
         ScheduledMatch changed = new ScheduledMatch(1, "A v C", 1, "A", 2, "B", Instant.parse("2026-12-17T11:00:00Z"),
-                "Played", 43, 106, "Group Stage", "Lusail");
+                "Played", 43, 106, "Group Stage", "Lusail", 1);
         repo.upsert(changed);
         assertThat(repo.find(1)).contains(changed);
         assertThat(updatedAt(1)).isAfter(first);
@@ -67,10 +67,37 @@ class MatchScheduleRepositoryTests {
     @Test
     void findRoundTripsAllFieldsAndNullables() {
         ScheduledMatch m = new ScheduledMatch(2, "C v D", 3, "C", 4, "D", Instant.parse("2026-12-18T01:00:00Z"),
-                "Scheduled", null, null, null, null);
+                "Scheduled", null, null, null, null, null);
         repo.upsert(m);
         assertThat(repo.find(2)).contains(m);
         assertThat(repo.find(99)).isEmpty();
+    }
+
+    /** 일정이 바뀌어도 수집기가 남긴 구독 시작·수집 완료 시각은 지우지 않는다. */
+    @Test
+    void upsertKeepsCollectionMarks() {
+        repo.upsert(match(1, "InPlay"));
+        jdbc.sql("""
+                UPDATE match SET collection_started_at = '2026-12-17T10:01:00Z',
+                    events_collected_at = '2026-12-17T12:00:00Z' WHERE match_id = 1
+                """).update();
+
+        repo.upsert(match(1, "Played"));
+
+        assertThat(repo.find(1)).get().extracting(ScheduledMatch::playStatus).isEqualTo("Played");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM match WHERE collection_started_at = '2026-12-17T10:01:00Z'
+                    AND events_collected_at = '2026-12-17T12:00:00Z'
+                """).query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void upsertUpdatesMatchWeekAlone() {
+        repo.upsert(match(1, "Scheduled"));
+        ScheduledMatch moved = new ScheduledMatch(1, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
+                "Scheduled", 43, 106, "Group Stage", "Lusail", 2);
+        repo.upsert(moved);
+        assertThat(repo.find(1)).contains(moved);
     }
 
     @Test

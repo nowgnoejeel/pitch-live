@@ -126,7 +126,8 @@ public class GraphqlHudlClient implements HudlClient {
             Integer competitionId,
             Integer seasonId,
             String roundTypeName,
-            String stadiumName) {
+            String stadiumName,
+            Integer matchWeek) {
 
         /** 본 서비스 match 테이블의 NOT NULL 열에 해당하는 값이 하나라도 없으면 empty. */
         Optional<ScheduledMatch> toScheduledMatch() {
@@ -136,7 +137,7 @@ public class GraphqlHudlClient implements HudlClient {
             }
             return Optional.of(new ScheduledMatch(matchId, matchName, matchHomeTeamId, matchHomeTeamName, matchAwayTeamId,
                     matchAwayTeamName, KickoffTimes.toInstant(matchDate, matchLocalKickOff), matchPlayStatus,
-                    competitionId, seasonId, roundTypeName, stadiumName));
+                    competitionId, seasonId, roundTypeName, stadiumName, matchWeek));
         }
     }
 }
