@@ -24,6 +24,12 @@ spring:
       properties:
         # 일괄 전송으로 지연을 숨기지 않는다 (Kafka 4 기본 5ms)
         linger.ms: 0
+        # Kafka가 멈추면 복구될 때까지 재시도한다. 기본 2분이 지나면 이벤트를 버린다 (B-53)
+        "[delivery.timeout.ms]": 2147483647
+        # 토픽 정보가 지워지면 Kafka가 멈춘 동안 발행을 시작하지 못한다.
+        # 하프타임처럼 발행이 없는 시간에도 유지하고(기본 5분), 브로커 연결이 끊겨도 지우지 않는다(기본 rebootstrap)
+        "[metadata.max.idle.ms]": 86400000
+        "[metadata.recovery.strategy]": none
 
 hudl:
   graphql-url: ${HUDL_GRAPHQL_URL:http://localhost:8090/v1/graphql}

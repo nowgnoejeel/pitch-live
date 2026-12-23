@@ -2,6 +2,11 @@ package com.pitchlive.eventcollector.collect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.PitchliveHeaders;
@@ -41,6 +46,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
@@ -89,6 +95,9 @@ class CollectorCoordinatorTests {
 
     @Autowired
     FakeHudlClient fake;
+
+    @MockitoSpyBean
+    RawEventPublisher publisher;
 
     @Autowired
     MatchScheduleRepository repo;
@@ -166,6 +175,33 @@ class CollectorCoordinatorTests {
                 .satisfies(t -> assertThat(t.count()).isPositive());
         // p95 백분위 게이지가 설정대로 등록됐는지 확인
         assertThat(meters.find("pitchlive.collector.receive.lag.percentile").tag("phi", "0.95").gauge()).isNotNull();
+    }
+
+    @Test
+    void unsentEventsAreSentWithNextWindow() {
+        fake.schedule(match(1, now, "InPlay"));
+        coordinator.poll();
+        doAnswer(call -> call.getArgument(1)).doCallRealMethod()
+                .when(publisher).publishEvents(anyInt(), anyList(), any());
+
+        fake.emit(1, List.of(e(1, 2), e(1, 1)));
+        fake.emit(1, List.of(e(1, 3), e(1, 2), e(1, 1)));
+
+        assertThat(readAll(Topics.MATCH_EVENTS_RAW)).extracting(r -> index(r.value())).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void subscribesOnlyAfterTopicMetadataIsLoaded() {
+        doThrow(new IllegalStateException("토픽 정보 없음(테스트)")).doCallRealMethod()
+                .when(publisher).loadTopicMetadata();
+        fake.schedule(match(1, now, "InPlay"));
+
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isFalse();
+        assertThat(readAll(Topics.LINEUPS_RAW)).isEmpty();
+
+        coordinator.poll();
+        assertThat(fake.subscribed(1)).isTrue();
     }
 
     @Test

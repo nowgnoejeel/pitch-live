@@ -30,10 +30,13 @@ public class RawTopicsCheck implements SmartLifecycle {
 
     private final KafkaAdmin admin;
 
+    private final RawEventPublisher publisher;
+
     private volatile boolean running;
 
-    public RawTopicsCheck(KafkaAdmin admin) {
+    public RawTopicsCheck(KafkaAdmin admin, RawEventPublisher publisher) {
         this.admin = admin;
+        this.publisher = publisher;
     }
 
     /** 확인 한 번의 제한 시간. KafkaAdmin 기본값(30초 + close 대기)이면 Kafka가 없을 때 실패까지 약 60초 걸린다. */
@@ -95,6 +98,8 @@ public class RawTopicsCheck implements SmartLifecycle {
     @Override
     public void start() {
         verify(admin, Topics.MATCH_EVENTS_RAW, Topics.LINEUPS_RAW);
+        // 첫 구독 전에 Kafka가 멈춰도 구독과 발행을 시작할 수 있게 한다 (B-53)
+        publisher.loadTopicMetadata();
         running = true;
     }
 

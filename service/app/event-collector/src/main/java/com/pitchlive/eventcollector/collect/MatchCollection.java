@@ -36,6 +36,11 @@ class MatchCollection {
         return dedup.fresh(window);
     }
 
+    /** 발행하지 못한 이벤트를 다음 창에서 다시 받게 한다. */
+    synchronized void forget(List<LiveMatchEvent> events) {
+        dedup.forget(events);
+    }
+
     /** 해제 예약을 표시한다. 처음 표시할 때만 true (다시 예약하지 않게). */
     boolean markClosing() {
         return closing.compareAndSet(false, true);

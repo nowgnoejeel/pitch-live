@@ -6,6 +6,7 @@ import com.pitchlive.eventcollector.support.PitchlivePostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -23,6 +24,9 @@ class EventCollectorApplicationTests {
     @Autowired
     MockMvcTester mvc;
 
+    @Autowired
+    KafkaProperties kafka;
+
     @Value("${server.port}")
     int port;
 
@@ -34,6 +38,15 @@ class EventCollectorApplicationTests {
         assertThat(mvc.get().uri("/actuator/health"))
                 .hasStatusOk()
                 .bodyJson().extractingPath("$.status").isEqualTo("UP");
+    }
+
+    /** Kafka가 오래 멈춰도 발행을 포기하지 않고, 토픽 정보를 지우지 않는다 (B-53). */
+    @Test
+    void producerKeepsRetrying() {
+        var producer = kafka.buildProducerProperties();
+        assertThat(String.valueOf(producer.get("delivery.timeout.ms"))).isEqualTo("2147483647");
+        assertThat(String.valueOf(producer.get("metadata.max.idle.ms"))).isEqualTo("86400000");
+        assertThat(String.valueOf(producer.get("metadata.recovery.strategy"))).isEqualTo("none");
     }
 
     @Test
