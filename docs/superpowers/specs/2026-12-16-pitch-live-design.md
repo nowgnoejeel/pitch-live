@@ -23,12 +23,12 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 웹 화면: 경기 목록 스코어보드 + 탭형 경기 상세 [결정]
 
 ### 비목표
-- 장애 상황 처리(재연결, 재처리, 고가용성) — Hudl(외부 공급자) 장애 없음 가정, 서비스 내부는 Redis·PostgreSQL·Kafka의 일시 정지를 재시작 없이 복구한다(v0.2.1, `2026-12-23-v0-2-1-design.md`). 앱과 저장소가 함께 죽거나 데이터를 잃는 이중 장애와 서버 이중화는 범위 밖 [결정]
+- 장애 상황 처리(재연결, 재처리, 고가용성) — Hudl(외부 공급자)은 연결 끊김만 복구하고 장시간 장애와 데이터 오류는 다루지 않는다(v0.3.0). 서비스 내부는 Redis·PostgreSQL·Kafka의 일시 정지를 재시작 없이 복구한다(v0.2.1, `2026-12-23-v0-2-1-design.md`). 앱과 저장소가 함께 죽거나 데이터를 잃는 이중 장애와 서버 이중화는 범위 밖 [결정]
 - 이벤트 정정(수정·삭제, 골 취소/VAR 번복) [결정]
 - 공개 배포 — 로컬 docker compose가 기본. 추후 Cloudflare Tunnel 예정(이번 범위 밖) [결정]
   - 메모: 공개 배포 시 외부인이 데이터 기반 화면을 보게 되므로, 약관 1.2.1의 "제3자 제공"에 해당하는지 그 단계에서 재검토 필요
 - 실제 Live API의 집계 구독(`live_team_match_aggregated_stat`)·재생 구독(`live_simulate_match`) 재현 [결정: 원본 이벤트만 제공]
-- 최종 사용자 로그인, 푸시 알림, 모바일 앱, 2022 월드컵 외 대회 [제안]
+- 최종 사용자 로그인, 푸시 알림, 모바일 앱 [제안]. 대회는 v0.3.0부터 라리가·프리미어리그 2015/16을 더한다(`2026-12-24-domain-expansion-design.md`)
 
 ### 실패 기준 (기술적으로 돌아가도 실패로 보는 것) [결정]
 - 중요 이벤트가 통계 갱신을 기다리느라 늦게 나오는 등, 두 경로가 실제로는 분리되지 않은 경우
@@ -39,7 +39,7 @@ Hudl StatsBomb Live API 라이선스를 살 수 없으므로, 공개 Open Data(2
 - 언어 Java, 백엔드 Spring Boot, 프론트엔드 Next.js [결정] (Kotlin 제외: 가독성)
 - 변환기는 Python [결정] (백엔드 관리 대상 아님)
 - 로컬 실행 기본: 한 대의 개발 PC(WSL2)에서 docker compose로 전체 실행 [결정]
-- 데이터: StatsBomb Open Data 2022 월드컵 = competition_id 43 / season_id 106, 64경기, events + lineups
+- 데이터: StatsBomb Open Data 2022 월드컵 = competition_id 43 / season_id 106, 64경기, events + lineups. v0.3.0부터 라리가 2015/16(11/27, 380경기)과 프리미어리그 2015/16(2/27, 일정 380경기, 이벤트는 1라운드)도 쓴다
 - 실제 Live API 형식은 `docs/reference/statsbomb-live-api.md` 요약을 기준으로 따른다
 
 ## 4. 접근 방식 (검토한 안과 선택)
@@ -95,6 +95,7 @@ Hudl 구현 방식
 - DB 적재 단계 없음: 재생기가 변환 파일을 **직접 읽는다** [결정]. fixture 테이블은 두지 않는다
   - 검토했던 안: fixture 테이블에 적재 후 재생기가 DB에서 조회 → 적재 단계·테이블·1회성 컨테이너가 늘고, SQL 조회 이점은 쓸 일이 없어 기각. 성능 차이 없음(등록 시 경기 하나 수십 ms 읽기, 재생 중 부하는 동일)
 - 변환은 처음 한 번만. 초기화 스크립트는 변환 파일을 건드리지 않는다
+- v0.3.0: 대회·시즌은 `competitions.py`에 두고, 경기 목록 파일은 시즌마다 하나(`matches-<대회>-<시즌>.json`)다
 - 규모(개막전 실측): 원본 2.8MB·3,299개 → 변환 후 2,298개. 64경기 원본 약 180MB
 
 필드 변환 규칙 [제안 — 실제 Live 피드가 Open Data를 어떻게 표현하는지는 공개 문서에 없으므로 스키마 설명을 근거로 한 가정]
@@ -137,7 +138,8 @@ Hudl 구현 방식
 - 콘솔 API [결정: 데모 방식 B + 배속] — 경로 접두사 `/console/*` [결정]
   - `POST /console/replays` `{ matchId, kickoffAt, speed(최대 60) [결정] }` → 경기 등록 (kickoffAt 생략 시 "지금+2분" [제안 — 수집기 폴링 주기 10초를 감안해 1분 전 구독이 지켜지도록])
   - `GET /console/replays` → 등록된 재생 목록과 진행 상태
-  - `GET /console/matches` → 사용 가능한 경기 목록(64경기) 조회 [제안]
+  - `POST /console/seasons` `{ competitionId, seasonId, mode }` → 시즌 전체 등록(v0.3.0). `finished`는 원래 시각에 끝난 경기로 이벤트까지, `scheduled`는 주 단위로 앞으로 옮긴 예정 경기로 넣는다
+  - `GET /console/matches` → 재생할 수 있는(변환 파일이 있는) 경기 목록 조회 [제안]
   - 인증 없음(로컬 전용) [제안]
 - 등록 시 `live_match` 행 삽입: 킥오프 시각 = kickoffAt, 점수 0-0, `match_play_status` = 예정 [결정: 등록 경기만 일정에 노출]
 - 시간대: 실제 스키마는 `match_date` + `match_local_kick_off`(시간대 없음)뿐이므로, Hudl은 **UTC 기준**으로 채우고 수집기도 UTC로 해석한다. 스키마에 시각 컬럼을 추가하지 않는다 [제안]
@@ -166,6 +168,10 @@ Hudl 구현 방식
   - 최대 배속 60배로 제한하므로 한 폴링 주기에 N개를 넘지 않는다 → 보충 조회 로직은 만들지 않는다 [결정]
 - 구독 종료: 일정에서 `Played`를 확인하고 유예 3초 뒤 받은 이벤트를 모두 보냈으면 구독 해제 [결정 2026-12-17: 계획 3 P4, 2026-12-23: v0.2.2]. 경기 종료 판단은 수집기가 아니라 라이브 피드가 한다(7.3)
 - 프로토콜: Hasura의 WebSocket 구독 프로토콜(graphql-transport-ws 등 지원 버전은 구현 시 확인) [빌더]
+
+- **빠진 이벤트 복구** [결정 2026-12-24, v0.3.0]: 구독이 끊기면 다시 열고, 열 때마다(처음, 끊긴 뒤, 재시작 뒤) 마지막으로 받은 `(period, index)` 뒤를 조회해 메운다. 조회가 끝날 때까지 새 창을 보내지 않아 순서를 지킨다. 재시작하면 경기를 처음부터 다시 보내고 소비자가 워터마크로 거른다. 수집기가 꺼진 동안 끝난 경기는 켜지면 바로 채운다
+- **끝난 경기 채우기** [결정 2026-12-24, v0.3.0]: `Played`이고 `events_collected_at`이 빈 경기의 이벤트를 조회해 라이브와 같은 raw 토픽으로 보낸다. 진행 중이거나 곧 시작할 경기가 있으면 과거 경기는 시작하지 않는다
+- **소유 테이블** [결정 2026-12-24, v0.3.0]: `match`, `competition_season`, `team`, `player`, `match_player`. 테이블에 쓰는 앱은 하나뿐이고 다른 앱의 테이블에 외래 키를 걸지 않는다
 
 ### 7.2 Kafka 토픽 [제안]
 | 토픽 | 키 | 생산자 | 소비자 |
@@ -220,6 +226,8 @@ Hudl 구현 방식
   - 저장: Redis `pitchlive:stats:match:{id}` = 마지막 `MatchStats`(만료 없음), PostgreSQL `match_stats(match_id, finished_at, stats jsonb)`(history `flyway_history_event_aggregator`)
   - 지연: `pitchlive.stats.lag` = 싱크 처리 시각 − created_at, p95. Streams 출력 레코드 시각은 입력 레코드 시각을 물려받으므로 지연 측정에 쓰지 않는다
   - 정답값: `infra/hudl/event-converter/stats_oracle.py`가 원본 Open Data JSON에서 같은 정의로 계산 → 64경기 모두 Java 계산과 정확히 일치(유효 슈팅 원본 표기는 `Saved to Post`)
+- **선수의 경기 기록** [결정 2026-12-24, v0.3.0]: 별도 상태 저장소에 선수별로 누적해 종료 때 `match_player_stats`에 저장한다(출전 시간, 득점, 도움, 슈팅, xG, 카드). 정의는 `2026-12-24-domain-expansion-design.md` 8절
+- 종료 뒤에 온 카드도 라이브 피드와 통계가 반영해 결과를 다시 저장한다(v0.3.0)
 - 최종 스코어·타임라인은 라이브 피드가, 최종 통계는 통계 앱이 경기 종료 시 각각 PostgreSQL에 저장 [제안]
 
 ### 7.5 API 서버 (api)
@@ -229,6 +237,7 @@ Hudl 구현 방식
 - 경기 목록 정보(팀·킥오프)는 수집기가 반영한 일정 테이블 사용
 - **구현 결정** [결정 2026-12-20, 계획 6]
   - REST: `GET /matches` → `{live[], scheduled[], finished[]}`(한 줄 = `{match, summary}`), `GET /matches/{id}` → `{match, feed, stats}`, 없는 id 404. feed·stats는 Redis 우선, 없으면 `match_result.snapshot`·`match_stats.stats`
+  - v0.3.0: 예정은 가까운 10경기, 종료는 최근 10경기만 보낸다. 경기 정보에 대회 이름을 넣는다
   - 구역: feed 상태 LIVE·BREAK → LIVE, FINISHED → 종료, 그 밖·스냅샷 없음 → 예정(스냅샷 없이 `Played`면 종료). LIVE·예정은 킥오프 오름차순, 종료는 내림차순
   - SSE: `SseEmitter` 시간 제한 없음, 하트비트 주석 15초. 목록 이벤트 `summary`(경기별로 바뀔 때만), 상세 이벤트 `update`(MatchUpdate, SSE id = version)·`stats`. 이어 붙이기(스냅샷 version 이후만 적용, 빈 번호면 다시 받기)는 웹 몫
   - 연결 격리 [결정 2026-12-23, v0.2.0]: 공용 스레드(리스너·통계 스케줄러·하트비트·종료)는 연결별 대기열에 넣기만 하고, 연결할 때 띄워 끝까지 쓰는 연결별 가상 스레드가 송신·종료를 한다(v0.2.2부터, 그 전에는 보낼 것이 있을 때마다 띄움). 갱신은 순서대로 보내되 64건(`pitchlive.sse.max-pending`) 넘게 밀리고 송신이 5초(`pitchlive.sse.stall-timeout`) 넘게 멈춘 연결(또는 1024건 밀린 연결)은 끊고, 통계는 최신 값만 남기며, 하트비트는 보낼 것이 있으면 생략한다. WebFlux와의 비교는 `2026-12-23-v0-2-0-design.md`
@@ -239,7 +248,7 @@ Hudl 구현 방식
   - CORS: `pitchlive.web.allowed-origins`(기본 `http://localhost:3000`), GET만. api는 Flyway 없이 다른 앱 테이블을 읽기만 함
 
 ### 7.6 저장소 역할 [제안]
-- PostgreSQL(본 서비스용, Hudl과 별도 DB): 경기 일정, 최종 결과·통계
+- PostgreSQL(본 서비스용, Hudl과 별도 DB): 대회·팀·선수, 경기 일정과 명단, 최종 결과·통계·선수 기록
 - Redis: 진행 중 경기의 상태·통계 스냅샷(화면 첫 로딩용)
 
 ## 8. 웹 화면 (Next.js) [결정: 구성 / 시각 디자인은 빌더]
@@ -290,13 +299,14 @@ Hudl 구현 방식
 ## 10. 실행 환경
 - docker compose 하나로: Hudl Postgres, Hasura, 재생기, Kafka(KRaft 단일), Redis, 본 서비스 PostgreSQL, 수집기, 라이브 피드, 통계, API, Next.js [결정: 로컬]
 - 구현(계획 7, D12): 인프라는 기본 프로필, 앱 5개(console-api·event-collector·event-feed·event-aggregator·api)와 웹은 프로필 `app`. 전체 실행 `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build`. Java 앱은 Dockerfile 하나(`infra/docker/service.Dockerfile`, 빌드 `eclipse-temurin:25-jdk`에서 `bootJar` 한 번 → 앱별 target은 `eclipse-temurin:25-jre`에 jar만), 웹은 `node:26-alpine` multi-stage. 백로그 3단계(B-34)에서 태그를 정확한 버전(`25.0.5.1_2-jdk/-jre`, `26.15.1-alpine`)으로 고정하고, Java 앱은 비 root 사용자(`app`, uid 10001)로 실행, 웹에 healthcheck 추가. 앱은 `kafka-init` 완료 뒤 시작, `stop_grace_period: 30s`. 변환 파일(`infra/hudl/event`)·`token.txt`는 읽기 전용 bind mount(이미지에 넣지 않음, 먼저 있어야 함). 인프라만 띄우고 `bootRun`하는 개발 방식도 그대로 가능
-- 데모(D15): `infra/docker/demo.sh [배속=20] [matchId...]` — 기본 개막전 3857286·3:3 3857259·결승 3869685를 킥오프 지금+2분으로 한꺼번에 등록. 20배속에서 약 8분 35초에 3경기 모두 종료(실측)
+- 데모(D15): `infra/docker/demo.sh [배속=20] [matchId... | pl]` — `pl`은 프리미어리그 1라운드 10경기(v0.3.0). 기본 개막전 3857286·3:3 3857259·결승 3869685를 킥오프 지금+2분으로 한꺼번에 등록. 20배속에서 약 8분 35초에 3경기 모두 종료(실측)
 ### 10.1 초기화 스크립트 [결정]
 - 실행 한 번으로, 잠깐 기다리면(수십 초 목표) 깨끗한 상태가 된다
-- 하는 일: 재생기 정지 → Hudl 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
+- **v0.3.0부터 시연 시작 상태로 되돌린다** [결정 2026-12-24, B-66]: 아래처럼 비운 뒤, `prepare-baseline.sh`가 만들어 둔 라리가 380경기의 덤프를 앱보다 먼저 복원하고(수집기가 다시 채우지 않게), 앱을 시작해 프리미어리그를 예정으로 등록한다. 덤프가 없거나 DB 스키마 버전이 다르면 알리고 라리가 없이 계속한다. 덤프는 380경기가 정답과 모두 같을 때만 저장한다
+- 비우기: 재생기 정지 → Hudl 라이브 테이블(live_match, live_match_event, live_lineup) 비우기(변환 파일은 유지) → Kafka 토픽 삭제·재생성(컨슈머 오프셋·Kafka Streams 내부 토픽 포함) → Redis 비우기 → 본 서비스 DB 비우기 → 본 서비스 앱·재생기 재시작(Kafka Streams 로컬 상태 디렉터리 삭제 포함)
 - 열려 있던 브라우저 화면은 새로고침해야 한다 [제안]
-- 구현(계획 7, D13·D14): `infra/docker/reset.sh` — 앱 컨테이너 정지·삭제 → Hudl 세 테이블 TRUNCATE → Kafka 토픽(`hudl.*`·`pitchlive.*`·`event-aggregator-*`)·컨슈머 그룹 삭제 후 `kafka-init` 재생성 → Redis `FLUSHALL` → 본 서비스 네 테이블 TRUNCATE(Flyway history 유지) → 앱 컨테이너 재생성(Streams 상태 디렉터리는 컨테이너 안이라 함께 삭제). 변환 파일·Hasura 메타데이터는 건드리지 않고 연속 두 번 실행해도 안전. Kafka 명령은 컨테이너 안에서만 실행. bootRun 앱은 직접 재시작. 토픽은 정규식 한 번으로 지우고(`--delete --if-exists`), 강제 종료된 앱이 그룹에 남아 있으면 15초까지 다시 시도한다(소비자 세션은 모든 앱 10초). 종료 정리: api는 종료 시작 때 열린 SSE를 모두 끝내고, event-aggregator는 `leaveGroupOnClose=true`
-- 실측: 36초·37초(Task 3 실측 47초·41초), 백로그 3단계 뒤 37초(토픽 삭제 단계 약 12초 → 2초). 목표 "수십 초" 달성
+- 구현(계획 7, D13·D14): `infra/docker/reset.sh` — 앱 컨테이너 정지·삭제 → Hudl 세 테이블 TRUNCATE → Kafka 토픽(`hudl.*`·`pitchlive.*`·`event-aggregator-*`)·컨슈머 그룹 삭제 후 `kafka-init` 재생성 → Redis `FLUSHALL` → 본 서비스 테이블 TRUNCATE(DB에서 찾으며 Flyway history와 `competition_season`은 유지) → 앱 컨테이너 재생성(Streams 상태 디렉터리는 컨테이너 안이라 함께 삭제). 변환 파일·Hasura 메타데이터는 건드리지 않고 연속 두 번 실행해도 안전. Kafka 명령은 컨테이너 안에서만 실행. bootRun 앱은 직접 재시작. 토픽은 정규식 한 번으로 지우고(`--delete --if-exists`), 강제 종료된 앱이 그룹에 남아 있으면 15초까지 다시 시도한다(소비자 세션은 모든 앱 10초). 종료 정리: api는 종료 시작 때 열린 SSE를 모두 끝내고, event-aggregator는 `leaveGroupOnClose=true`
+- 실측: v0.3.0부터 51~59초(라리가 복원, 프리미어리그 등록 포함). 이전에는 36초·37초(Task 3 실측 47초·41초), 백로그 3단계 뒤 37초(토픽 삭제 단계 약 12초 → 2초). 목표 "수십 초" 달성
 
 ### 10.2 저장소 구조 [결정 — 사용자 설계]
 기준: `service/`는 Gradle로 빌드하는 Java 앱, `infra/`는 코드 없이 설정으로 띄우는 것과 도구, `client/`는 웹.

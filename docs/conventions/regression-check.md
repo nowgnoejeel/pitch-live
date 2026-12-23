@@ -20,6 +20,8 @@ infra/docker/reset.sh
 infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, 킥오프 지금+2분
 ```
 
+- `reset.sh`는 라리가 380경기(덤프가 있을 때)와 프리미어리그 예정 380경기도 준비한다. 덤프는 `infra/docker/prepare-baseline.sh`로 만든다
+- 수집기·집계·event-feed나 DB 스키마가 바뀌었으면 `prepare-baseline.sh`부터 다시 실행한다(정답과 다르면 실패)
 - 전제: `infra/hudl/event`(변환 결과, git 제외)가 있어야 한다.
 - 재생은 약 9분 걸린다(마지막 경기 종료까지).
 
