@@ -53,6 +53,7 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
 7. 경기 중 새로고침 뒤에도 빈틈·중복 없이 이어 붙음 — 새로고침은 **킥오프 뒤 2회 이상**, 끝난 뒤 새로 연 화면과 내용이 같은지 비교
 8. 갱신 강조(초록 배경) 동작
 9. 브라우저 콘솔 오류 없음
+10. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
 
 ## 5. 지연 측정 (선택)
 
