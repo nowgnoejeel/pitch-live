@@ -21,7 +21,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 수집 조정: 주기적으로 Hudl 일정을 읽어 본 서비스 DB에 반영하고, 경기마다 구독을 시작·종료한다.
+ * 수집 조정: 주기적으로 Hudl 일정을 읽어 본 서비스 DB에 반영하고, 경기마다 구독을 시작·종료한다. 이미 끝난 경기는 {@link MatchBackfill}에 맡긴다.
  * 구독 창과 조회한 이벤트는 경기별 중복 제거를 거쳐 raw 토픽에 발행한다.
  */
 @Component
@@ -39,6 +39,8 @@ public class CollectorCoordinator {
     private final MasterDataRepository masterData;
 
     private final RawEventPublisher publisher;
+
+    private final MatchBackfill backfill;
 
     private final HudlProperties properties;
 
@@ -58,15 +60,19 @@ public class CollectorCoordinator {
     /** 마지막으로 저장한 일정. 시즌 전체를 주기마다 다시 쓰지 않게 바뀐 경기만 저장한다. poll()만 쓴다. */
     private final Map<Integer, ScheduledMatch> saved = new HashMap<>();
 
+    /** 마지막으로 읽은 일정. 채우는 스레드가 진행 중인 경기가 있는지 확인할 때 읽는다. */
+    private volatile List<ScheduledMatch> latest = List.of();
+
     /** closeAll 뒤에는 새 구독을 열지 않는다(종료 중 돌던 poll이 연 구독이 남지 않게, B-47). */
     private volatile boolean closing;
 
     public CollectorCoordinator(HudlClient hudl, MatchScheduleRepository schedule, MasterDataRepository masterData,
-            RawEventPublisher publisher, HudlProperties properties) {
+            RawEventPublisher publisher, MatchBackfill backfill, HudlProperties properties) {
         this.hudl = hudl;
         this.schedule = schedule;
         this.masterData = masterData;
         this.publisher = publisher;
+        this.backfill = backfill;
         this.properties = properties;
         this.policy = new SubscriptionPolicy(properties.subscribeLead());
     }
@@ -84,6 +90,7 @@ public class CollectorCoordinator {
             log.error("Hudl 일정 조회 실패: {}", e.toString());
             return;
         }
+        latest = matches;
         boolean teamsSaved = saveTeams(matches);
         Instant now = Instant.now();
         for (ScheduledMatch match : matches) {
@@ -106,6 +113,16 @@ public class CollectorCoordinator {
                 log.error("경기 처리 실패 (match_id={}): {}", match.matchId(), e.toString());
             }
         }
+        backfill.request(matches.stream()
+                .filter(m -> m.played() && !collections.containsKey(m.matchId()))
+                .toList(), this::live);
+    }
+
+    /** 구독 중이거나, 진행 중이거나, 곧 구독할 경기가 있는가. */
+    private boolean live() {
+        Instant now = Instant.now();
+        return !collections.isEmpty() || latest.stream().anyMatch(m -> "InPlay".equals(m.playStatus())
+                || policy.decide(m, now, false) == SubscriptionPolicy.Action.SUBSCRIBE);
     }
 
     private boolean changed(ScheduledMatch match) {

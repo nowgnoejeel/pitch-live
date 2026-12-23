@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -112,6 +113,9 @@ class CollectorCoordinatorTests {
     @Autowired
     FakeHudlClient fake;
 
+    @Autowired
+    MatchBackfill backfill;
+
     @MockitoSpyBean
     RawEventPublisher publisher;
 
@@ -165,7 +169,8 @@ class CollectorCoordinatorTests {
     void tearDown() {
         fake.finishAll();
         coordinator.poll();
-        await().atMost(Duration.ofSeconds(5)).until(() -> coordinator.activeSubscriptions() == 0);
+        await().atMost(Duration.ofSeconds(5))
+                .until(() -> coordinator.activeSubscriptions() == 0 && !backfill.isRunning());
         consumer.close();
     }
 
@@ -538,6 +543,82 @@ class CollectorCoordinatorTests {
 
         await().atMost(Duration.ofSeconds(10)).until(() -> coordinator.activeSubscriptions() == 0);
         assertThat(marked("events_collected_at")).isFalse();
+    }
+
+    /** 끝난 경기는 라인업과 전체 이벤트를 라이브와 같은 토픽에 한 번 보낸다. */
+    @Test
+    void playedMatchIsPublishedInOrderAndMarked() {
+        fake.store(1, List.of(e(1, 3), e(1, 1), e(1, 2)));
+        fake.schedule(match(1, now.minus(Duration.ofDays(1000)), "Played"));
+
+        coordinator.poll();
+        await().atMost(Duration.ofSeconds(10)).until(() -> marked("events_collected_at"));
+        coordinator.poll();
+
+        assertEventsPublished(1, 2, 3);
+        assertThat(readAll(Topics.LINEUPS_RAW)).extracting(ConsumerRecord::key).containsExactly("1");
+        assertThat(count("match_player")).isEqualTo(1);
+        assertThat(marked("collection_started_at")).as("구독하지 않은 경기").isFalse();
+        InOrder order = inOrder(publisher);
+        order.verify(publisher).publishLineup(any());
+        order.verify(publisher).publishEvents(anyInt(), anyList());
+    }
+
+    /** 채우는 이벤트가 쌓이면 진행 중인 경기의 이벤트가 그 뒤에 밀린다. */
+    @Test
+    void historicalMatchWaitsForLive() {
+        fake.store(1, List.of(e(1, 1)));
+        fake.store(2, List.of(e(2, 1)));
+        ScheduledMatch old = match(1, now.minus(Duration.ofDays(1000)), "Played");
+        fake.schedule(old, match(2, now, "InPlay"));
+        pollUntilSubscribed(2);
+        coordinator.poll();
+        verify(publisher, after(500).never()).publishEvents(eq(1), anyList());
+
+        fake.finishAll();
+        await().atMost(Duration.ofSeconds(10)).until(() -> {
+            coordinator.poll();
+            return marked("events_collected_at");
+        });
+    }
+
+    /** 수집기가 꺼진 동안 끝난 경기는 다른 경기가 진행 중이어도 바로 복구한다. */
+    @Test
+    void matchFinishedWhileCollectorWasDownIsRecovered() {
+        fake.store(1, List.of(e(1, 1), e(1, 2)));
+        ScheduledMatch finished = match(1, now.minus(Duration.ofHours(2)), "Played");
+        repo.upsert(finished);
+        repo.markStarted(1);
+        fake.schedule(finished, match(2, now, "InPlay"));
+
+        coordinator.poll();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> marked("events_collected_at"));
+        assertEventsPublished(1, 2);
+    }
+
+    @Test
+    void doesNotBlockPolling() {
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            release.await();
+            return call.callRealMethod();
+        }).when(publisher).publishEvents(eq(1), anyList());
+        fake.store(1, List.of(e(1, 1)));
+        ScheduledMatch old = match(1, now.minus(Duration.ofDays(1000)), "Played");
+        fake.schedule(old);
+        try {
+            coordinator.poll();
+            await().atMost(Duration.ofSeconds(5)).until(backfill::isRunning);
+            fake.schedule(old, match(2, now, "InPlay"));
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> pollUntilSubscribed(2));
+            assertThat(marked("events_collected_at")).isFalse();
+        } finally {
+            release.countDown();
+        }
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> marked("events_collected_at"));
     }
 
     @Test

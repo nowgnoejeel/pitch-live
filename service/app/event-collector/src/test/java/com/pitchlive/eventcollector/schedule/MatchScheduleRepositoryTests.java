@@ -106,6 +106,18 @@ class MatchScheduleRepositoryTests {
     }
 
     @Test
+    void findsMarkedMatches() {
+        for (int id : new int[] {1, 2, 3}) {
+            repo.upsert(match(id, "Played"));
+        }
+        repo.markStarted(1);
+        repo.markCollected(2);
+
+        assertThat(repo.started()).containsExactly(1);
+        assertThat(repo.collected()).containsExactly(2);
+    }
+
+    @Test
     void upsertUpdatesMatchWeekAlone() {
         repo.upsert(match(1, "Scheduled"));
         ScheduledMatch moved = new ScheduledMatch(1, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
