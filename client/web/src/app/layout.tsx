@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Attribution } from "@/components/Attribution";
+import { CompetitionMenu } from "@/components/CompetitionMenu";
+import { SelectedCompetitionProvider } from "@/hooks/useSelectedCompetition";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,7 +22,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <span className="brandSub">라이브 스코어</span>
           </div>
         </header>
-        <div className="container">{children}</div>
+        <SelectedCompetitionProvider>
+          <div className="container">
+            <CompetitionMenu />
+            <main className="main">{children}</main>
+          </div>
+        </SelectedCompetitionProvider>
         <Attribution />
       </body>
     </html>

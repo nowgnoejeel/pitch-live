@@ -67,7 +67,7 @@ button {
 }
 
 .topbarInner {
-  max-width: 760px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 12px 16px;
   display: flex;
@@ -93,9 +93,20 @@ button {
 .container {
   flex: 1;
   width: 100%;
-  max-width: 760px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 16px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (max-width: 860px) {
+  .container {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 14px;
+  }
 }
 
 /* 시즌·라운드 드롭다운 */

@@ -6,6 +6,7 @@ import { ScheduleTab } from "@/components/ScheduleTab";
 import { StandingsTab } from "@/components/StandingsTab";
 import { Tabs } from "@/components/Tabs";
 import { useCompetitions } from "@/hooks/useCompetitions";
+import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import {
   seasonHref,
   seasonsOf,
@@ -25,6 +26,7 @@ export default function CompetitionPage({
 }: PageProps<"/competitions/[competitionId]/[seasonId]">) {
   const { competitionId, seasonId } = use(params);
   const { competitions, failed } = useCompetitions();
+  useSelectCompetition(Number(competitionId));
 
   if (!competitions) {
     return (

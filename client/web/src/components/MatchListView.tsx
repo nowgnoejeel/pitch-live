@@ -27,7 +27,10 @@ export function MatchListView({ list }: { list: MatchList }) {
           <h2 className={styles.sectionTitle}>
             {s.key === "live" && <span className={styles.liveDot} />}
             {s.title}
-            <span className={styles.count}>{list[s.key].length}</span>
+            {/* 예정·종료는 일부만 받아서(최근 것) 개수가 전체처럼 보이면 안 된다 */}
+            {s.key === "live" && (
+              <span className={styles.count}>{list.live.length}</span>
+            )}
           </h2>
           <div className={styles.card}>
             {list[s.key].map((row: MatchRow) => (

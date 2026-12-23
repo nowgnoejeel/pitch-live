@@ -8,6 +8,7 @@ import { StatsTab } from "@/components/StatsTab";
 import { Tabs } from "@/components/Tabs";
 import { TimelineTab } from "@/components/TimelineTab";
 import { useEventStream } from "@/hooks/useEventStream";
+import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import { fetchMatchDetail, matchStreamUrl } from "@/lib/api";
 import { SingleFlight } from "@/lib/singleFlight";
 import {
@@ -207,6 +208,7 @@ function MatchDetail({
   );
 
   const { match, feed, stats } = state;
+  useSelectCompetition(match?.competition_id);
   if (!match) {
     return (
       <p className={styles.notice}>

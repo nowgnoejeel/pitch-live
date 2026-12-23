@@ -1,0 +1,82 @@
+.box {
+  position: sticky;
+  top: 66px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px 10px;
+}
+
+/* sticky가 본문 높이만큼 움직일 수 있게 */
+.menu {
+  height: 100%;
+}
+
+.title {
+  margin: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: block;
+  padding: 8px;
+  border-left: 3px solid transparent;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.item:hover {
+  background: var(--surface-2);
+}
+
+.on {
+  background: var(--surface-2);
+  border-left-color: var(--accent);
+}
+
+/* 좁은 화면: 위쪽에서 옆으로 넘기는 줄 */
+@media (max-width: 860px) {
+  /* 목록을 받기 전에도 자리를 잡아 본문이 밀리지 않게 */
+  .menu {
+    height: 36px;
+  }
+
+  .box {
+    position: static;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .title {
+    display: none;
+  }
+
+  .list {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .item {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .on {
+    border-color: var(--accent);
+  }
+}

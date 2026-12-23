@@ -82,8 +82,9 @@
 
 @media (max-width: 520px) {
   .row {
-    grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(0, 1fr) 72px;
-    padding: 12px 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr) 84px;
+    gap: 4px;
+    padding: 12px 8px;
     font-size: 13px;
   }
 
