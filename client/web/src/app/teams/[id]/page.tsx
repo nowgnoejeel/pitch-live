@@ -19,11 +19,15 @@ import {
   applyToTeam,
   groupTeamMatches,
   outcome,
+  shownSeason,
 } from "@/lib/team";
 import type { TeamPage as TeamData } from "@/lib/types";
 import styles from "./page.module.css";
 
 type Tab = "matches" | "squad";
+
+const LOADING = "불러오는 중…";
+const FAILED = "팀을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "matches", label: "경기" },
@@ -58,36 +62,36 @@ function Team({ id }: { id: number }) {
   });
   useSelectCompetition(data?.selected.competition_id);
 
-  // 고른 시즌의 응답을 아직 받지 못했다
-  const waiting = loadedKey !== loadKey;
-  if (loadedKey === null || (waiting && failed)) {
-    return (
-      <p className={styles.notice}>
-        {failed
-          ? "팀을 불러오지 못했습니다. 잠시 후 다시 시도합니다."
-          : "불러오는 중…"}
-      </p>
-    );
+  if (loadedKey === null) {
+    return <p className={styles.notice}>{failed ? FAILED : LOADING}</p>;
   }
   if (!data) return <NotFound />;
 
+  // 고른 시즌의 응답을 아직 받지 못했다. 그동안에도 다른 시즌을 고를 수 있다
+  const waiting = loadedKey !== loadKey;
   const tab: Tab = query.get("tab") === "squad" ? "squad" : "matches";
   return (
-    <div className={waiting ? styles.waiting : undefined} aria-busy={waiting}>
+    <div>
       <div className={styles.head}>
         <h1 className={styles.title}>{data.team_name}</h1>
         <SeasonSelect
           seasons={data.seasons}
-          selected={data.selected}
+          selected={shownSeason(data, season)}
           onSelect={(s) =>
             setQuery({ competition: s.competition_id, season: s.season_id })
           }
         />
       </div>
       <Tabs tabs={TABS} selected={tab} onSelect={(key) => setQuery({ tab: key })}>
-        {tab === "matches" && <Matches team={data} />}
-        {tab === "squad" && (
-          <SquadTable squad={data.squad} season={data.selected} />
+        {waiting && failed ? (
+          <p className={styles.notice}>{FAILED}</p>
+        ) : (
+          <div className={waiting ? styles.waiting : undefined} aria-busy={waiting}>
+            {tab === "matches" && <Matches team={data} />}
+            {tab === "squad" && (
+              <SquadTable squad={data.squad} season={data.selected} />
+            )}
+          </div>
         )}
       </Tabs>
     </div>

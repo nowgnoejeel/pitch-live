@@ -1,4 +1,5 @@
 // 팀 화면의 경기 구분과 승·무·패. React와 무관한 순수 함수.
+import type { SeasonId } from "./links";
 import { applyPendingToMatches, applyToMatches } from "./schedule";
 import type { MatchInfo, MatchRow, MatchSummary, TeamPage } from "./types";
 
@@ -61,4 +62,16 @@ export function applyPendingToTeam(
   s: MatchSummary,
 ): TeamPage | null {
   return fresh && applyPendingToMatches(fresh, s);
+}
+
+/** 드롭다운에 보일 시즌. 고른 시즌(wanted)에 참가했으면 응답을 기다리지 않고 그것이다 */
+export function shownSeason(team: TeamPage, wanted: SeasonId | null): SeasonId {
+  const found =
+    wanted &&
+    team.seasons.find(
+      (s) =>
+        s.competition_id === wanted.competition_id &&
+        s.season_id === wanted.season_id,
+    );
+  return found || team.selected;
 }

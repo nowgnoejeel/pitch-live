@@ -120,3 +120,9 @@ export function applyStats(s: DetailState, st: MatchStats): DetailState {
   if (s.stats && st.version <= s.stats.version) return s;
   return { ...s, stats: st };
 }
+
+/** 경기 정보는 받았고 아직 시작하지 않았는가 */
+export function beforeKickoff(s: DetailState): boolean {
+  if (s.match === null) return false;
+  return s.feed === null || s.feed.summary.status === "PRE_MATCH";
+}
