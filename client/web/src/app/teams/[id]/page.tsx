@@ -13,6 +13,7 @@ import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import { fetchTeam } from "@/lib/api";
 import { shortDateKst, shortDayKst } from "@/lib/format";
 import { parseId, parseSeason } from "@/lib/links";
+import { setQuery } from "@/lib/query";
 import {
   applyPendingToTeam,
   applyToTeam,
@@ -43,15 +44,6 @@ function NotFound() {
       </Link>
     </div>
   );
-}
-
-/** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 탭과 시즌이 남는다 */
-function setQuery(values: Record<string, string | number>) {
-  const next = new URLSearchParams(window.location.search);
-  for (const [name, value] of Object.entries(values)) {
-    next.set(name, String(value));
-  }
-  window.history.replaceState(null, "", `?${next}`);
 }
 
 function Team({ id }: { id: number }) {

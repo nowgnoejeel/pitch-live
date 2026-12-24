@@ -232,3 +232,48 @@ export interface TeamPage {
   /** 등번호순 */
   squad: SquadPlayer[];
 }
+
+/** 선수의 기록. 한 경기의 것이거나 여러 경기를 더한 것 */
+export interface PlayerRecord {
+  appearances: number;
+  starts: number;
+  minutes: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  shots_on_target: number;
+  xg: number;
+  yellow_cards: number;
+  red_cards: number;
+}
+
+export interface PlayerTeam {
+  team_id: number;
+  team_name: string;
+  record: PlayerRecord;
+}
+
+/** 출전한 경기 하나. team_id는 그 경기에서 뛴 팀 */
+export interface PlayerAppearance {
+  match: MatchInfo;
+  summary?: MatchSummary;
+  team_id: number;
+  record: PlayerRecord;
+}
+
+export interface PlayerSeason {
+  season: SeasonRef;
+  total: PlayerRecord;
+  /** 최근에 뛴 팀이 앞 */
+  teams: PlayerTeam[];
+  /** 최근에 출전한 다섯 경기, 최근 것부터 */
+  recent: PlayerAppearance[];
+}
+
+export interface PlayerPage {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  /** 첫 번째가 처음 열 시즌. 비어 있지 않다 */
+  seasons: PlayerSeason[];
+}

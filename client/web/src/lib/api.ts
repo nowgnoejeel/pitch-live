@@ -3,6 +3,7 @@ import type {
   Competition,
   MatchDay,
   MatchDetail,
+  PlayerPage,
   SeasonMatches,
   TeamPage,
 } from "./types";
@@ -95,6 +96,14 @@ export function fetchTeam(
     ? `?competitionId=${season.competition_id}&seasonId=${season.season_id}`
     : "";
   return getOrNull(`/teams/${id}${query}`, signal);
+}
+
+/** 모든 시즌의 기록. 시즌은 화면에서 고른다 */
+export function fetchPlayer(
+  id: number,
+  signal?: AbortSignal,
+): Promise<PlayerPage | null> {
+  return getOrNull(`/players/${id}`, signal);
 }
 
 export function listStreamUrl(): string {
