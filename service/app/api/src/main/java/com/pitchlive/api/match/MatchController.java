@@ -30,7 +30,7 @@ public class MatchController {
         this.hub = hub;
     }
 
-    /** 한국 날짜 하나의 경기. date를 생략하면 처음 열 날짜를 고른다. */
+    /** 한국 날짜 하나의 경기. date를 생략하면 오늘. */
     @GetMapping("/matches")
     public MatchDay day(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {

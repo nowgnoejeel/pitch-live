@@ -203,7 +203,7 @@
 | `GET /competitions/{c}/seasons/{s}/standings/stream` | 순위표 SSE |
 | `GET /teams/{id}?competitionId=&seasonId=` | 팀, 최근 5경기, 다음 경기, 선수 명단 |
 | `GET /players/{id}` | 선수, 시즌별 기록, 최근 5경기의 기록 |
-| `GET /matches?date=` (변경) | 홈 화면용. 한국 날짜 하나의 경기와 이전·다음 경기일. 생략하면 처음 열 날짜를 고른다(계획 `2026-12-24-home-by-date.md`) |
+| `GET /matches?date=` (변경) | 홈 화면용. 한국 날짜 하나의 경기와 이전·다음 경기일. 생략하면 오늘(계획 `2026-12-24-home-by-date.md`) |
 
 - 경기 정보에 대회 id, 시즌 id, 대회 이름, 라운드를 추가한다.
 - 목록 조회는 스냅샷 전체를 읽지 않는다. 지금 방식이면 끝난 경기 380개의 스냅샷(경기당 11~16KB)을 요청마다 해석한다. 끝난 경기는 DB에서 요약만 꺼낸다.

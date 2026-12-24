@@ -11,7 +11,9 @@ import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.stats.MatchStats;
 import com.pitchlive.common.stats.StatsRedisKeys;
 import com.pitchlive.common.stats.TeamStats;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,12 +114,13 @@ class MatchControllerTests extends ApiIntegrationTest {
     }
 
     @Test
-    void openingDayIsChosenWithoutDate() {
+    void opensTodayWithoutDate() {
         insert(1, "2022-11-20T10:00:00Z", "Scheduled");
 
         var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
-        body.extractingPath("$.date").isEqualTo("2022-11-20");
-        body.extractingPath("$.matches[0].match.match_id").isEqualTo(1);
+        body.extractingPath("$.date").isEqualTo(LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
+        body.extractingPath("$.matches").isEqualTo(List.of());
+        body.extractingPath("$.previous_date").isEqualTo("2022-11-20");
     }
 
     @ParameterizedTest

@@ -32,7 +32,7 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** 하루의 경기. date가 null이면 처음 열 날짜를 api가 고른다 */
+/** 하루의 경기. date가 null이면 오늘(한국 날짜) */
 export function fetchMatchDay(date: string | null): Promise<MatchDay> {
   return getJson(date === null ? "/matches" : `/matches?date=${date}`);
 }

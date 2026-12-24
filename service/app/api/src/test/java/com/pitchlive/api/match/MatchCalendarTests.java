@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class MatchCalendarTests {
@@ -33,14 +32,5 @@ class MatchCalendarTests {
         assertThat(calendar.around(DEC_28)).containsExactly(DEC_26, DEC_28);
         assertThat(calendar.around(LocalDate.of(2026, 12, 29))).containsExactly(DEC_28);
         assertThat(calendar.around(LocalDate.of(2026, 6, 1))).isEmpty();
-    }
-
-    @Test
-    void opensLiveThenTodayThenNextThenLast() {
-        assertThat(calendar.opening(DEC_27, Optional.of(DEC_26))).isEqualTo(DEC_26);
-        assertThat(calendar.opening(DEC_26, Optional.empty())).isEqualTo(DEC_26);
-        assertThat(calendar.opening(LocalDate.of(2026, 12, 24), Optional.empty())).isEqualTo(DEC_26);
-        assertThat(calendar.opening(LocalDate.of(2027, 1, 10), Optional.empty())).isEqualTo(DEC_28);
-        assertThat(new MatchCalendar(List.of()).opening(DEC_27, Optional.empty())).isEqualTo(DEC_27);
     }
 }

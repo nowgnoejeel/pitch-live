@@ -237,7 +237,7 @@ Hudl 구현 방식
 - 경기 목록 정보(팀·킥오프)는 수집기가 반영한 일정 테이블 사용
 - **구현 결정** [결정 2026-12-20, 계획 6]
   - REST: `GET /matches?date=` → 한국 날짜 하나의 경기(v0.4.0, 아래), `GET /matches/{id}` → `{match, feed, stats}`, 없는 id 404. feed·stats는 Redis 우선, 없으면 `match_result.snapshot`·`match_stats.stats`
-  - 날짜별 목록(v0.4.0): `{date, today, previous_date, next_date, match_dates[], matches[]}`(한 줄 = `{match, summary}`, 킥오프 순). `previous_date`·`next_date`는 경기가 있는 이전·다음 날, `match_dates`는 앞뒤 이틀 안에서 경기가 있는 날. `date`를 생략하면 진행 중인 경기의 날짜(최근 24시간 안에 시작한 경기만, 여러 날이면 늦은 날) → 오늘 → 다음 경기일 → 마지막 경기일 순으로 고른다. 잘못된 날짜는 400
+  - 날짜별 목록(v0.4.0): `{date, today, previous_date, next_date, match_dates[], matches[]}`(한 줄 = `{match, summary}`, 킥오프 순). `previous_date`·`next_date`는 경기가 있는 이전·다음 날, `match_dates`는 앞뒤 이틀 안에서 경기가 있는 날. `date`를 생략하면 경기가 없어도 오늘(한국 날짜)이다. 잘못된 날짜는 400
   - v0.4.0: `GET /competitions`(시즌마다 `weeks`, `current_week`), `/competitions/{c}/seasons/{s}/matches?week=`, `/competitions/{c}/seasons/{s}/standings`(컵은 404)와 그 SSE `/standings/stream`(이벤트 `standings`, 표 전체). 순위표는 끝난 경기를 DB에서, 진행 중인 경기를 Redis에서 읽어 계산하고 점수나 상태가 바뀔 때마다 전용 스레드가 다시 계산해 보낸다. 규칙은 `2026-12-24-domain-expansion-design.md` 9절
   - 요약: 끝난 경기는 `match_result`, 나머지는 Redis 스냅샷에서 읽는다. 스냅샷이 없으면 `summary`를 생략한다(킥오프 전)
   - SSE: `SseEmitter` 시간 제한 없음, 하트비트 주석 15초. 목록 이벤트 `summary`(경기별로 바뀔 때만), 상세 이벤트 `update`(MatchUpdate, SSE id = version)·`stats`. 이어 붙이기(스냅샷 version 이후만 적용, 빈 번호면 다시 받기)는 웹 몫
@@ -276,7 +276,7 @@ Hudl 구현 방식
 ### 8.1 구현 결정 (계획 7, 2026-12-20 승인·구현)
 - 진입점은 Caddy(`https://localhost:8443`, HTTP/2, v0.2.1): `/api/matches`와 `/api/competitions`는 api로, 나머지는 웹으로 보낸다. `http://localhost:3000`으로 열면 브라우저가 api(8080)에 직접 연결(D1). 데이터 화면은 모두 클라이언트 컴포넌트, Next.js 서버는 정적 셸만. 스타일은 CSS Modules + 어두운 FotMob풍 CSS 변수(D2)
 - 상태 규칙은 React와 무관한 순수 TS(`client/web/src/lib/`)이며 Vitest로만 검증(D3). 상세는 SSE를 먼저 열고 스냅샷 수신 전 갱신은 쌓았다가 `version` 초과분만 순서대로 적용, 빈 번호면 스냅샷 재조회, feed 없는 스냅샷(킥오프 전)은 version 0에서 시작(D4·D5)
-- 홈(v0.4.0): 고른 날짜는 주소에 둔다(`/?date=2026-12-26`). 주소에 날짜가 없으면 api가 고른 날짜를 적는다. 날짜가 바뀌면 SSE 연결은 유지한 채 다시 조회하고, 늦게 온 이전 날짜의 응답은 버린다. 목록에 없는 경기의 `summary`는 무시하고, 새로 등록된 경기는 30초마다 하는 조회로 나타난다(D6 변경). 재연결은 `EventSource` 기본 동작 + 브라우저가 포기하면(프록시의 502 등) 3초 뒤 새로 연결(v0.2.1) + 다시 `open`되면 재조회(D7)
+- 홈(v0.4.0): 고른 날짜는 주소에 둔다(`/?date=2026-12-26`). 주소에 날짜가 없으면 오늘을 열고 주소에 적는다. 날짜가 바뀌면 SSE 연결은 유지한 채 다시 조회하고, 늦게 온 이전 날짜의 응답은 버린다. 목록에 없는 경기의 `summary`는 무시하고, 새로 등록된 경기는 30초마다 하는 조회로 나타난다(D6 변경). 재연결은 `EventSource` 기본 동작 + 브라우저가 포기하면(프록시의 502 등) 3초 뒤 새로 연결(v0.2.1) + 다시 `open`되면 재조회(D7)
 - 대회 화면(v0.4.0): 순위표는 SSE만 쓴다. 연결하면 현재 표가 오고 바뀔 때마다 표 전체가 오므로 이어 붙일 것이 없다. 일정은 홈 목록과 같은 훅(`useLiveMatches`)을 쓴다. 탭과 라운드는 주소에 두고(`?tab=schedule&week=1`), 일정을 열 때 라운드가 없으면 현재 라운드를 주소에 적어, 라운드가 끝나거나 상세에 다녀와도 유지한다
 - 표시: 경기 시간 `minute+1`, 기간 한도(45·90·105·120) 초과분은 `45+2'`, 킥오프 전 KST `HH:mm`, `하프타임`·`휴식`·`승부차기`·`종료`, 승부차기 `3 (4)`(640px 이하 목록에서는 `3 - 3` 아래에 `(4 - 2)`), 포메이션 `352`→`3-5-2`, 선수 이름은 닉네임 우선, 타임라인은 최신이 위(D8)
 - 라인업 탭은 팀별 반 코트 + 교체 반영(들어온 선수 `↑분`) + 교체 아웃·벤치 목록(D9). 바뀐 값은 1.4초 초록 배경 강조, 첫 렌더는 제외(D10)

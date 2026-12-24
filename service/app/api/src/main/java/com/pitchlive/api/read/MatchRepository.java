@@ -43,16 +43,6 @@ public class MatchRepository {
                 .query((rs, n) -> rs.getObject("day", LocalDate.class)).list();
     }
 
-    /** from 이상 to 미만에 시작했는데 결과가 아직 저장되지 않은 경기. */
-    public List<MatchInfo> findWithoutResult(OffsetDateTime from, OffsetDateTime to) {
-        return jdbc.sql("select " + COLUMNS + FROM + """
-                        where m.kickoff_at >= ? and m.kickoff_at < ?
-                          and not exists (select 1 from match_result r where r.match_id = m.match_id)
-                        """)
-                .params(from, to)
-                .query((rs, n) -> map(rs)).list();
-    }
-
     /** from 이상 to 미만에 시작하는 경기를 킥오프 순으로. 결과 유무를 한 문장으로 읽어 경기가 빠지거나 겹치지 않는다. */
     public List<SavedMatch> findByKickoff(OffsetDateTime from, OffsetDateTime to) {
         return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """

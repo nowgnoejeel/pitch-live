@@ -47,7 +47,8 @@ class MatchRepositoryTests extends ApiIntegrationTest {
 
         jdbc.sql("update match set competition_id = 11, season_id = 27, match_week = 3 where match_id = 1").update();
 
-        List<MatchInfo> all = repository.findWithoutResult(at("2022-11-20T16:00:00Z"), at("2022-11-22T00:00:00Z"));
+        List<MatchInfo> all = repository.findByKickoff(at("2022-11-20T16:00:00Z"), at("2022-11-22T00:00:00Z")).stream()
+                .map(SavedMatch::match).toList();
 
         assertThat(all).hasSize(2);
         MatchInfo first = all.stream().filter(m -> m.matchId() == 1).findFirst().orElseThrow();
@@ -82,17 +83,13 @@ class MatchRepositoryTests extends ApiIntegrationTest {
         insert(2, "2022-11-21T13:00:00Z", true);
         insert(1, "2022-11-21T16:00:00Z", false);
         insert(4, "2022-11-22T13:00:00Z", false);
-        OffsetDateTime from = at("2022-11-21T00:00:00Z");
-        OffsetDateTime to = at("2022-11-22T00:00:00Z");
 
-        List<SavedMatch> rows = repository.findByKickoff(from, to);
+        List<SavedMatch> rows = repository.findByKickoff(at("2022-11-21T00:00:00Z"), at("2022-11-22T00:00:00Z"));
 
         assertThat(rows).extracting(r -> r.match().matchId()).containsExactly(2, 3, 1);
         assertThat(rows.get(0).summary().matchId()).isEqualTo(2);
         assertThat(rows.get(0).summary().status()).isEqualTo(MatchStatus.FINISHED);
         assertThat(rows.get(1).summary()).isNull();
-        assertThat(repository.findWithoutResult(from, to)).extracting(MatchInfo::matchId)
-                .containsExactlyInAnyOrder(1, 3);
     }
 
     /** finished면 종료 때 저장하는 결과도 넣는다. */

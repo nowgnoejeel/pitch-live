@@ -5,7 +5,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
-/** 경기가 있는 한국 날짜(오름차순)로 이전·다음 경기일과 처음 열 날짜를 정한다. */
+/** 경기가 있는 한국 날짜(오름차순)로 이전·다음 경기일을 정한다. */
 record MatchCalendar(List<LocalDate> days) {
 
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -26,13 +26,5 @@ record MatchCalendar(List<LocalDate> days) {
         return days.stream()
                 .filter(d -> !d.isBefore(date.minusDays(AROUND)) && !d.isAfter(date.plusDays(AROUND)))
                 .toList();
-    }
-
-    /** 처음 열 날짜: 진행 중인 경기의 날짜, 오늘, 다음 경기일, 마지막 경기일 순. */
-    LocalDate opening(LocalDate today, Optional<LocalDate> live) {
-        return live
-                .or(() -> days.contains(today) ? Optional.of(today) : next(today))
-                .or(() -> previous(today))
-                .orElse(today);
     }
 }
