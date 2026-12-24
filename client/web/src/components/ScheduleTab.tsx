@@ -11,6 +11,8 @@ import {
 import type { Competition } from "@/lib/types";
 import styles from "./ScheduleTab.module.css";
 
+const NO_MATCHES = "등록된 경기가 없습니다.";
+
 /** 라운드 하나의 일정과 결과. 컵처럼 라운드가 없으면 시즌 전체를 보여준다. */
 export function ScheduleTab({
   competition,
@@ -59,7 +61,12 @@ export function ScheduleTab({
           </button>
         </div>
       )}
-      <Matches key={week ?? "all"} competition={competition} week={week} />
+      {competition.format === "LEAGUE" && week === undefined ? (
+        // 초기화 중이라 아직 라운드가 없다. 시즌 전체를 받지 않고 등록을 기다린다
+        <p className={styles.notice}>{NO_MATCHES}</p>
+      ) : (
+        <Matches key={week ?? "all"} competition={competition} week={week} />
+      )}
     </div>
   );
 }
@@ -87,7 +94,7 @@ function Matches({
     return (
       <p className={styles.notice}>
         {data
-          ? "등록된 경기가 없습니다."
+          ? NO_MATCHES
           : failed
             ? "일정을 불러오지 못했습니다. 잠시 후 다시 시도합니다."
             : "불러오는 중…"}

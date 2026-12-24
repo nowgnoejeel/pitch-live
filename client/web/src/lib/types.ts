@@ -155,7 +155,7 @@ export interface MatchDetail {
   stats?: MatchStats;
 }
 
-/** 대회의 시즌 하나. 컵이거나 경기가 없으면 weeks가 비고 current_week가 없다 */
+/** 대회의 시즌 하나. 경기가 없으면 weeks가 비고 current_week가 없다 */
 export interface Competition {
   competition_id: number;
   season_id: number;

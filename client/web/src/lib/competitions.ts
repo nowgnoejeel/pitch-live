@@ -29,21 +29,32 @@ export function seasonHref(c: Competition): string {
 export type SeasonTab = "standings" | "schedule";
 
 /**
- * 주소로 정하는 탭과 라운드. 컵은 순위표가 없어 항상 일정이다.
- * 주소에 라운드가 없으면 화면을 열 때의 라운드(openedWeek)를 유지한다:
- * 보고 있던 라운드가 끝나도 다음 라운드로 저절로 넘어가지 않게.
+ * 주소로 정하는 탭과 라운드. 컵은 순위표가 없어 항상 일정이고,
+ * 재생한 경기만 있어 대부분의 라운드가 비므로 라운드 없이 전체를 보여준다.
  */
 export function seasonView(
   query: URLSearchParams,
   c: Competition,
-  openedWeek: number | undefined,
 ): { tab: SeasonTab; week?: number } {
-  const week = c.weeks.find((w) => String(w) === query.get("week"));
+  if (c.format === "CUP") return { tab: "schedule" };
   return {
-    tab:
-      c.format === "CUP" || query.get("tab") === "schedule"
-        ? "schedule"
-        : "standings",
-    week: week ?? openedWeek ?? c.current_week,
+    tab: query.get("tab") === "schedule" ? "schedule" : "standings",
+    week: c.weeks.find((w) => String(w) === query.get("week")) ?? c.current_week,
   };
+}
+
+/**
+ * 일정을 열었는데 주소에 라운드가 없으면, 지금 라운드를 적은 쿼리(적을 것이 없으면 null).
+ * 적어 두지 않으면 보던 라운드가 끝났을 때, 또는 경기 상세에 다녀왔을 때 다음 라운드로 넘어간다.
+ */
+export function queryToPin(
+  query: URLSearchParams,
+  c: Competition,
+): string | null {
+  const { tab, week } = seasonView(query, c);
+  if (tab !== "schedule" || week === undefined) return null;
+  if (query.get("week") === String(week)) return null;
+  const next = new URLSearchParams(query);
+  next.set("week", String(week));
+  return next.toString();
 }

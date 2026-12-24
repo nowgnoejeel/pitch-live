@@ -1,4 +1,12 @@
-import { useEffect, useState } from "react";
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { fetchCompetitions } from "@/lib/api";
 import type { Competition } from "@/lib/types";
 
@@ -7,11 +15,23 @@ const REFRESH_MS = 30_000;
 /** 아직 한 번도 받지 못했을 때 다시 시도하는 간격 */
 const RETRY_MS = 5_000;
 
-/** 대회 목록. 한 번 받은 목록은 다시 받기에 실패해도 유지한다. */
-export function useCompetitions(): {
+interface CompetitionsState {
   competitions: Competition[] | null;
   failed: boolean;
-} {
+}
+
+const Competitions = createContext<CompetitionsState>({
+  competitions: null,
+  failed: false,
+});
+
+/** 대회 목록. 왼쪽 목록과 대회 화면이 함께 쓴다. */
+export function useCompetitions(): CompetitionsState {
+  return useContext(Competitions);
+}
+
+/** 대회 목록을 받아 둔다. 다시 받기에 실패해도 받은 목록을 유지한다. */
+export function CompetitionsProvider({ children }: { children: ReactNode }) {
   const [competitions, setCompetitions] = useState<Competition[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -43,5 +63,7 @@ export function useCompetitions(): {
     };
   }, []);
 
-  return { competitions, failed };
+  return (
+    <Competitions value={{ competitions, failed }}>{children}</Competitions>
+  );
 }

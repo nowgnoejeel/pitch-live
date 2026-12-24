@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect } from "react";
 import { ScheduleTab } from "@/components/ScheduleTab";
 import { StandingsTab } from "@/components/StandingsTab";
 import { Tabs } from "@/components/Tabs";
 import { useCompetitions } from "@/hooks/useCompetitions";
 import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import {
+  queryToPin,
   seasonHref,
   seasonsOf,
   seasonView,
@@ -60,8 +61,12 @@ function Season({
 }) {
   const router = useRouter();
   const query = useSearchParams();
-  const [openedWeek] = useState(competition.current_week);
-  const { tab, week } = seasonView(query, competition, openedWeek);
+  const { tab, week } = seasonView(query, competition);
+
+  const pin = queryToPin(query, competition);
+  useEffect(() => {
+    if (pin !== null) window.history.replaceState(null, "", `?${pin}`);
+  }, [pin]);
 
   /** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 탭과 라운드가 남는다 */
   const setQuery = (name: string, value: string) => {

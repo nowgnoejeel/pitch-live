@@ -95,18 +95,18 @@ function Row({ row, showChange }: { row: StandingRow; showChange: boolean }) {
     <tr className={playing ? styles.playing : undefined}>
       <td className={styles.rank}>{row.rank}</td>
       <td className={styles.change}>{showChange && <Change row={row} />}</td>
-      <td className={styles.team}>
+      <th scope="row" className={styles.team}>
         {row.team_name}
         {playing && (
           <Link
             href={`/matches/${row.live_match_id}`}
             className={styles.live}
-            aria-label={`${row.team_name} 진행 중인 경기 보기`}
+            aria-label={`LIVE, ${row.team_name} 진행 중인 경기 보기`}
           >
             LIVE
           </Link>
         )}
-      </td>
+      </th>
       <td>{row.played}</td>
       <td className={styles.wide}>{row.won}</td>
       <td className={styles.wide}>{row.drawn}</td>

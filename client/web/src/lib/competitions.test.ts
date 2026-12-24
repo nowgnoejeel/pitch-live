@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   competitionMenu,
+  queryToPin,
   seasonHref,
   seasonsOf,
   seasonView,
@@ -47,33 +48,54 @@ describe("대회 목록", () => {
 
 describe("seasonView", () => {
   test("주소의 탭과 라운드를 쓴다", () => {
-    expect(seasonView(query("tab=schedule&week=3"), PL, 2)).toEqual({
+    expect(seasonView(query("tab=schedule&week=3"), PL)).toEqual({
       tab: "schedule",
       week: 3,
     });
   });
 
   test("탭이 없으면 리그는 순위표, 컵은 일정", () => {
-    expect(seasonView(query(""), PL, 2).tab).toBe("standings");
-    expect(seasonView(query(""), WC22, undefined).tab).toBe("schedule");
+    expect(seasonView(query(""), PL).tab).toBe("standings");
+    expect(seasonView(query(""), WC22).tab).toBe("schedule");
   });
 
   test("잘못된 탭과 라운드를 무시한다", () => {
-    expect(seasonView(query("tab=x&week=99"), PL, 2)).toEqual({
+    expect(seasonView(query("tab=x&week=99"), PL)).toEqual({
       tab: "standings",
       week: 2,
     });
-    expect(seasonView(query("week=abc"), PL, 2).week).toBe(2);
-    expect(seasonView(query("tab=standings"), WC22, undefined).tab).toBe(
-      "schedule",
-    );
+    expect(seasonView(query("week=abc"), PL).week).toBe(2);
+    expect(seasonView(query("tab=standings"), WC22).tab).toBe("schedule");
+  });
+});
+
+describe("queryToPin", () => {
+  const S = "tab=schedule";
+
+  test("일정을 열면 그때의 현재 라운드를 주소에 적어, 라운드가 끝나도 유지한다", () => {
+    expect(queryToPin(query(S), PL)).toBe(`${S}&week=2`);
+    const later = { ...PL, current_week: 3 };
+    expect(queryToPin(query(`${S}&week=2`), later)).toBeNull();
+    expect(seasonView(query(`${S}&week=2`), later).week).toBe(2);
   });
 
-  test("현재 라운드가 바뀌어도 처음 연 라운드를 유지한다", () => {
-    expect(seasonView(query(""), { ...PL, current_week: 3 }, 2).week).toBe(2);
+  test("컵은 경기가 등록돼도 라운드로 나누지 않고 시즌 전체를 보여준다", () => {
+    const played = { ...WC22, weeks: [1, 7], current_week: 1 };
+    expect(seasonView(query("week=1"), played)).toEqual({
+      tab: "schedule",
+      week: undefined,
+    });
+    expect(queryToPin(query(""), played)).toBeNull();
   });
 
-  test("처음 열 때 라운드가 없었으면 등록된 뒤의 현재 라운드를 쓴다", () => {
-    expect(seasonView(query(""), PL, undefined).week).toBe(2);
+  test("없는 라운드는 현재 라운드로 바꾼다", () => {
+    expect(queryToPin(query(`${S}&week=99`), PL)).toBe(`${S}&week=2`);
+  });
+
+  test("순위표를 보는 동안과 라운드가 없는 동안에는 적지 않는다", () => {
+    expect(queryToPin(query(""), PL)).toBeNull();
+    expect(queryToPin(query(""), WC22)).toBeNull();
+    const cleared = { ...PL, weeks: [], current_week: undefined };
+    expect(queryToPin(query(`${S}&week=1`), cleared)).toBeNull();
   });
 });
