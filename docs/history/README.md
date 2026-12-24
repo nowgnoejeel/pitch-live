@@ -22,6 +22,7 @@
 | v0.3.0 | 2026-12-24 | 대회 여러 개, 누락 복구, 선수 기록, 시연 시작 상태 | [도메인 확장](../superpowers/specs/2026-12-24-domain-expansion-design.md) | [계획](../superpowers/plans/2026-12-24-v0-3-0-data-foundation.md) |
 | v0.4.0 | 2026-12-24 | 순위표, 일정, 날짜별 홈 | 도메인 확장 | [대회](../superpowers/plans/2026-12-24-v0-4-0-competitions.md), [홈](../superpowers/plans/2026-12-24-home-by-date.md) |
 | v0.5.0 | 2026-12-24 | 팀, 선수 페이지 | [보완](../superpowers/specs/2026-12-24-v0-5-0-design.md) | [계획](../superpowers/plans/2026-12-24-v0-5-0-team-player.md) |
+| [v0.5.1](v0.5.1.md) | 2026-12-25 | 화면 백로그 정리 | [설계](../superpowers/specs/2026-12-25-v0-5-1-design.md) | [계획](../superpowers/plans/2026-12-25-v0-5-1-screen-backlog.md) |
 
 ## 옛 절 번호로 찾기
 
