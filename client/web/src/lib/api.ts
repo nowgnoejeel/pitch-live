@@ -86,16 +86,21 @@ export function fetchMatchDetail(id: number): Promise<MatchDetail | null> {
   return getOrNull(`/matches/${id}`);
 }
 
-/** season이 null이면 처음 열 시즌. 그 팀이 참가하지 않은 시즌도 null이다 */
-export function fetchTeam(
+/**
+ * season이 null이면 처음 열 시즌. api는 없는 팀과 참가하지 않은 시즌에 모두 404를 주므로,
+ * 시즌을 붙인 조회가 404면 시즌 없이 다시 조회한다. 없는 팀일 때만 null이다
+ */
+export async function fetchTeam(
   id: number,
   season: SeasonId | null,
   signal?: AbortSignal,
 ): Promise<TeamPage | null> {
-  const query = season
-    ? `?competitionId=${season.competition_id}&seasonId=${season.season_id}`
-    : "";
-  return getOrNull(`/teams/${id}${query}`, signal);
+  if (season) {
+    const query = `?competitionId=${season.competition_id}&seasonId=${season.season_id}`;
+    const team = await getOrNull<TeamPage>(`/teams/${id}${query}`, signal);
+    if (team) return team;
+  }
+  return getOrNull(`/teams/${id}`, signal);
 }
 
 /** 모든 시즌의 기록. 시즌은 화면에서 고른다 */

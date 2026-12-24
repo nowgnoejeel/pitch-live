@@ -65,7 +65,12 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
     - 순위표 → 팀 → 선수 → 뒤로 두 번이면 순위표. 라인업과 타임라인의 이름도 선수 화면으로 감
     - 두 팀에서 뛴 선수(라리가 `/players/6391`)는 합계 아래에 팀별 줄이 나옴. 390px에서 넘치지 않음
     - 모두 끝난 뒤 정답 대조: `infra/hudl/event-converter`에서 `python3 pages_oracle.py --season 2/27 --week 1`과 `--season 11/27`
-12. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
+12. 주소와 다시 조회
+    - 응답이 늦을 때(Playwright로 늦춤) 홈이나 라운드 없는 일정을 열자마자 다른 화면을 누르면 누른 화면으로 감. 그대로 두면 날짜와 라운드가 주소에 적힘
+    - 예정 경기의 상세를 열어 둔 채 `demo.sh`로 재생하면 30초 안에 상단의 킥오프 시각이 새로고침 없이 바뀜
+    - 팀 화면에서 시즌을 바꾸는 동안 드롭다운은 고른 시즌을 보여주고 다시 고를 수 있음(시즌이 두 개 이상인 팀이 없으면 응답을 흉내 냄)
+    - `/teams/217?competition=2&season=27`은 Barcelona의 라리가 기록, `/teams/999999`는 "없는 팀입니다."
+13. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
 
 ## 5. 지연 측정 (선택)
 
@@ -93,5 +98,5 @@ curl -s 'localhost:8080/actuator/metrics/pitchlive.sse.lag.percentile?tag=phi:0.
 ## 6. 결과 기록
 
 `docs/status.md`에 한 줄로 남긴다: 단계 이름, 날짜, 통과/실패 항목. 릴리스 전 점검의 결과와 측정값은 `docs/history/v<버전>.md`에 쓴다.
-알려진 화면 문제(백로그에 있는 것, 예: B-82)는 실패로 세지 않고 "알려진 문제"로 적는다.
-새로 발견한 문제는 고치거나 `docs/backlog.md`에 추가한다.
+알려진 화면 문제(백로그에 있는 것)는 실패로 세지 않고 "알려진 문제"로 적는다.
+새로 발견한 문제는 [문서 규칙](docs.md)의 "백로그 처리"를 따른다.

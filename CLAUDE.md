@@ -7,14 +7,14 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 ## 세션 시작 시 반드시
 1. `docs/status.md`를 읽고 지금 상태와 다음 할 일을 확인한다 (/clear가 잦음).
 2. 작업에 관련된 `docs/design/` 문서만 읽는다. **지금 동작의 기준은 `docs/design/`** 이고, `docs/superpowers/`와 `docs/history/`는 당시의 기록이다.
-3. 구현 계획을 작성할 때는 `docs/backlog.md`와 `docs/decisions.md`를 확인해 관련 항목을 계획에 넣거나 보류 사유를 남긴다.
+3. 구현 계획을 작성할 때는 `docs/backlog.md`와 `docs/decisions.md`를 확인해 관련 항목을 계획에 넣는다. 넣지 않는 항목은 한계로 수용할지 기능 후보로 둘지 제안한다.
 
 ## 작업 규칙 (사용자 지정)
 - 모든 결정 권한은 사용자에게 있다. 혼자 판단하지 말고 제안 → 승인 후 진행한다.
 - 모든 설계는 문서로 남긴다 (`docs/`). 새 버전의 설계와 계획은 `docs/superpowers/`에 쓰고 승인을 받는다.
 - 동작을 바꾸는 PR은 병합 전에 `docs/design/`을 함께 고친다. 한 사실은 한 곳에만 적고 나머지는 링크한다.
 - 작업 현황은 `docs/status.md`에 상시 기록한다(60줄 이내): 진행 단계, 다음 할 일, 최근 결정(날짜·내용). 릴리스할 때 `docs/history/`로 옮긴다.
-- 리뷰·구현 중 미룬 문제는 PR 전에 `docs/backlog.md`에 기록한다 (임시 작업 공간 기록에만 두지 않는다).
+- 이번 변경이 만든 문제는 미루지 않고 고친다. 원래 있던 문제는 실제 사용에서 재현되는 것만 PR 전에 `docs/backlog.md`에 기록한다 (임시 작업 공간 기록에만 두지 않는다). 상세 `docs/conventions/docs.md`의 "백로그 처리"
 - 이 파일은 200라인 이내로 유지한다. 규칙·명령·문서 지도만 두고, 동작 설명은 `docs/design/`에 쓴다.
 - 답변은 한국어. 커밋 전 제목·메시지를 보여주고 승인을 받는다.
 - Git: Git Flow(main/develop/feature·release·hotfix), Conventional Commits(설명 한국어), feature→develop은 PR 후 사용자 승인 병합. 상세 `docs/conventions/git.md`
@@ -30,7 +30,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 | 화면, 실시간 갱신, 표시 규칙 | `docs/design/web.md` |
 | 실행 구성, 시연 상태, 지연, 테스트와 정답 대조 | `docs/design/operations.md` |
 | 왜 그렇게 정했는지 | `docs/decisions.md` |
-| 미뤄 둔 문제 (계획 작성 시 확인) | `docs/backlog.md` |
+| 고칠 문제와 기능 후보 (계획 작성 시 확인) | `docs/backlog.md` |
 | 문서 / Git / 회귀 점검 규칙 | `docs/conventions/{docs,git,regression-check}.md` |
 | 실제 Live API의 스키마와 동작 | `docs/reference/statsbomb-live-api.md` |
 | 코드 주석의 "설계 7.4", `B-번호`, `D10`, 옛 버전의 결과 | `docs/history/README.md` |

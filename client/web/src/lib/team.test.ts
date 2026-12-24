@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyToTeam, groupTeamMatches, outcome } from "@/lib/team";
+import { applyToTeam, groupTeamMatches, outcome, shownSeason } from "@/lib/team";
 import type { MatchRow, MatchStatus, MatchSummary, TeamPage } from "@/lib/types";
 
 /** 홈 1, 원정 2. id가 클수록 늦게 시작한다 */
@@ -100,4 +100,27 @@ test("applyToTeam은 없는 팀(null)을 그대로 두고 명단을 지키며 �
   };
   const s = summary(1, "LIVE", 1, 0);
   expect(applyToTeam(page, s)).toEqual({ ...page, matches: [{ ...row(1), summary: s }] });
+});
+
+describe("shownSeason", () => {
+  const pl = { competition_id: 2, competition_name: "PL", season_id: 27, season_name: "2015/2016" };
+  const cup = { competition_id: 43, competition_name: "WC", season_id: 106, season_name: "2022" };
+  const page: TeamPage = {
+    team_id: 1,
+    team_name: "Home",
+    seasons: [cup, pl],
+    selected: cup,
+    matches: [],
+    squad: [],
+  };
+
+  test("고른 시즌에 참가했으면 응답이 오기 전에도 그 시즌이다", () => {
+    expect(shownSeason(page, { competition_id: 2, season_id: 27 })).toEqual(pl);
+  });
+
+  test("참가하지 않은 시즌이거나 고르지 않았으면 응답의 시즌이다", () => {
+    // 대회와 시즌이 모두 같아야 한다
+    expect(shownSeason(page, { competition_id: 43, season_id: 27 })).toEqual(cup);
+    expect(shownSeason(page, null)).toEqual(cup);
+  });
 });

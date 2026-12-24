@@ -3,11 +3,13 @@ import {
   applySnapshot,
   applyStats,
   applyUpdate,
+  beforeKickoff,
   initialDetail,
 } from "@/lib/detailState";
 import type {
   MatchDetail,
   MatchStats,
+  MatchStatus,
   MatchSummary,
   MatchUpdate,
   TeamLineup,
@@ -245,5 +247,37 @@ describe("detailState", () => {
     expect(s.stats?.version).toBe(10);
     s = applyStats(s, stats(11));
     expect(s.stats?.version).toBe(11);
+  });
+
+  test("lateSnapshotKeepsFeedButTakesNewKickoff", () => {
+    let s = applySnapshot(initialDetail(), { match });
+    for (const v of [1, 2, 3]) s = applyUpdate(s, upd(v));
+    const feed = s.feed;
+    const kickoff_at = "2022-11-20T18:00:00Z";
+    s = applySnapshot(s, { ...detail(1), match: { ...match, kickoff_at } });
+    expect(s.feed).toBe(feed);
+    expect(s.feed?.version).toBe(3);
+    expect(s.match?.kickoff_at).toBe(kickoff_at);
+  });
+});
+
+describe("beforeKickoff", () => {
+  test("경기 정보를 받기 전에는 아니다", () => {
+    expect(beforeKickoff(initialDetail())).toBe(false);
+  });
+
+  test("feed가 없으면 킥오프 전이다", () => {
+    expect(beforeKickoff(applySnapshot(initialDetail(), { match }))).toBe(true);
+  });
+
+  test.each<[MatchStatus, boolean]>([
+    ["PRE_MATCH", true],
+    ["LIVE", false],
+    ["BREAK", false],
+    ["FINISHED", false],
+  ])("%s → %s", (status, expected) => {
+    const d = detail(1);
+    d.feed!.summary.status = status;
+    expect(beforeKickoff(applySnapshot(initialDetail(), d))).toBe(expected);
   });
 });
