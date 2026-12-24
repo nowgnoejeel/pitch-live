@@ -6,7 +6,7 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵, 라리가·�
 
 - 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
 - 화면: 날짜별 경기 목록(대회별 묶음), 대회(실시간 순위표·라운드별 일정), 팀(진행 중·다음·최근 경기, 선수단), 선수(시즌 기록·최근 5경기), 탭형 상세(타임라인·통계·라인업)
-- 전체 구조·결정 근거: [설계 문서](docs/superpowers/specs/2026-12-16-pitch-live-design.md), 작업 현황: [docs/status.md](docs/status.md)
+- 설계: [전체 구조](docs/design/overview.md), 결정과 이유: [docs/decisions.md](docs/decisions.md), 버전별 이력: [docs/history](docs/history/README.md)
 
 ## 구조
 

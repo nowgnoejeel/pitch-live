@@ -1,6 +1,6 @@
 # event-converter (변환기)
 
-StatsBomb Open Data를 내려받아 Hudl Live 형식 파일로 바꾸는 **1회성 CLI**입니다. 규칙은 설계 문서 6.1을 따릅니다.
+StatsBomb Open Data를 내려받아 Hudl Live 형식 파일로 바꾸는 **1회성 CLI**입니다. 변환 규칙은 [docs/design/hudl.md](../../../docs/design/hudl.md)에 있습니다.
 
 | 대회 | 대회/시즌 | 기본으로 변환하는 이벤트 |
 |---|---|---|
@@ -25,7 +25,7 @@ v0.1.x에서 만든 파일은 v0.2.0부터 쓸 수 없습니다(국적이 이름
 [루트 README](../../../README.md)의 "v0.1.x에서 올릴 때"를 따르세요.
 
 ## 정답값 계산 (통계 검증용)
-`stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계와 선수 기록을 계산합니다(설계 11, 계획 5 A6 규칙).
+`stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계와 선수 기록을 계산합니다(정의는 [docs/design/pipeline.md](../../../docs/design/pipeline.md)의 집계).
 `convert.py`로 raw 캐시를 만든 뒤 실행하며, event-aggregator의 `OracleStatsTests`가 이 결과와 정확히 비교합니다.
 
 ```bash
