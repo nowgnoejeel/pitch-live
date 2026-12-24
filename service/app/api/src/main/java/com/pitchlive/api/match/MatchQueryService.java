@@ -47,6 +47,11 @@ public class MatchQueryService {
         return withSummaries(matches.findSeason(season, week));
     }
 
+    /** 시즌에서 한 팀의 경기. */
+    public List<MatchRow> seasonOfTeam(SeasonKey season, int teamId) {
+        return withSummaries(matches.findSeasonOfTeam(season, teamId));
+    }
+
     /** 끝난 경기는 저장된 결과, 나머지는 Redis의 요약을 붙인다. */
     private List<MatchRow> withSummaries(List<SavedMatch> rows) {
         Map<Integer, MatchSummary> summaries = snapshots.summaries(
