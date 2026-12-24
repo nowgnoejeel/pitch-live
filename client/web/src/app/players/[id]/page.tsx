@@ -13,6 +13,7 @@ import { parseId, parseSeason, teamHref } from "@/lib/links";
 import {
   appearanceView,
   cardText,
+  playedTeams,
   recordTiles,
   selectSeason,
   xgText,
@@ -110,7 +111,12 @@ function Player({ id }: { id: number }) {
 }
 
 /** 합계 열 칸. 두 팀 이상에서 뛰었으면 아래에 팀별로 한 줄씩 */
-function SeasonRecord({ season: { season, total, teams } }: { season: PlayerSeason }) {
+function SeasonRecord({
+  season: { season, total, teams: all },
+}: {
+  season: PlayerSeason;
+}) {
+  const teams = playedTeams(all);
   const transferred = teams.length > 1;
   return (
     <section className={styles.card}>

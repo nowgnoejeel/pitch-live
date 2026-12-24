@@ -6,6 +6,7 @@ import type {
   PlayerPage,
   PlayerRecord,
   PlayerSeason,
+  PlayerTeam,
 } from "./types";
 
 /** 고른 시즌. 없거나 이 선수의 시즌이 아니면 처음 열 시즌 */
@@ -20,6 +21,12 @@ export function selectSeason(
         season.season_id === wanted.season_id,
     ) ?? page.seasons[0]
   );
+}
+
+/** 그 시즌에 출전한 팀. 출전이 없으면 최근에 속한 팀 하나 */
+export function playedTeams(teams: PlayerTeam[]): PlayerTeam[] {
+  const played = teams.filter((t) => t.record.appearances > 0);
+  return played.length > 0 ? played : teams.slice(0, 1);
 }
 
 export function xgText(xg: number): string {
@@ -59,7 +66,7 @@ export function cardText(
   };
 }
 
-/** 최근 경기 한 줄. 점수는 선수의 팀이 앞이다 */
+/** 최근 경기 한 줄. 점수는 선수의 팀이 앞이고, 승부차기로 끝났으면 `3-3 (4-2)`다 */
 export function appearanceView(a: PlayerAppearance): {
   opponent: string;
   score: string;
@@ -67,12 +74,17 @@ export function appearanceView(a: PlayerAppearance): {
 } {
   const { match, summary, team_id } = a;
   const home = match.home_team_id === team_id;
-  const score = (id: number) =>
-    summary?.teams.find((t) => t.team_id === id)?.score ?? 0;
+  const find = (id: number) => summary?.teams.find((t) => t.team_id === id);
   const opponentId = home ? match.away_team_id : match.home_team_id;
+  const own = find(team_id);
+  const other = find(opponentId);
+  const penalties = [own?.penalty_score ?? 0, other?.penalty_score ?? 0];
+  const shootout = penalties.some((n) => n > 0)
+    ? ` (${penalties.join("-")})`
+    : "";
   return {
     opponent: home ? match.away_team_name : match.home_team_name,
-    score: `${score(team_id)}-${score(opponentId)}`,
+    score: `${own?.score ?? 0}-${other?.score ?? 0}${shootout}`,
     outcome: outcome(summary, match, team_id),
   };
 }

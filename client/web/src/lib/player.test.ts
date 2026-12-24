@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { appearanceView, cardText, recordTiles, selectSeason } from "@/lib/player";
+import {
+  appearanceView,
+  cardText,
+  playedTeams,
+  recordTiles,
+  selectSeason,
+} from "@/lib/player";
 import type {
   PlayerAppearance,
   PlayerPage,
@@ -71,6 +77,17 @@ test("recordTiles는 정해진 순서로 열 칸이다", () => {
   expect(recordTiles(ZERO)[7].value).toBe("0.00");
 });
 
+test("playedTeams는 출전한 팀만 남기고, 하나도 없으면 최근 팀이다", () => {
+  const team = (team_id: number, appearances: number) => ({
+    team_id,
+    team_name: `T${team_id}`,
+    record: { ...ZERO, appearances },
+  });
+  expect(playedTeams([team(1, 0), team(2, 30)])).toEqual([team(2, 30)]);
+  expect(playedTeams([team(1, 3), team(2, 30)])).toEqual([team(1, 3), team(2, 30)]);
+  expect(playedTeams([team(1, 0), team(2, 0)])).toEqual([team(1, 0)]);
+});
+
 test("cardText", () => {
   expect(cardText(ZERO)).toBeNull();
   expect(cardText({ ...ZERO, yellow_cards: 1 })).toEqual({ icon: "🟨", label: "경고" });
@@ -126,10 +143,10 @@ describe("appearanceView", () => {
     });
   });
 
-  test("승부차기로 끝나면 점수는 그대로, 결과는 승부차기", () => {
+  test("승부차기로 끝나면 승부차기 점수를 함께 쓰고 결과도 그것을 따른다", () => {
     expect(appearanceView(appearance(2, 3, 3, [4, 2]))).toEqual({
       opponent: "Home",
-      score: "3-3",
+      score: "3-3 (2-4)",
       outcome: "L",
     });
   });
