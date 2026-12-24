@@ -143,6 +143,17 @@ infra/docker/prepare-baseline.sh   # 라리가 기록 만들기 (생략하면 �
 infra/docker/reset.sh
 ```
 
+### v0.3.x에서 올릴 때
+
+DB와 변환 파일은 그대로라 초기화하지 않아도 됩니다. Caddy는 설정 파일만 바뀌어 직접 다시 만들어야 합니다. 그러지 않으면 `https://localhost:8443`에서 대회 화면이 나오지 않습니다.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-recreate --no-deps caddy
+```
+
+`GET /matches`의 응답이 `{live, scheduled, finished}`에서 날짜 하나의 경기로 바뀌었으니, api를 직접 부르고 있었다면 맞춰 고치세요.
+
 ## 데모
 
 처음 한 번 라리가 시즌을 채워 두면, 초기화할 때마다 라리가 2015/16 380경기가 끝난 기록으로, 프리미어리그 2015/16 380경기가 예정으로 놓입니다.
@@ -159,7 +170,7 @@ infra/docker/demo.sh 60 3869685 # 배속과 경기 지정
 infra/docker/reset.sh           # 초기화: 시연 시작 상태로 되돌림 (약 1분)
 ```
 
-`demo.sh`를 실행한 뒤 웹 화면을 열어 두면 3경기가 예정 → LIVE → 종료로 옮겨 갑니다. 20배속이면 약 9분 안에 모두 끝납니다
+`demo.sh`를 실행하고 30초 안에 홈의 오늘 날짜에 경기가 나타나며, 화면을 열어 두면 킥오프 시각이 경기 시간으로, 끝나면 종료로 바뀝니다. 20배속이면 약 9분 안에 모두 끝납니다
 (결승 아르헨티나 3:3 프랑스, 승부차기 4:2 포함). 다시 하려면 `reset.sh`를 먼저 실행하세요. 열려 있던 경기 상세 화면은 새로고침해야 합니다.
 
 ## 개발 모드
