@@ -5,11 +5,12 @@ import { use, useCallback, useEffect, useRef, useState } from "react";
 import { LineupTab } from "@/components/LineupTab";
 import { MatchHeader } from "@/components/MatchHeader";
 import { StatsTab } from "@/components/StatsTab";
+import { Tabs } from "@/components/Tabs";
 import { TimelineTab } from "@/components/TimelineTab";
 import { useEventStream } from "@/hooks/useEventStream";
+import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import { fetchMatchDetail, matchStreamUrl } from "@/lib/api";
 import { SingleFlight } from "@/lib/singleFlight";
-import { tabKeyTarget } from "@/lib/tabs";
 import {
   applySnapshot,
   applyStats,
@@ -124,16 +125,6 @@ function MatchDetail({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("timeline");
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  /** 방향키·Home·End로 탭을 옮기고 포커스도 함께 옮긴다(자동 선택) */
-  const onTabKey = (e: React.KeyboardEvent, index: number) => {
-    const target = tabKeyTarget(index, e.key, TABS.length);
-    if (target === null) return;
-    e.preventDefault();
-    setTab(TABS[target].key);
-    tabRefs.current[target]?.focus();
-  };
 
   /**
    * 스냅샷을 받아 이어 붙인다(D4). 한 번에 하나만 조회하고, 조회 중에 다시
@@ -217,6 +208,7 @@ function MatchDetail({
   );
 
   const { match, feed, stats } = state;
+  useSelectCompetition(match?.competition_id);
   if (!match) {
     return (
       <p className={styles.notice}>
@@ -242,49 +234,20 @@ function MatchDetail({
         players={players}
       />
 
-      <div className={styles.panel}>
-        <div className={styles.tabs} role="tablist">
-          {TABS.map((t, i) => (
-            <button
-              key={t.key}
-              ref={(el) => {
-                tabRefs.current[i] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`tab-${t.key}`}
-              // 패널은 선택된 탭 것만 렌더하므로 그 탭만 가리킨다
-              aria-controls={tab === t.key ? `panel-${t.key}` : undefined}
-              aria-selected={tab === t.key}
-              tabIndex={tab === t.key ? 0 : -1}
-              className={`${styles.tab} ${tab === t.key ? styles.tabOn : ""}`}
-              onClick={() => setTab(t.key)}
-              onKeyDown={(e) => onTabKey(e, i)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div
-          className={styles.tabBody}
-          role="tabpanel"
-          id={`panel-${tab}`}
-          aria-labelledby={`tab-${tab}`}
-        >
-          {tab === "timeline" && (
-            <TimelineTab match={match} timeline={timeline} players={players} />
-          )}
-          {tab === "stats" && <StatsTab match={match} stats={stats} />}
-          {tab === "lineup" && (
-            <LineupTab
-              match={match}
-              lineups={feed?.lineups ?? []}
-              players={players}
-              timeline={feed?.timeline ?? []}
-            />
-          )}
-        </div>
-      </div>
+      <Tabs tabs={TABS} selected={tab} onSelect={setTab}>
+        {tab === "timeline" && (
+          <TimelineTab match={match} timeline={timeline} players={players} />
+        )}
+        {tab === "stats" && <StatsTab match={match} stats={stats} />}
+        {tab === "lineup" && (
+          <LineupTab
+            match={match}
+            lineups={feed?.lineups ?? []}
+            players={players}
+            timeline={feed?.timeline ?? []}
+          />
+        )}
+      </Tabs>
     </div>
   );
 }

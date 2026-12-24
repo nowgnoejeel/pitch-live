@@ -1,0 +1,32 @@
+/* 넓은 화면에는 왼쪽에 대회 목록이 있어 필요 없다 */
+.back {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .back {
+    display: inline-block;
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 4px 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+}
+
+.notice {
+  margin: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}

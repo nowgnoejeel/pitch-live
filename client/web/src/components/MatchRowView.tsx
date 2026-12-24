@@ -11,8 +11,17 @@ import {
 import type { MatchRow } from "@/lib/types";
 import styles from "./MatchRowView.module.css";
 
-/** 목록 한 줄: 대회 이름, 그 아래 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다. */
-export function MatchRowView({ row }: { row: MatchRow }) {
+/**
+ * 목록 한 줄: 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다.
+ * 일정(inSchedule)에서는 묶음 제목에 날짜가 있으므로 시각만 보여준다.
+ */
+export function MatchRowView({
+  row,
+  inSchedule = false,
+}: {
+  row: MatchRow;
+  inSchedule?: boolean;
+}) {
   const { match, summary } = row;
   const live = summary?.status === "LIVE" || summary?.status === "BREAK";
   const finished = summary?.status === "FINISHED";
@@ -22,9 +31,6 @@ export function MatchRowView({ row }: { row: MatchRow }) {
 
   return (
     <Link href={`/matches/${match.match_id}`} className={styles.row}>
-      {match.competition_name && (
-        <span className={styles.competition}>{match.competition_name}</span>
-      )}
       <span className={`${styles.team} ${styles.home}`}>
         {match.home_team_name}
       </span>
@@ -41,6 +47,7 @@ export function MatchRowView({ row }: { row: MatchRow }) {
       <span
         className={[
           styles.status,
+          inSchedule ? "" : styles.dated,
           "tabular",
           live ? styles.statusLive : "",
           finished ? styles.statusDone : "",
@@ -50,7 +57,7 @@ export function MatchRowView({ row }: { row: MatchRow }) {
           <Flash value={label} />
         ) : (
           <span className={styles.kickoff}>
-            <span>{kickoffDateKst(match.kickoff_at)}</span>
+            {!inSchedule && <span>{kickoffDateKst(match.kickoff_at)}</span>}
             <span className={styles.kickoffTime}>
               {kickoffKst(match.kickoff_at)}
             </span>

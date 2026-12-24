@@ -65,12 +65,12 @@ export function compareSummary(a: MatchSummary, b: MatchSummary): number {
 export function applySummary(
   list: MatchList,
   s: MatchSummary,
-): { list: MatchList; known: boolean } {
+): { next: MatchList; known: boolean } {
   const all = [...list.live, ...list.scheduled, ...list.finished];
   const found = all.find((r) => r.match.match_id === s.match_id);
   if (!found) {
     return {
-      list: {
+      next: {
         live: [...list.live],
         scheduled: [...list.scheduled],
         finished: [...list.finished],
@@ -87,7 +87,7 @@ export function applySummary(
     return sortByKickoff(next, section === "finished" ? -1 : 1);
   };
   return {
-    list: {
+    next: {
       live: place("live", list.live),
       scheduled: place("scheduled", list.scheduled),
       finished: place("finished", list.finished),
@@ -107,10 +107,24 @@ export function applyPendingSummary(list: MatchList, s: MatchSummary): MatchList
   if (row?.summary && compareSummary(s, row.summary) < 0) {
     return { live: [...list.live], scheduled: [...list.scheduled], finished: [...list.finished] };
   }
-  return applySummary(list, s).list;
+  return applySummary(list, s).next;
 }
 
 /** 모르는 경기 재조회까지 남은 시간(ms). 마지막 재조회 뒤 gapMs가 지났으면 0. */
 export function unknownReloadDelay(now: number, last: number, gapMs: number): number {
   return Math.max(0, last + gapMs - now);
+}
+
+/** 한 구역의 경기를 대회별로 묶는다. 대회 순서는 먼저 나온 경기를 따른다 */
+export function groupByCompetition(
+  rows: MatchRow[],
+): { name: string; rows: MatchRow[] }[] {
+  const groups = new Map<string, MatchRow[]>();
+  for (const row of rows) {
+    const name = row.match.competition_name ?? "기타";
+    const group = groups.get(name);
+    if (group) group.push(row);
+    else groups.set(name, [row]);
+  }
+  return [...groups].map(([name, rows]) => ({ name, rows }));
 }

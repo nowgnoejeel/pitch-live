@@ -48,6 +48,20 @@
   overflow: hidden;
 }
 
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.competition {
+  margin: 0;
+  padding: 9px 16px;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .empty,
 .notice {
   margin: 48px 0;

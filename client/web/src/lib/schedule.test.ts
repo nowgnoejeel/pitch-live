@@ -1,0 +1,66 @@
+import { describe, expect, test } from "vitest";
+import {
+  applyPendingToSeason,
+  applyToSeason,
+  groupByDate,
+} from "@/lib/schedule";
+import type { MatchRow, MatchSummary, SeasonMatches } from "@/lib/types";
+
+function summary(id: number, minute: number): MatchSummary {
+  return { match_id: id, status: "LIVE", period: 2, minute, teams: [] };
+}
+
+function row(id: number, kickoff: string, s?: MatchSummary): MatchRow {
+  return {
+    match: {
+      match_id: id,
+      match_name: `M${id}`,
+      home_team_id: 1,
+      home_team_name: "Home",
+      away_team_id: 2,
+      away_team_name: "Away",
+      kickoff_at: kickoff,
+      play_status: "Scheduled",
+    },
+    summary: s,
+  };
+}
+
+const A = row(1, "2015-08-08T14:00:00Z", summary(1, 60));
+const B = row(2, "2015-08-08T15:30:00Z");
+
+describe("일정", () => {
+  test("applyToSeason은 그 경기의 요약만 바꾼다", () => {
+    const before: SeasonMatches = Object.freeze({
+      matches: Object.freeze([A, B]) as MatchRow[],
+    });
+    const { next, known } = applyToSeason(before, summary(2, 50));
+    expect(known).toBe(true);
+    expect(next.matches).toEqual([A, { ...B, summary: summary(2, 50) }]);
+    expect(before.matches).toEqual([A, B]);
+  });
+
+  test("applyToSeason은 모르는 경기를 무시한다", () => {
+    const before = { matches: [A, B] };
+    const { next, known } = applyToSeason(before, summary(9, 50));
+    expect(known).toBe(false);
+    expect(next).toBe(before);
+  });
+
+  test("applyPendingToSeason은 응답보다 뒤진 요약을 버린다", () => {
+    const fresh = { matches: [A, B] };
+    expect(applyPendingToSeason(fresh, summary(1, 55))).toEqual(fresh);
+    expect(
+      applyPendingToSeason(fresh, summary(1, 61)).matches[0].summary?.minute,
+    ).toBe(61);
+  });
+
+  test("groupByDate는 KST 날짜로 묶는다", () => {
+    const early = row(3, "2015-08-08T11:45:00Z");
+    expect(groupByDate([early, A, B])).toEqual([
+      { date: "8월 8일 (토)", rows: [early, A] },
+      { date: "8월 9일 (일)", rows: [B] },
+    ]);
+    expect(groupByDate([])).toEqual([]);
+  });
+});

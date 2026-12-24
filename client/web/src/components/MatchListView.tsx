@@ -1,7 +1,8 @@
 "use client";
 
 import { MatchRowView } from "@/components/MatchRowView";
-import type { MatchList, MatchRow } from "@/lib/types";
+import { groupByCompetition } from "@/lib/listState";
+import type { MatchList } from "@/lib/types";
 import styles from "./MatchListView.module.css";
 
 const SECTIONS: { key: keyof MatchList; title: string }[] = [
@@ -10,7 +11,7 @@ const SECTIONS: { key: keyof MatchList; title: string }[] = [
   { key: "finished", title: "종료" },
 ];
 
-/** LIVE·예정·종료 세 구역. 빈 구역은 숨긴다. */
+/** LIVE·예정·종료 세 구역. 구역 안에서 대회별로 묶고, 빈 구역은 숨긴다. */
 export function MatchListView({ list }: { list: MatchList }) {
   const visible = SECTIONS.filter((s) => list[s.key].length > 0);
   if (visible.length === 0) {
@@ -27,11 +28,19 @@ export function MatchListView({ list }: { list: MatchList }) {
           <h2 className={styles.sectionTitle}>
             {s.key === "live" && <span className={styles.liveDot} />}
             {s.title}
-            <span className={styles.count}>{list[s.key].length}</span>
+            {/* 예정·종료는 일부만 받아서(최근 것) 개수가 전체처럼 보이면 안 된다 */}
+            {s.key === "live" && (
+              <span className={styles.count}>{list.live.length}</span>
+            )}
           </h2>
-          <div className={styles.card}>
-            {list[s.key].map((row: MatchRow) => (
-              <MatchRowView key={row.match.match_id} row={row} />
+          <div className={styles.cards}>
+            {groupByCompetition(list[s.key]).map((g) => (
+              <div key={g.name} className={styles.card}>
+                <h3 className={styles.competition}>{g.name}</h3>
+                {g.rows.map((row) => (
+                  <MatchRowView key={row.match.match_id} row={row} />
+                ))}
+              </div>
             ))}
           </div>
         </section>
