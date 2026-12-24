@@ -1,0 +1,107 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead th {
+  padding: 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.table tbody :is(th, td) {
+  padding: 9px 4px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.table :is(thead, tbody) .team {
+  text-align: left;
+  font-weight: 600;
+}
+
+.table td.rank {
+  color: var(--muted);
+}
+
+.rank {
+  width: 30px;
+}
+
+.change {
+  width: 36px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.up {
+  color: var(--accent);
+}
+
+.down {
+  color: var(--live);
+}
+
+.same {
+  color: var(--muted);
+}
+
+.points {
+  font-weight: 800;
+}
+
+.playing {
+  background: rgba(62, 207, 142, 0.05);
+}
+
+.live {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 90, 90, 0.45);
+  border-radius: 4px;
+  color: var(--live);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.live:hover {
+  background: rgba(255, 90, 90, 0.15);
+}
+
+.notice {
+  margin: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .wide {
+    display: none;
+  }
+
+  .table :is(thead, tbody) :is(th, td) {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .table .team {
+    font-size: 13px;
+  }
+
+  .rank {
+    width: 22px;
+  }
+
+  .change {
+    width: 30px;
+  }
+
+  .live {
+    margin-left: 4px;
+    padding: 1px 3px;
+    font-size: 9px;
+  }
+}

@@ -5,6 +5,7 @@ import {
   kickoffDateKst,
   kickoffKst,
   minuteLabel,
+  narrowScore,
   periodName,
   playerName,
   scorePair,
@@ -218,5 +219,30 @@ describe("format", () => {
       away: "0",
       shootout: "승부차기 0 - 0",
     });
+  });
+});
+
+describe("narrowScore", () => {
+  const summary = (status: MatchSummary["status"], period: number, pens: [number, number]): MatchSummary => ({
+    match_id: 1,
+    status,
+    period,
+    teams: [
+      { team_id: 10, score: 2, penalty_score: pens[0] },
+      { team_id: 20, score: 1, penalty_score: pens[1] },
+    ],
+  });
+
+  test("좁은 화면에서는 승부차기를 아랫줄로 나눈다", () => {
+    expect(narrowScore(summary("LIVE", 2, [0, 0]), 10, 20)).toEqual({
+      score: "2 - 1",
+      shootout: null,
+    });
+    expect(narrowScore(summary("LIVE", 5, [3, 4]), 10, 20)).toEqual({
+      score: "2 - 1",
+      shootout: "(3 - 4)",
+    });
+    expect(narrowScore(summary("PRE_MATCH", 1, [0, 0]), 10, 20)).toBeNull();
+    expect(narrowScore(undefined, 10, 20)).toBeNull();
   });
 });

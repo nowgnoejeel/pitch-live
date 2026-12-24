@@ -1,6 +1,8 @@
 package com.pitchlive.api.sse;
 
 import com.pitchlive.api.ApiProperties;
+import com.pitchlive.api.competition.SeasonKey;
+import com.pitchlive.api.competition.Standings;
 import com.pitchlive.api.display.StatsDisplay;
 import com.pitchlive.api.sse.SseConnection.Message;
 import com.pitchlive.common.feed.MatchSummary;
@@ -14,9 +16,12 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextClosedEvent;
@@ -27,7 +32,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * SSE 연결 관리와 분배. 목록 구독자와 경기별 구독자를 따로 들고, 리스너·스케줄러 스레드에서 동시에 불러도 안전하다.
+ * SSE 연결 관리와 분배. 목록, 경기별, 시즌 순위표 구독자를 따로 들고, 리스너·스케줄러 스레드에서 동시에 불러도 안전하다.
  * 여기서는 연결의 대기열에 넣기만 하고 소켓을 기다리지 않는다. 송신은 연결마다 {@link SseConnection}이 한다(B-29).
  */
 @Component
@@ -36,11 +41,14 @@ public class SseHub {
     private final CopyOnWriteArrayList<SseConnection> listConnections = new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<Integer, CopyOnWriteArrayList<SseConnection>> matchConnections =
             new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<SeasonKey, CopyOnWriteArrayList<SseConnection>> standingsConnections =
+            new ConcurrentHashMap<>();
     private final int maxPending;
     private final Duration stallTimeout;
     /** 이벤트 created_at부터 연결마다 송신이 끝날 때까지(설계 9). 연결이 없으면 기록되지 않는다. */
     private final Timer updateLag;
     private final Timer statsLag;
+    private final Timer standingsLag;
 
     /** 연결마다 하나씩 송신 스레드를 띄운다. */
     private final Executor sender;
@@ -56,6 +64,7 @@ public class SseHub {
         this.stallTimeout = props.sse().stallTimeout();
         this.updateLag = lagTimer(meters, "update");
         this.statsLag = lagTimer(meters, "stats");
+        this.standingsLag = lagTimer(meters, "standings");
     }
 
     private static Timer lagTimer(MeterRegistry meters, String stream) {
@@ -67,20 +76,63 @@ public class SseHub {
     }
 
     public SseEmitter subscribeMatch(int matchId) {
-        // 추가·제거를 경기 단위로 원자적으로 한다: 마지막 연결이 나가며 목록을 지우는 순간 들어온 연결도 잃지 않는다
-        return open("경기 " + matchId, c -> matchConnections.compute(matchId, (k, list) -> {
+        return open("경기 " + matchId, c -> add(matchConnections, matchId, c), c -> remove(matchConnections, matchId, c));
+    }
+
+    /** 추가·제거를 키(경기, 시즌) 단위로 원자적으로 한다: 마지막 연결이 나가며 목록을 지우는 순간 들어온 연결도 잃지 않는다. */
+    private static <K> void add(Map<K, CopyOnWriteArrayList<SseConnection>> connections, K key, SseConnection c) {
+        connections.compute(key, (k, list) -> {
             var l = list == null ? new CopyOnWriteArrayList<SseConnection>() : list;
             l.add(c);
             return l;
-        }), c -> removeMatchConnection(matchId, c));
+        });
     }
 
-    /** 경기 구독자 하나를 지우고, 목록이 비면 경기 항목도 지운다. */
-    private void removeMatchConnection(int matchId, SseConnection connection) {
-        matchConnections.computeIfPresent(matchId, (k, list) -> {
-            list.remove(connection);
+    /** 구독자 하나를 지우고, 목록이 비면 그 키도 지운다. */
+    private static <K> void remove(Map<K, CopyOnWriteArrayList<SseConnection>> connections, K key, SseConnection c) {
+        connections.computeIfPresent(key, (k, list) -> {
+            list.remove(c);
             return list.isEmpty() ? null : list;
         });
+    }
+
+    private static <K> List<SseConnection> of(Map<K, CopyOnWriteArrayList<SseConnection>> connections, K key) {
+        var list = connections.get(key);
+        return list == null ? List.of() : list;
+    }
+
+    /** 순위표 구독. connection은 이 연결 하나에만 보낸다. */
+    public record StandingsSubscription(SseEmitter emitter, Consumer<Standings> connection) {
+    }
+
+    public StandingsSubscription subscribeStandings(SeasonKey season) {
+        var opened = new AtomicReference<SseConnection>();
+        SseEmitter emitter = open("순위표 " + season, c -> {
+            add(standingsConnections, season, c);
+            opened.set(c);
+        }, c -> remove(standingsConnections, season, c));
+        return new StandingsSubscription(emitter, s -> {
+            SseConnection c = opened.get();
+            if (c != null) {
+                c.offerLatest(standingsMessage(s, null));
+            }
+        });
+    }
+
+    /** 시즌의 모든 연결에 보낸다. earliestEvent는 이 표에 반영된 변경 중 가장 이른 이벤트 시각(지연 지표용, 모르면 null). */
+    public void sendStandings(SeasonKey season, Standings standings, OffsetDateTime earliestEvent) {
+        var message = standingsMessage(standings, earliestEvent);
+        of(standingsConnections, season).forEach(c -> c.offerLatest(message));
+    }
+
+    private Message standingsMessage(Standings standings, OffsetDateTime earliestEvent) {
+        return new Message(() -> SseEmitter.event().name("standings").data(standings, MediaType.APPLICATION_JSON),
+                () -> record(standingsLag, earliestEvent));
+    }
+
+    /** 순위표를 보고 있는 시즌. */
+    public Set<SeasonKey> standingsSeasons() {
+        return Set.copyOf(standingsConnections.keySet());
     }
 
     private SseEmitter open(String name, Consumer<SseConnection> add, Consumer<SseConnection> remove) {
@@ -118,19 +170,14 @@ public class SseHub {
     public void sendUpdate(MatchUpdate u) {
         var message = new Message(() -> SseEmitter.event().name("update").id(String.valueOf(u.version()))
                 .data(u, MediaType.APPLICATION_JSON), () -> record(updateLag, u.eventCreatedAt()));
-        ofMatch(u.matchId()).forEach(c -> c.offerUpdate(message));
+        of(matchConnections, u.matchId()).forEach(c -> c.offerUpdate(message));
     }
 
     public void sendStats(MatchStats s) {
         var display = StatsDisplay.forDisplay(s);
         var message = new Message(() -> SseEmitter.event().name("stats").data(display, MediaType.APPLICATION_JSON),
                 () -> record(statsLag, s.eventCreatedAt()));
-        ofMatch(s.matchId()).forEach(c -> c.offerStats(message));
-    }
-
-    private List<SseConnection> ofMatch(int matchId) {
-        var list = matchConnections.get(matchId);
-        return list == null ? List.of() : list;
+        of(matchConnections, s.matchId()).forEach(c -> c.offerLatest(message));
     }
 
     private static void record(Timer lag, OffsetDateTime eventCreatedAt) {
@@ -142,8 +189,7 @@ public class SseHub {
     @Scheduled(fixedDelayString = "${pitchlive.sse.heartbeat}")
     void heartbeat() {
         var ping = new Message(() -> SseEmitter.event().comment("ping"), () -> { });
-        listConnections.forEach(c -> c.offerPing(ping));
-        matchConnections.values().forEach(list -> list.forEach(c -> c.offerPing(ping)));
+        all().forEach(c -> c.offerPing(ping));
     }
 
     /**
@@ -152,13 +198,18 @@ public class SseHub {
      */
     @EventListener(ContextClosedEvent.class)
     public void closeAll() {
-        var all = new ArrayList<>(listConnections);
-        matchConnections.values().forEach(all::addAll);
-        all.forEach(SseConnection::close);
+        all().forEach(SseConnection::close);
     }
 
     public int connectionCount() {
-        return listConnections.size() + matchConnections.values().stream().mapToInt(List::size).sum();
+        return all().size();
+    }
+
+    private List<SseConnection> all() {
+        var all = new ArrayList<>(listConnections);
+        matchConnections.values().forEach(all::addAll);
+        standingsConnections.values().forEach(all::addAll);
+        return all;
     }
 
     /** 구독자가 있는 경기 수. 마지막 구독자가 나간 경기는 세지 않는다. */

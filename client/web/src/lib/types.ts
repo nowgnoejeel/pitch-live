@@ -143,14 +143,60 @@ export interface MatchRow {
   summary?: MatchSummary;
 }
 
-export interface MatchList {
-  live: MatchRow[];
-  scheduled: MatchRow[];
-  finished: MatchRow[];
+/** 한국 날짜 하나의 경기(킥오프 순). 날짜는 "YYYY-MM-DD" */
+export interface MatchDay {
+  date: string;
+  today: string;
+  /** 경기가 있는 이전·다음 날짜. 없으면 생략된다 */
+  previous_date?: string;
+  next_date?: string;
+  /** date와 앞뒤 이틀 중 경기가 있는 날 */
+  match_dates: string[];
+  matches: MatchRow[];
 }
 
 export interface MatchDetail {
   match: MatchInfo;
   feed?: MatchSnapshot;
   stats?: MatchStats;
+}
+
+/** 대회의 시즌 하나. 경기가 없으면 weeks가 비고 current_week가 없다 */
+export interface Competition {
+  competition_id: number;
+  season_id: number;
+  competition_name: string;
+  season_name: string;
+  format: "LEAGUE" | "CUP";
+  weeks: number[];
+  current_week?: number;
+}
+
+export interface SeasonMatches {
+  matches: MatchRow[];
+}
+
+/** 진행 중인 경기도 현재 점수로 센 순위표 한 줄 */
+export interface StandingRow {
+  rank: number;
+  team_id: number;
+  team_name: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goals_for: number;
+  goals_against: number;
+  goal_difference: number;
+  points: number;
+  /** 진행 중인 경기 */
+  live_match_id?: number;
+  /** 진행 중인 경기를 뺀 순위 */
+  rank_without_live: number;
+}
+
+export interface Standings {
+  competition_id: number;
+  season_id: number;
+  rows: StandingRow[];
 }

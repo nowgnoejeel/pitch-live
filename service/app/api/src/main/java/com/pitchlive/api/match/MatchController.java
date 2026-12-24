@@ -2,12 +2,15 @@ package com.pitchlive.api.match;
 
 import com.pitchlive.api.read.MatchRepository;
 import com.pitchlive.api.sse.SseHub;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -27,9 +30,15 @@ public class MatchController {
         this.hub = hub;
     }
 
+    /** 한국 날짜 하나의 경기. date를 생략하면 오늘. */
     @GetMapping("/matches")
-    public MatchList list() {
-        return query.list();
+    public MatchDay day(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        // 범위를 벗어난 연도는 날짜 계산이나 DB에서 오류가 난다
+        if (date != null && (date.getYear() < 1 || date.getYear() > 9999)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return query.day(date);
     }
 
     @GetMapping("/matches/{id:\\d+}")

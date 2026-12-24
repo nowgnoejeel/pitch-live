@@ -1,6 +1,8 @@
 package com.pitchlive.api.relay;
 
+import com.pitchlive.api.competition.StandingsBroadcaster;
 import com.pitchlive.api.sse.SseHub;
+import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.MatchUpdate;
 import com.pitchlive.common.kafka.Topics;
 import java.util.Map;
@@ -12,7 +14,7 @@ import org.springframework.kafka.listener.AbstractConsumerSeekAware;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 빠른 경로: match-updates를 받는 즉시 상세·목록 SSE로 보낸다. 묶지 않는다. 시작 전 메시지는 건너뛴다. */
+/** 빠른 경로: match-updates를 받는 즉시 상세·목록 SSE로 보내고, 점수나 상태가 바뀌면 순위표 계산을 요청한다. 묶지 않는다. 시작 전 메시지는 건너뛴다. */
 @Component
 public class UpdateRelay extends AbstractConsumerSeekAware {
 
@@ -20,12 +22,17 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
 
     private final JsonMapper json;
     private final SseHub hub;
-    private final SummaryChangeFilter summaryFilter;
+    private final ChangeFilter<MatchSummary> summaryFilter;
+    private final ChangeFilter<ScoreState> scoreFilter;
+    private final StandingsBroadcaster standings;
 
-    public UpdateRelay(JsonMapper json, SseHub hub, SummaryChangeFilter summaryFilter) {
+    public UpdateRelay(JsonMapper json, SseHub hub, ChangeFilter<MatchSummary> summaryFilter,
+            ChangeFilter<ScoreState> scoreFilter, StandingsBroadcaster standings) {
         this.json = json;
         this.hub = hub;
         this.summaryFilter = summaryFilter;
+        this.scoreFilter = scoreFilter;
+        this.standings = standings;
     }
 
     @Override
@@ -51,11 +58,19 @@ public class UpdateRelay extends AbstractConsumerSeekAware {
             log.warn("update 중계 실패(상세 송신) matchId={} version={}", update.matchId(), update.version(), e);
         }
         try {
-            if (update.summary() != null && summaryFilter.changed(update.summary())) {
+            if (update.summary() != null && summaryFilter.changed(update.matchId(), update.summary())) {
                 hub.sendSummary(update.summary());
             }
         } catch (RuntimeException e) {
             log.warn("update 중계 실패(목록 summary) matchId={} version={}", update.matchId(), update.version(), e);
+        }
+        try {
+            if (update.summary() != null && scoreFilter.changed(update.matchId(),
+                    new ScoreState(update.summary().status(), update.summary().teams()))) {
+                standings.scoreChanged(update.matchId(), update.eventCreatedAt());
+            }
+        } catch (RuntimeException e) {
+            log.warn("update 중계 실패(순위표) matchId={} version={}", update.matchId(), update.version(), e);
         }
     }
 }
