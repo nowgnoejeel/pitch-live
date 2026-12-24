@@ -7,6 +7,7 @@ import { MatchListView } from "@/components/MatchListView";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
 import { fetchMatchDay } from "@/lib/api";
 import { dayHref, parseDay } from "@/lib/day";
+import { isNavigating } from "@/lib/navigation";
 import { applyPendingToMatches, applyToMatches } from "@/lib/schedule";
 import type { MatchDay } from "@/lib/types";
 import styles from "./page.module.css";
@@ -40,7 +41,8 @@ function Home() {
 
   const opened = requested === null && loadedKey === "" ? data?.date : undefined;
   useEffect(() => {
-    if (opened === undefined) return;
+    // 누른 이동이 진행 중이면 떠나는 화면이라 적지 않는다(적으면 이동이 취소된다)
+    if (opened === undefined || isNavigating(window.location.href)) return;
     // 응답이 오는 사이에 고른 날짜를 덮지 않는다
     const query = new URLSearchParams(window.location.search);
     if (parseDay(query.get("date")) === null) showDay(opened);

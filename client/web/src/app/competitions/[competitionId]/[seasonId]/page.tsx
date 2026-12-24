@@ -15,6 +15,7 @@ import {
   seasonView,
   type SeasonTab,
 } from "@/lib/competitions";
+import { isNavigating } from "@/lib/navigation";
 import type { Competition } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -66,7 +67,9 @@ function Season({
 
   const pin = queryToPin(query, competition);
   useEffect(() => {
-    if (pin !== null) window.history.replaceState(null, "", `?${pin}`);
+    // 누른 이동이 진행 중이면 떠나는 화면이라 적지 않는다(적으면 이동이 취소된다)
+    if (pin === null || isNavigating(window.location.href)) return;
+    window.history.replaceState(null, "", `?${pin}`);
   }, [pin]);
 
   /** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 탭과 라운드가 남는다 */
