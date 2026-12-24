@@ -16,6 +16,7 @@ import {
   type SeasonTab,
 } from "@/lib/competitions";
 import { isNavigating } from "@/lib/navigation";
+import { replaceAddress, setQuery } from "@/lib/query";
 import type { Competition } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -65,19 +66,17 @@ function Season({
   const query = useSearchParams();
   const { tab, week } = seasonView(query, competition);
 
-  const pin = queryToPin(query, competition);
+  // 이동이 취소되면 다음 렌더(늦어도 30초 뒤 재조회)에 적도록 매번 확인한다
   useEffect(() => {
     // 누른 이동이 진행 중이면 떠나는 화면이라 적지 않는다(적으면 이동이 취소된다)
-    if (pin === null || isNavigating(window.location.href)) return;
-    window.history.replaceState(null, "", `?${pin}`);
-  }, [pin]);
-
-  /** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 탭과 라운드가 남는다 */
-  const setQuery = (name: string, value: string) => {
-    const next = new URLSearchParams(window.location.search);
-    next.set(name, value);
-    window.history.replaceState(null, "", `?${next}`);
-  };
+    if (isNavigating(window.location.href)) return;
+    // 렌더한 값은 방금 고른 탭보다 늦을 수 있어 지금 주소로 판단한다
+    const pin = queryToPin(
+      new URLSearchParams(window.location.search),
+      competition,
+    );
+    if (pin !== null) replaceAddress(`?${pin}`);
+  });
 
   return (
     <div>
@@ -112,14 +111,14 @@ function Season({
             : TABS
         }
         selected={tab}
-        onSelect={(key) => setQuery("tab", key)}
+        onSelect={(key) => setQuery({ tab: key })}
       >
         {tab === "standings" && <StandingsTab competition={competition} />}
         {tab === "schedule" && (
           <ScheduleTab
             competition={competition}
             week={week}
-            onWeek={(w) => setQuery("week", String(w))}
+            onWeek={(w) => setQuery({ week: w })}
           />
         )}
       </Tabs>

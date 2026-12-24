@@ -9,7 +9,12 @@ export function navigationStarted(from: string, to: string): void {
   leaving = new URL(to, from).href === from ? null : from;
 }
 
-/** 이동을 시작했고 주소(now)가 아직 출발할 때 그대로인가. 끝나면 주소가 바뀌므로 따로 해제하지 않는다 */
+/** 진행 중이던 이동이 취소됐다 */
+export function navigationCancelled(): void {
+  leaving = null;
+}
+
+/** 이동을 시작했고 주소(now)가 아직 출발할 때 그대로인가. 이동이 끝나면 주소가 바뀐다 */
 export function isNavigating(now: string): boolean {
   return leaving === now;
 }

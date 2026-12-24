@@ -8,6 +8,7 @@ import { useLiveMatches } from "@/hooks/useLiveMatches";
 import { fetchMatchDay } from "@/lib/api";
 import { dayHref, parseDay } from "@/lib/day";
 import { isNavigating } from "@/lib/navigation";
+import { replaceAddress } from "@/lib/query";
 import { applyPendingToMatches, applyToMatches } from "@/lib/schedule";
 import type { MatchDay } from "@/lib/types";
 import styles from "./page.module.css";
@@ -26,7 +27,7 @@ export default function HomePage() {
 
 /** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 날짜가 남는다 */
 function showDay(day: string) {
-  window.history.replaceState(null, "", dayHref(day));
+  replaceAddress(dayHref(day));
 }
 
 function Home() {
@@ -40,13 +41,14 @@ function Home() {
   });
 
   const opened = requested === null && loadedKey === "" ? data?.date : undefined;
+  // 이동이 취소되면 다음 렌더(늦어도 30초 뒤 재조회)에 적도록 매번 확인한다
   useEffect(() => {
     // 누른 이동이 진행 중이면 떠나는 화면이라 적지 않는다(적으면 이동이 취소된다)
     if (opened === undefined || isNavigating(window.location.href)) return;
     // 응답이 오는 사이에 고른 날짜를 덮지 않는다
     const query = new URLSearchParams(window.location.search);
     if (parseDay(query.get("date")) === null) showDay(opened);
-  }, [opened]);
+  });
 
   const selected = requested ?? data?.date;
   if (selected === undefined) {
