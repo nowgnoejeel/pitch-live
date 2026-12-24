@@ -200,3 +200,35 @@ export interface Standings {
   season_id: number;
   rows: StandingRow[];
 }
+
+/** 팀이나 선수가 참가한 시즌 */
+export interface SeasonRef {
+  competition_id: number;
+  competition_name: string;
+  season_id: number;
+  season_name: string;
+}
+
+/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다 */
+export interface SquadPlayer {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  jersey?: number;
+  appearances: number;
+  goals: number;
+  assists: number;
+}
+
+/** 팀 화면. matches와 squad는 selected 시즌의 것이다 */
+export interface TeamPage {
+  team_id: number;
+  team_name: string;
+  /** 첫 번째가 처음 열 시즌 */
+  seasons: SeasonRef[];
+  selected: SeasonRef;
+  /** 진행 중 전부, 다음 하나, 최근 다섯. 킥오프 순 */
+  matches: MatchRow[];
+  /** 등번호순 */
+  squad: SquadPlayer[];
+}

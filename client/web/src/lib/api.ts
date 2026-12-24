@@ -1,8 +1,10 @@
+import type { SeasonId } from "./links";
 import type {
   Competition,
   MatchDay,
   MatchDetail,
   SeasonMatches,
+  TeamPage,
 } from "./types";
 
 /**
@@ -61,20 +63,38 @@ export function fetchSeasonMatches(
   );
 }
 
-/** 없는 경기(404)는 null, 그 밖의 실패는 예외. */
-export async function fetchMatchDetail(
-  id: number,
-): Promise<MatchDetail | null> {
-  const res = await fetch(`${API_BASE_URL}/matches/${id}`, {
+/** 없으면(404) null, 그 밖의 실패는 예외 */
+async function getOrNull<T>(
+  path: string,
+  signal?: AbortSignal,
+): Promise<T | null> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     cache: "no-store",
+    signal,
   });
   if (res.status === 404) {
     return null;
   }
   if (!res.ok) {
-    throw new Error(`GET /matches/${id} 실패: ${res.status}`);
+    throw new Error(`GET ${path} 실패: ${res.status}`);
   }
-  return (await res.json()) as MatchDetail;
+  return (await res.json()) as T;
+}
+
+export function fetchMatchDetail(id: number): Promise<MatchDetail | null> {
+  return getOrNull(`/matches/${id}`);
+}
+
+/** season이 null이면 처음 열 시즌. 그 팀이 참가하지 않은 시즌도 null이다 */
+export function fetchTeam(
+  id: number,
+  season: SeasonId | null,
+  signal?: AbortSignal,
+): Promise<TeamPage | null> {
+  const query = season
+    ? `?competitionId=${season.competition_id}&seasonId=${season.season_id}`
+    : "";
+  return getOrNull(`/teams/${id}${query}`, signal);
 }
 
 export function listStreamUrl(): string {

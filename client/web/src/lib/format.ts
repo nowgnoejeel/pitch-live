@@ -75,6 +75,21 @@ export function kickoffDateKst(iso: string): string {
   return `${get("month")}월 ${get("day")}일 (${get("weekday")})`;
 }
 
+/** `5.15` (KST) */
+export function shortDateKst(iso: string): string {
+  const parts = KST_DATE.formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("month")}.${get("day")}`;
+}
+
+/** `5.15 (일)` (KST) */
+export function shortDayKst(iso: string): string {
+  const weekday = KST_DATE.formatToParts(new Date(iso)).find(
+    (p) => p.type === "weekday",
+  );
+  return `${shortDateKst(iso)} (${weekday?.value ?? ""})`;
+}
+
 export function scoreText(t: TeamScore, showPenalty: boolean): string {
   return showPenalty ? `${t.score} (${t.penalty_score})` : `${t.score}`;
 }

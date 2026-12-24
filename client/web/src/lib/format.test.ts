@@ -9,6 +9,8 @@ import {
   periodName,
   playerName,
   scorePair,
+  shortDateKst,
+  shortDayKst,
   scoreText,
   scorers,
   statusLabel,
@@ -245,4 +247,9 @@ describe("narrowScore", () => {
     expect(narrowScore(summary("PRE_MATCH", 1, [0, 0]), 10, 20)).toBeNull();
     expect(narrowScore(undefined, 10, 20)).toBeNull();
   });
+});
+
+test("shortDateKst와 shortDayKst는 KST 날짜를 짧게 쓴다", () => {
+  expect(shortDateKst("2016-05-14T17:30:00Z")).toBe("5.15");
+  expect(shortDayKst("2016-05-14T17:30:00Z")).toBe("5.15 (일)");
 });

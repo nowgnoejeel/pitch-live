@@ -148,3 +148,10 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 팀·선수 이름 링크. 평소에는 글자 그대로이고, 누를 수 있다는 것은 밑줄로 알린다 */
+.nameLink:hover,
+.nameLink:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
