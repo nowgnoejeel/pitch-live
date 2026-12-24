@@ -70,6 +70,12 @@ public class CompetitionRepository {
         return seasons("m.home_team_id = :id or m.away_team_id = :id", teamId, now);
     }
 
+    /** 선수가 명단에 든 시즌. 처음 열 시즌이 앞이다. */
+    public List<SeasonRef> seasonsOfPlayer(int playerId, Instant now) {
+        return seasons("exists (select 1 from match_player mp where mp.match_id = m.match_id and mp.player_id = :id)",
+                playerId, now);
+    }
+
     /** 이미 시작한 경기가 있는 시즌을 최근 것부터, 그 뒤에 아직 시작하지 않은 시즌을 이른 것부터. */
     private List<SeasonRef> seasons(String condition, int id, Instant now) {
         return jdbc.sql("""

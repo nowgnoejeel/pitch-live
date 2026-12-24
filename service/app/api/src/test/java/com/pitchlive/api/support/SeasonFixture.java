@@ -69,6 +69,14 @@ public class SeasonFixture {
                 .update();
     }
 
+    /** 출전하지 않고 경고만 받은 선수. */
+    public void bookedOnBench(int matchId, int teamId, int playerId) {
+        record(matchId, teamId, playerId, false, 0, 0, 0, 0);
+        jdbc.sql("""
+                update match_player_stats set appeared = false, yellow_cards = 1 where match_id = ? and player_id = ?
+                """).params(matchId, playerId).update();
+    }
+
     /** Redis 스냅샷. */
     public void feed(int id, MatchStatus status, int homeScore, int awayScore) {
         redis.opsForValue().set(FeedRedisKeys.match(id), snapshot(id, status, homeScore, awayScore));

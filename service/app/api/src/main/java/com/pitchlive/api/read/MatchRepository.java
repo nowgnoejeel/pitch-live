@@ -8,6 +8,7 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -81,6 +82,20 @@ public class MatchRepository {
                 .param("competitionId", season.competitionId())
                 .param("seasonId", season.seasonId())
                 .param("teamId", teamId)
+                .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
+                .list();
+    }
+
+    /** 순서는 정하지 않는다. */
+    public List<SavedMatch> findByIds(Collection<Integer> matchIds) {
+        if (matchIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """
+                        left join match_result r on r.match_id = m.match_id
+                        where m.match_id in (:ids)
+                        """)
+                .param("ids", matchIds)
                 .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
                 .list();
     }
