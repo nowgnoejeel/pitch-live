@@ -1,44 +1,51 @@
 package com.pitchlive.api.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.pitchlive.api.read.MatchInfo;
 import com.pitchlive.api.read.MatchRepository;
-import com.pitchlive.api.read.SavedMatch;
 import com.pitchlive.api.read.SnapshotReader;
-import com.pitchlive.common.feed.MatchStatus;
-import com.pitchlive.common.feed.MatchSummary;
-import java.time.OffsetDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/** 지금은 한국 시간으로 2026-12-26 00:30이고(UTC로는 25일), 경기는 어제와 모레에만 있다. */
 class MatchQueryServiceTests {
 
-    /** 두 조회 사이에 끝난 경기는 양쪽에 모두 나온다. 조회 순서가 반대면 양쪽에서 빠진다 (B-70). */
+    private static final Instant NOW = Instant.parse("2026-12-25T15:30:00Z");
+    private static final LocalDate YESTERDAY = LocalDate.of(2026, 12, 25);
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 26);
+    private static final LocalDate DEC_28 = LocalDate.of(2026, 12, 28);
+
+    private final MatchRepository matches = mock();
+    private final MatchQueryService service =
+            new MatchQueryService(matches, mock(SnapshotReader.class), Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void matchDays() {
+        when(matches.findMatchDays()).thenReturn(List.of(YESTERDAY, DEC_28));
+    }
+
     @Test
-    void matchFinishedBetweenQueriesAppearsOnce() {
-        var match = new MatchInfo(1, "A vs B", 10, "A", 20, "B", OffsetDateTime.parse("2022-11-20T16:00:00Z"),
-                null, null, "Played", null, null, null, null);
-        var summary = new MatchSummary(1, MatchStatus.FINISHED, 2, 90, 0, List.of());
-        MatchRepository matches = mock();
-        SnapshotReader snapshots = mock();
-        when(matches.findWithoutResult()).thenReturn(List.of(match));
-        when(matches.findRecentFinished(anyInt())).thenReturn(List.of(new SavedMatch(match, summary)));
-        when(snapshots.summaries(anyCollection())).thenReturn(Map.of(1, summary));
+    void opensTodayInKoreaEvenWithoutMatches() {
+        MatchDay day = service.day(null);
 
-        MatchList list = new MatchQueryService(matches, snapshots).list();
+        assertThat(day.date()).isEqualTo(TODAY);
+        assertThat(day.today()).isEqualTo(TODAY);
+        assertThat(day.previousDate()).isEqualTo(YESTERDAY);
+        assertThat(day.nextDate()).isEqualTo(DEC_28);
+    }
 
-        assertThat(list.finished()).containsExactly(new MatchRow(match, summary));
-        assertThat(list.live()).isEmpty();
-        assertThat(list.scheduled()).isEmpty();
-        var order = inOrder(matches);
-        order.verify(matches).findWithoutResult();
-        order.verify(matches).findRecentFinished(anyInt());
+    @Test
+    void givenDateIsUsedAsIs() {
+        MatchDay day = service.day(DEC_28);
+
+        assertThat(day.date()).isEqualTo(DEC_28);
+        assertThat(day.today()).isEqualTo(TODAY);
     }
 }

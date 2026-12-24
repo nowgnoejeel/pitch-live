@@ -5,7 +5,7 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵, 라리가·�
 중요 이벤트(골·카드·교체 등)는 **빠른 경로**로, 전체 이벤트는 **집계 경로**(Kafka Streams 통계)로 처리하고 웹 화면에 실시간으로 보여 줍니다.
 
 - 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
-- 화면: 경기 목록 스코어보드(LIVE·예정·종료), 대회(실시간 순위표·라운드별 일정), 탭형 상세(타임라인·통계·라인업)
+- 화면: 날짜별 경기 목록(대회별 묶음), 대회(실시간 순위표·라운드별 일정), 탭형 상세(타임라인·통계·라인업)
 - 전체 구조·결정 근거: [설계 문서](docs/superpowers/specs/2026-12-16-pitch-live-design.md), 작업 현황: [docs/status.md](docs/status.md)
 
 ## 구조
@@ -108,7 +108,7 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 |---|---|
 | **웹 화면** | https://localhost:8443 (HTTP/2, Caddy가 웹과 api를 한 주소로 묶음) |
 | 웹 화면 (인증서 경고 없음) | http://localhost:3000 — 한 브라우저에서 실시간 화면을 5개까지만 열 수 있음 |
-| api (REST·SSE) | http://localhost:8080 (`/matches`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, SSE는 각 `/stream`) |
+| api (REST·SSE) | http://localhost:8080 (`/matches?date=`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, SSE는 각 `/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
 

@@ -11,10 +11,14 @@ import com.pitchlive.common.feed.TeamScore;
 import com.pitchlive.common.stats.MatchStats;
 import com.pitchlive.common.stats.StatsRedisKeys;
 import com.pitchlive.common.stats.TeamStats;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -75,25 +79,54 @@ class MatchControllerTests extends ApiIntegrationTest {
         return new MatchSnapshot(id, version, summary, List.of(), List.of(), List.of(), 2, 5);
     }
 
+    /** 한국 날짜 2022-11-20의 경기: 끝난 경기, 진행 중, 예정. 1과 5는 앞뒤 날짜의 경기다. */
     @Test
-    void listGroupsAndSortsMatches() {
-        insert(1, "2022-11-20T10:00:00Z", "InPlay");
-        insert(2, "2022-11-20T12:00:00Z", "Scheduled");
-        insert(3, "2022-11-20T11:00:00Z", "Scheduled");
-        insert(4, "2022-11-20T09:00:00Z", "InPlay");
-        feed(1, 5, MatchStatus.LIVE);
-        feed(4, 9, MatchStatus.FINISHED);
+    void listsMatchesOfOneKoreanDay() {
+        insert(1, "2022-11-19T14:59:00Z", "Played");
+        insert(2, "2022-11-20T10:00:00Z", "InPlay");
+        insert(3, "2022-11-20T12:00:00Z", "Scheduled");
+        insert(4, "2022-11-19T15:00:00Z", "Played");
+        insert(5, "2022-11-25T10:00:00Z", "Scheduled");
+        feed(2, 5, MatchStatus.LIVE);
+        result(4);
 
-        assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson()
-                .extractingPath("$.live[0].match.match_id").isEqualTo(1);
-        assertThat(mvc.get().uri("/matches")).bodyJson()
-                .extractingPath("$.live[0].summary.status").isEqualTo("LIVE");
-        assertThat(mvc.get().uri("/matches")).bodyJson()
-                .extractingPath("$.scheduled[*].match.match_id").isEqualTo(List.of(3, 2));
-        assertThat(mvc.get().uri("/matches")).bodyJson()
-                .doesNotHavePath("$.scheduled[0].summary");
-        assertThat(mvc.get().uri("/matches")).bodyJson()
-                .extractingPath("$.finished[0].match.match_id").isEqualTo(4);
+        var body = assertThat(mvc.get().uri("/matches?date=2022-11-20")).hasStatusOk().bodyJson();
+        body.extractingPath("$.matches[*].match.match_id").isEqualTo(List.of(4, 2, 3));
+        body.extractingPath("$.matches[0].summary.status").isEqualTo("FINISHED");
+        body.extractingPath("$.matches[0].summary.teams[0].score").isEqualTo(1);
+        body.extractingPath("$.matches[1].summary.status").isEqualTo("LIVE");
+        body.doesNotHavePath("$.matches[2].summary");
+        body.extractingPath("$.date").isEqualTo("2022-11-20");
+        body.extractingPath("$.previous_date").isEqualTo("2022-11-19");
+        body.extractingPath("$.next_date").isEqualTo("2022-11-25");
+        body.extractingPath("$.match_dates").isEqualTo(List.of("2022-11-19", "2022-11-20"));
+    }
+
+    @Test
+    void dayWithoutMatchesIsEmpty() {
+        insert(1, "2022-11-20T10:00:00Z", "Scheduled");
+
+        var body = assertThat(mvc.get().uri("/matches?date=2022-11-10")).hasStatusOk().bodyJson();
+        body.extractingPath("$.matches").isEqualTo(List.of());
+        body.extractingPath("$.match_dates").isEqualTo(List.of());
+        body.doesNotHavePath("$.previous_date");
+        body.extractingPath("$.next_date").isEqualTo("2022-11-20");
+    }
+
+    @Test
+    void opensTodayWithoutDate() {
+        insert(1, "2022-11-20T10:00:00Z", "Scheduled");
+
+        var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
+        body.extractingPath("$.date").isEqualTo(LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
+        body.extractingPath("$.matches").isEqualTo(List.of());
+        body.extractingPath("$.previous_date").isEqualTo("2022-11-20");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "2026-02-31", "+999999999-12-31", "-0001-01-01"})
+    void invalidDateIs400(String date) {
+        assertThat(mvc.get().uri("/matches?date={date}", date)).hasStatus(400);
     }
 
     @Test
@@ -121,82 +154,19 @@ class MatchControllerTests extends ApiIntegrationTest {
     }
 
     @Test
-    void listSortsLiveAscendingAndFinishedDescending() {
-        insert(1, "2022-11-20T10:00:00Z", "InPlay");
-        insert(5, "2022-11-20T08:00:00Z", "InPlay");
-        insert(4, "2022-11-20T09:00:00Z", "Played");
-        insert(6, "2022-11-20T11:00:00Z", "Played");
-        feed(1, 5, MatchStatus.LIVE);
-        feed(5, 3, MatchStatus.BREAK);
-        feed(4, 9, MatchStatus.FINISHED);
-        feed(6, 9, MatchStatus.FINISHED);
-
-        assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson()
-                .extractingPath("$.live[*].match.match_id").isEqualTo(List.of(5, 1));
-        assertThat(mvc.get().uri("/matches")).bodyJson()
-                .extractingPath("$.finished[*].match.match_id").isEqualTo(List.of(6, 4));
-    }
-
-    /** 예정은 가까운 10경기, 종료는 최근 10경기, LIVE는 전부. */
-    @Test
-    void listLimitsScheduledAndFinished() {
-        for (int i = 1; i <= 12; i++) {
-            insert(i, "2022-12-%02dT10:00:00Z".formatted(i), "Scheduled");
-            insert(12 + i, "2022-11-%02dT10:00:00Z".formatted(i), "Played");
-            result(12 + i);
-        }
-        for (int i = 1; i <= 11; i++) {
-            insert(24 + i, "2022-11-20T%02d:00:00Z".formatted(i), "InPlay");
-            feed(24 + i, 5, MatchStatus.LIVE);
-        }
-
-        var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
-        body.extractingPath("$.scheduled[*].match.match_id").isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
-        body.extractingPath("$.finished[*].match.match_id")
-                .isEqualTo(List.of(24, 23, 22, 21, 20, 19, 18, 17, 16, 15));
-        body.extractingPath("$.live[*].match.match_id")
-                .isEqualTo(List.of(25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35));
-    }
-
-    /** 종료를 Redis에 먼저 쓰고 결과 행은 그 뒤에 저장한다. 그 사이에도 종료 구역에 한 번만 나온다. */
-    @Test
-    void finishedWithoutResultRowIsListed() {
-        insert(1, "2022-11-20T10:00:00Z", "Played");
-        feed(1, 9, MatchStatus.FINISHED);
-        insert(2, "2022-11-20T09:00:00Z", "Played");
-        feed(2, 9, MatchStatus.FINISHED);
-        result(2);
-
-        var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
-        body.extractingPath("$.finished[*].match.match_id").isEqualTo(List.of(1, 2));
-        body.extractingPath("$.live").isEqualTo(List.of());
-        body.extractingPath("$.scheduled").isEqualTo(List.of());
-    }
-
-    @Test
-    void finishedSummaryComesFromDatabase() {
-        insert(1, "2022-11-20T10:00:00Z", "Played");
-        result(1);
-
-        var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
-        body.extractingPath("$.finished[0].summary.status").isEqualTo("FINISHED");
-        body.extractingPath("$.finished[0].summary.teams[0].score").isEqualTo(1);
-    }
-
-    @Test
     void competitionNameIsIncluded() {
         insert(1, "2022-11-20T10:00:00Z", "Scheduled");
         insert(2, "2022-11-20T11:00:00Z", "Scheduled");
         jdbc.sql("update match set competition_id = 2, season_id = 27, match_week = 5 where match_id = 1").update();
         jdbc.sql("update match set competition_id = 999, season_id = 1 where match_id = 2").update();
 
-        var body = assertThat(mvc.get().uri("/matches")).hasStatusOk().bodyJson();
-        body.extractingPath("$.scheduled[0].match.competition_name").isEqualTo("Premier League");
-        body.extractingPath("$.scheduled[0].match.competition_id").isEqualTo(2);
-        body.extractingPath("$.scheduled[0].match.season_id").isEqualTo(27);
-        body.extractingPath("$.scheduled[0].match.match_week").isEqualTo(5);
-        body.extractingPath("$.scheduled[1].match.match_id").isEqualTo(2);
-        body.doesNotHavePath("$.scheduled[1].match.competition_name");
+        var body = assertThat(mvc.get().uri("/matches?date=2022-11-20")).hasStatusOk().bodyJson();
+        body.extractingPath("$.matches[0].match.competition_name").isEqualTo("Premier League");
+        body.extractingPath("$.matches[0].match.competition_id").isEqualTo(2);
+        body.extractingPath("$.matches[0].match.season_id").isEqualTo(27);
+        body.extractingPath("$.matches[0].match.match_week").isEqualTo(5);
+        body.extractingPath("$.matches[1].match.match_id").isEqualTo(2);
+        body.doesNotHavePath("$.matches[1].match.competition_name");
         assertThat(mvc.get().uri("/matches/1")).bodyJson()
                 .extractingPath("$.match.competition_name").isEqualTo("Premier League");
     }

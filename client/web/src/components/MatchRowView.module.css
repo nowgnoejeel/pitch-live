@@ -1,13 +1,15 @@
 .row {
   display: grid;
   /* 점수 칸은 내용(승부차기 `3 (4) - 3 (2)`)만큼 넓히고, 팀 이름이 줄어든다 */
-  /* 상태 칸만큼 왼쪽도 비워 점수를 줄의 가운데에 둔다 */
+  /* 경기 시간 칸만큼 왼쪽도 비워 점수를 줄의 가운데에 둔다 */
   grid-template-columns:
     96px minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr)
     96px;
   align-items: center;
   gap: 8px;
-  padding: 14px 16px;
+  /* 홈의 카드는 더 높은 줄을 쓴다. 이름이 두 줄이어도 높이가 같도록 여백은 작게 둔다 */
+  min-height: var(--row-height, 53px);
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
   transition: background 0.15s;
 }
@@ -32,10 +34,6 @@
   text-align: right;
 }
 
-.away {
-  text-align: left;
-}
-
 .score {
   text-align: center;
   font-size: 17px;
@@ -43,10 +41,13 @@
   white-space: nowrap;
 }
 
-.vs {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
+.kickoff {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.narrow {
+  display: none;
 }
 
 .status {
@@ -56,67 +57,55 @@
   white-space: nowrap;
 }
 
-.statusLive {
+.live {
   color: var(--accent);
   font-weight: 700;
 }
 
-.statusDone {
-  color: var(--muted);
-}
-
-.kickoff {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.25;
-}
-
-.kickoffTime {
-  color: var(--text);
-  font-weight: 600;
-  font-size: 13px;
-}
-
-/* 홈: 진행 중·종료 행도 날짜와 시각이 두 줄인 예정 행과 높이를 맞춘다 */
-@media (min-width: 641px) {
-  .dated {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-height: 32px;
-  }
-}
-
 @media (max-width: 640px) {
-  /* 양쪽을 비우면 이름이 좁아지므로 상태를 점수 아래로 내려 가운데를 맞춘다 */
   .row {
-    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr);
-    gap: 2px 8px;
-    padding: 12px 8px;
-    font-size: 13px;
-  }
-
-  .home {
-    grid-column: auto;
-  }
-
-  .status {
-    grid-column: 1 / -1;
-    text-align: center;
-  }
-
-  .kickoff {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 6px;
-  }
-
-  .score {
-    font-size: 15px;
+    grid-template-columns:
+      28px minmax(0, 1fr) minmax(48px, auto) minmax(0, 1fr)
+      28px;
+    gap: 4px;
+    min-height: 50px;
+    padding: 8px 6px;
   }
 
   .team {
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .score {
+    font-size: 13px;
+    line-height: 16px;
+  }
+
+  .kickoff {
     font-size: 12px;
+  }
+
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: inline-block;
+  }
+
+  .shootout {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  /* `하프타임`은 두 글자씩, `45+2'`는 + 앞에서 두 줄이 된다 */
+  .status {
+    text-align: center;
+    font-size: 10px;
+    line-height: 12px;
+    white-space: normal;
   }
 }

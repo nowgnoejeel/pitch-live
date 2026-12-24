@@ -23,3 +23,9 @@
   height: 18px;
   width: auto;
 }
+
+@media (max-width: 640px) {
+  .footer {
+    font-size: 11px;
+  }
+}

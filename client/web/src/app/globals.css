@@ -113,6 +113,16 @@ button {
   }
 }
 
+@media (max-width: 640px) {
+  .brand {
+    font-size: 16px;
+  }
+
+  .brandSub {
+    font-size: 11px;
+  }
+}
+
 /* 시즌·라운드 드롭다운 */
 .select {
   background: var(--surface-2);

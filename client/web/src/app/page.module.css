@@ -1,0 +1,11 @@
+.notice {
+  margin: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* 날짜를 바꾼 뒤 새 목록이 올 때까지 이전 목록이다 */
+.waiting {
+  opacity: 0.45;
+  pointer-events: none;
+}

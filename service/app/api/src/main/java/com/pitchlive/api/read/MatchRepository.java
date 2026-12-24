@@ -5,6 +5,7 @@ import com.pitchlive.common.feed.MatchSummary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -36,23 +37,20 @@ public class MatchRepository {
         this.mapper = mapper;
     }
 
-    /** 결과가 아직 저장되지 않은 경기: 예정, 진행 중, 방금 끝난 경기. */
-    public List<MatchInfo> findWithoutResult() {
-        return jdbc.sql("select " + COLUMNS + FROM
-                        + "where not exists (select 1 from match_result r where r.match_id = m.match_id)")
-                .query((rs, n) -> map(rs)).list();
+    /** 경기가 있는 한국 날짜, 오름차순. */
+    public List<LocalDate> findMatchDays() {
+        return jdbc.sql("select distinct (kickoff_at at time zone 'Asia/Seoul')::date as day from match order by day")
+                .query((rs, n) -> rs.getObject("day", LocalDate.class)).list();
     }
 
-    /** 결과가 저장된 경기를 최근 것부터. 스냅샷은 크므로 경기를 고른 뒤에 요약만 꺼낸다. */
-    public List<SavedMatch> findRecentFinished(int limit) {
-        return jdbc.sql("with recent as materialized (select " + COLUMNS + FROM + """
-                        where exists (select 1 from match_result r where r.match_id = m.match_id)
-                        order by m.kickoff_at desc, m.match_id desc limit ?)
-                        select recent.*, (r.snapshot -> 'summary')::text as summary
-                        from recent join match_result r on r.match_id = recent.match_id
-                        order by recent.kickoff_at desc, recent.match_id desc
+    /** from 이상 to 미만에 시작하는 경기를 킥오프 순으로. 결과 유무를 한 문장으로 읽어 경기가 빠지거나 겹치지 않는다. */
+    public List<SavedMatch> findByKickoff(OffsetDateTime from, OffsetDateTime to) {
+        return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """
+                        left join match_result r on r.match_id = m.match_id
+                        where m.kickoff_at >= ? and m.kickoff_at < ?
+                        order by m.kickoff_at, m.match_id
                         """)
-                .param(limit)
+                .params(from, to)
                 .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
                 .list();
     }
