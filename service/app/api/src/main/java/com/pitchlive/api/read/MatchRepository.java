@@ -8,6 +8,7 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -66,6 +67,35 @@ public class MatchRepository {
                 .param("competitionId", season.competitionId())
                 .param("seasonId", season.seasonId())
                 .param("week", week, Types.INTEGER)
+                .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
+                .list();
+    }
+
+    /** 시즌에서 한 팀의 경기를 킥오프 순으로. 결과 유무를 한 문장으로 읽는다. */
+    public List<SavedMatch> findSeasonOfTeam(SeasonKey season, int teamId) {
+        return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """
+                        left join match_result r on r.match_id = m.match_id
+                        where m.competition_id = :competitionId and m.season_id = :seasonId
+                          and (m.home_team_id = :teamId or m.away_team_id = :teamId)
+                        order by m.kickoff_at, m.match_id
+                        """)
+                .param("competitionId", season.competitionId())
+                .param("seasonId", season.seasonId())
+                .param("teamId", teamId)
+                .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
+                .list();
+    }
+
+    /** 순서는 정하지 않는다. */
+    public List<SavedMatch> findByIds(Collection<Integer> matchIds) {
+        if (matchIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select " + COLUMNS + ", (r.snapshot -> 'summary')::text as summary " + FROM + """
+                        left join match_result r on r.match_id = m.match_id
+                        where m.match_id in (:ids)
+                        """)
+                .param("ids", matchIds)
                 .query((rs, n) -> new SavedMatch(map(rs), summary(rs)))
                 .list();
     }

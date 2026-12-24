@@ -29,7 +29,34 @@ public class SeasonFixture {
         jdbc.sql("delete from match_result_team").update();
         jdbc.sql("delete from match_result").update();
         jdbc.sql("delete from match_stats").update();
-        jdbc.sql("delete from match").update();
+        for (String table : List.of("match_player_stats", "match_player", "player", "team", "match")) {
+            jdbc.sql("delete from " + table).update();
+        }
+    }
+
+    public void team(int id) {
+        jdbc.sql("insert into team values (?, ?)").params(id, "T" + id).update();
+    }
+
+    public void player(int id, String name, String nickname) {
+        jdbc.sql("insert into player values (?, ?, ?, now(), 1)").params(id, name, nickname).update();
+    }
+
+    /** 경기 명단에 든 선수. */
+    public void squad(int matchId, int teamId, int playerId, Integer jersey) {
+        jdbc.sql("insert into match_player (match_id, player_id, team_id, jersey) values (?, ?, ?, ?)")
+                .params(matchId, playerId, teamId, jersey).update();
+    }
+
+    /** 출전한 선수의 경기 기록. */
+    public void record(int matchId, int teamId, int playerId, boolean starter, int minutes, int goals, int assists,
+            double xg) {
+        jdbc.sql("""
+                insert into match_player_stats (match_id, player_id, team_id, starter, appeared, minutes, goals,
+                    penalty_goals, assists, shots, shots_on_target, xg, yellow_cards, red_cards)
+                values (?, ?, ?, ?, true, ?, ?, 0, ?, 0, 0, ?, 0, 0)
+                """)
+                .params(matchId, playerId, teamId, starter, minutes, goals, assists, xg).update();
     }
 
     public void match(int competitionId, int seasonId, int week, int id, String kickoff, int home, int away) {
@@ -40,6 +67,14 @@ public class SeasonFixture {
                 """)
                 .params(id, competitionId, seasonId, week, "M" + id, home, "T" + home, away, "T" + away, kickoff)
                 .update();
+    }
+
+    /** 출전하지 않고 경고만 받은 선수. */
+    public void bookedOnBench(int matchId, int teamId, int playerId) {
+        record(matchId, teamId, playerId, false, 0, 0, 0, 0);
+        jdbc.sql("""
+                update match_player_stats set appeared = false, yellow_cards = 1 where match_id = ? and player_id = ?
+                """).params(matchId, playerId).update();
     }
 
     /** Redis 스냅샷. */
