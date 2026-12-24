@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Flash } from "@/components/Flash";
 import {
   kickoffKst,
@@ -14,12 +15,24 @@ import styles from "./MatchRowView.module.css";
 /**
  * 목록 한 줄: 홈 팀 · 점수 · 원정 팀 · 경기 시간. 클릭하면 상세로 간다.
  * 킥오프 전에는 점수 자리에 시각을 쓰고 경기 시간 칸은 비운다. 날짜는 목록을 쓰는 화면이 보여준다.
+ * lead는 왼쪽 빈칸에, trail은 경기 시간 대신 보여준다(팀 화면의 날짜와 승·무·패).
  */
-export function MatchRowView({ row }: { row: MatchRow }) {
+export function MatchRowView({
+  row,
+  lead,
+  trail,
+}: {
+  row: MatchRow;
+  lead?: ReactNode;
+  trail?: ReactNode;
+}) {
   const { match, summary } = row;
   const live = summary?.status === "LIVE" || summary?.status === "BREAK";
   return (
     <Link href={`/matches/${match.match_id}`} className={styles.row}>
+      {lead !== undefined && (
+        <span className={`${styles.lead} tabular`}>{lead}</span>
+      )}
       <span className={`${styles.team} ${styles.home}`}>
         {match.home_team_name}
       </span>
@@ -32,7 +45,7 @@ export function MatchRowView({ row }: { row: MatchRow }) {
       <span
         className={`${styles.status} ${live ? styles.live : ""} tabular`}
       >
-        <Status row={row} />
+        {trail ?? <Status row={row} />}
       </span>
     </Link>
   );

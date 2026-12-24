@@ -61,7 +61,12 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
     - 일정: 라운드 이동, 점수 갱신, 라운드가 끝나도 보던 라운드 유지. 월드컵은 일정 탭만 있고, 경기를 등록한 뒤에도 라운드 선택 없이 전체가 날짜별로 보임
     - 860px 이하에서는 왼쪽 대회 목록 대신 아래쪽 네비게이션(경기/대회)이 보이고, 화면 끝의 내용을 가리지 않음
     - 390px에서 팀 이름과 날짜가 잘리지 않고 가로로 넘치지 않음
-11. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
+11. 팀·선수 화면(`demo.sh 20 pl`로 재생할 때)
+    - 1라운드 팀의 페이지를 킥오프 전부터 열어 둔다: 새로고침 없이 다음 경기 → 진행 중 → 최근 5경기로 옮겨지고 점수가 상세와 같음. 끝난 뒤 30초 안에 2라운드 경기가 다음 경기로 나오고 선수단의 출전·득점이 바뀜
+    - 순위표 → 팀 → 선수 → 뒤로 두 번이면 순위표. 라인업과 타임라인의 이름도 선수 화면으로 감
+    - 두 팀에서 뛴 선수(라리가 `/players/6391`)는 합계 아래에 팀별 줄이 나옴. 390px에서 넘치지 않음
+    - 모두 끝난 뒤 정답 대조: `infra/hudl/event-converter`에서 `python3 pages_oracle.py --season 2/27 --week 1`과 `--season 11/27`
+12. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
 
 ## 5. 지연 측정 (선택)
 

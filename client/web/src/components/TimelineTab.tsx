@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { PlayerLink } from "@/components/PlayerLink";
 import { minuteLabel, timelineText } from "@/lib/format";
+import { seasonOf } from "@/lib/links";
 import type { LineupPlayer, MatchInfo, TimelineEntry } from "@/lib/types";
 import styles from "./TimelineTab.module.css";
 
@@ -27,12 +29,25 @@ export function TimelineTab({
   }
 
   // 원본(시간순)은 그대로 두고 복사본만 뒤집는다
+  const season = seasonOf(match);
   const newestFirst = [...timeline].reverse();
 
   return (
     <ol className={styles.list}>
       {newestFirst.map((e) => {
-        const { icon, text } = timelineText(e, players);
+        const { icon, parts } = timelineText(e, players);
+        const text = parts.map((p, i) =>
+          p.playerId === undefined ? (
+            p.text
+          ) : (
+            <PlayerLink
+              key={i}
+              id={p.playerId}
+              players={players}
+              season={season}
+            />
+          ),
+        );
         const fresh = !initialIds.has(e.event_id);
         if (e.kind === "PERIOD_START" || e.kind === "PERIOD_END") {
           return (

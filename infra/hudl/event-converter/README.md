@@ -36,6 +36,13 @@ python3 stats_oracle.py --out DIR  # 다른 폴더(raw 캐시도 그 안에서 �
 
 `verify_season.py`는 본 서비스 DB에서 뽑은 한 시즌의 결과를 정답과 대조합니다. 직접 부르지 않고 `infra/docker/prepare-baseline.sh`가 씁니다.
 
+`pages_oracle.py`는 팀·선수 조회(`GET /teams/{id}`, `/players/{id}`)의 명단, 합계, 팀별 기록, 최근 5경기를 원본에서 따로 계산한 값과 대조합니다. 정답 파일을 먼저 만들어야 합니다.
+
+```bash
+python3 pages_oracle.py --season 11/27           # 끝난 시즌 전체 (api localhost:8080)
+python3 pages_oracle.py --season 2/27 --week 1   # 프리미어리그 1라운드를 재생한 뒤
+```
+
 ## 출력 (`infra/hudl/event`, git 제외)
 | 파일 | 내용 |
 |---|---|

@@ -4,6 +4,8 @@ import com.pitchlive.api.competition.Competition.Format;
 import com.pitchlive.api.competition.Competition.Tiebreak;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -60,6 +62,38 @@ public class CompetitionRepository {
                         rs.getBoolean("finished"),
                         rs.getInt("home_score"),
                         rs.getInt("away_score")))
+                .list();
+    }
+
+    /** 팀이 참가한 시즌. 처음 열 시즌이 앞이다. */
+    public List<SeasonRef> seasonsOfTeam(int teamId, Instant now) {
+        return seasons("m.home_team_id = :id or m.away_team_id = :id", teamId, now);
+    }
+
+    /** 선수가 명단에 든 시즌. 처음 열 시즌이 앞이다. */
+    public List<SeasonRef> seasonsOfPlayer(int playerId, Instant now) {
+        return seasons("exists (select 1 from match_player mp where mp.match_id = m.match_id and mp.player_id = :id)",
+                playerId, now);
+    }
+
+    /** 이미 시작한 경기가 있는 시즌을 최근 것부터, 그 뒤에 아직 시작하지 않은 시즌을 이른 것부터. */
+    private List<SeasonRef> seasons(String condition, int id, Instant now) {
+        return jdbc.sql("""
+                select c.competition_id, c.competition_name, c.season_id, c.season_name
+                from match m
+                join competition_season c on c.competition_id = m.competition_id and c.season_id = m.season_id
+                where (%s)
+                group by c.competition_id, c.season_id
+                order by max(m.kickoff_at) filter (where m.kickoff_at <= :now) desc nulls last,
+                         min(m.kickoff_at), c.competition_id, c.season_id
+                """.formatted(condition))
+                .param("id", id)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .query((rs, n) -> new SeasonRef(
+                        rs.getInt("competition_id"),
+                        rs.getString("competition_name"),
+                        rs.getInt("season_id"),
+                        rs.getString("season_name")))
                 .list();
     }
 

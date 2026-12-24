@@ -1,0 +1,38 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead th {
+  padding: 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.table tbody :is(th, td) {
+  padding: 9px 4px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.table :is(thead, tbody) .name {
+  width: 60%;
+  text-align: left;
+}
+
+.table tbody .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.jersey {
+  color: var(--muted);
+}
+
+.empty {
+  margin: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}

@@ -75,6 +75,21 @@ export function kickoffDateKst(iso: string): string {
   return `${get("month")}월 ${get("day")}일 (${get("weekday")})`;
 }
 
+/** `5.15` (KST) */
+export function shortDateKst(iso: string): string {
+  const parts = KST_DATE.formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("month")}.${get("day")}`;
+}
+
+/** `5.15 (일)` (KST) */
+export function shortDayKst(iso: string): string {
+  const weekday = KST_DATE.formatToParts(new Date(iso)).find(
+    (p) => p.type === "weekday",
+  );
+  return `${shortDateKst(iso)} (${weekday?.value ?? ""})`;
+}
+
 export function scoreText(t: TeamScore, showPenalty: boolean): string {
   return showPenalty ? `${t.score} (${t.penalty_score})` : `${t.score}`;
 }
@@ -169,36 +184,49 @@ export function playerName(
   return p.player_nickname || p.player_name;
 }
 
+/** 타임라인 문구의 한 조각. playerId가 있으면 선수 이름이다 */
+export interface TextPart {
+  text: string;
+  playerId?: number;
+}
+
+/** 조각을 이으면 문구가 된다. 명단에 없는 선수에는 playerId를 붙이지 않는다 */
 export function timelineText(
   e: TimelineEntry,
   players: LineupPlayer[],
-): { icon: string; text: string } {
-  const name = playerName(players, e.player_id);
+): { icon: string; parts: TextPart[] } {
+  const part = (id: number | undefined): TextPart => {
+    const text = playerName(players, id);
+    return players.some((p) => p.player_id === id)
+      ? { text, playerId: id }
+      : { text };
+  };
+  const name = part(e.player_id);
   switch (e.kind) {
     case "GOAL":
-      return { icon: "⚽", text: e.penalty ? `${name} (PK)` : name };
+      return { icon: "⚽", parts: e.penalty ? [name, { text: " (PK)" }] : [name] };
     case "OWN_GOAL":
-      return { icon: "⚽", text: `${name} (자책골)` };
+      return { icon: "⚽", parts: [name, { text: " (자책골)" }] };
     case "SHOOTOUT_KICK":
       return e.scored
-        ? { icon: "⚽", text: `${name} 성공` }
-        : { icon: "❌", text: `${name} 실패` };
+        ? { icon: "⚽", parts: [name, { text: " 성공" }] }
+        : { icon: "❌", parts: [name, { text: " 실패" }] };
     case "YELLOW_CARD":
-      return { icon: "🟨", text: name };
+      return { icon: "🟨", parts: [name] };
     case "SECOND_YELLOW":
-      return { icon: "🟨🟥", text: name };
+      return { icon: "🟨🟥", parts: [name] };
     case "RED_CARD":
-      return { icon: "🟥", text: name };
+      return { icon: "🟥", parts: [name] };
     case "SUBSTITUTION":
       // player_id = 나간 선수, related_player_id = 들어온 선수
       return {
         icon: "🔁",
-        text: `${playerName(players, e.related_player_id)} ↔ ${name}`,
+        parts: [part(e.related_player_id), { text: " ↔ " }, name],
       };
     case "PERIOD_START":
-      return { icon: "⏱", text: `${periodName(e.period)} 시작` };
+      return { icon: "⏱", parts: [{ text: `${periodName(e.period)} 시작` }] };
     case "PERIOD_END":
-      return { icon: "⏱", text: `${periodName(e.period)} 종료` };
+      return { icon: "⏱", parts: [{ text: `${periodName(e.period)} 종료` }] };
   }
 }
 

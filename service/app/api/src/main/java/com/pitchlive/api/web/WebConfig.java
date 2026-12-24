@@ -17,7 +17,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        for (String path : new String[] {"/matches/**", "/competitions/**"}) {
+        for (String path : new String[] {"/matches/**", "/competitions/**", "/teams/**", "/players/**"}) {
             registry.addMapping(path)
                     .allowedOrigins(props.web().allowedOrigins().toArray(String[]::new))
                     .allowedMethods("GET");

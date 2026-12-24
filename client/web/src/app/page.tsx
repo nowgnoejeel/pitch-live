@@ -33,7 +33,7 @@ function Home() {
   const requested = parseDay(useSearchParams().get("date"));
   const { data, loadedKey, failed } = useLiveMatches<MatchDay>({
     loadKey: requested ?? "",
-    load: () => fetchMatchDay(requested),
+    load: (signal) => fetchMatchDay(requested, signal),
     apply: applyToMatches,
     applyPending: applyPendingToMatches,
   });

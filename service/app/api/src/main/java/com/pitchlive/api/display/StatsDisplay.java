@@ -16,9 +16,12 @@ public final class StatsDisplay {
         return new MatchStats(s.matchId(), s.version(), s.finished(), teams, s.eventCreatedAt());
     }
 
+    public static double xg(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
     private static TeamStats round(TeamStats t) {
-        double xg = BigDecimal.valueOf(t.xg()).setScale(2, RoundingMode.HALF_UP).doubleValue();
-        return new TeamStats(t.teamId(), t.possession(), xg, t.shots(), t.shotsOnTarget(), t.passes(),
+        return new TeamStats(t.teamId(), t.possession(), xg(t.xg()), t.shots(), t.shotsOnTarget(), t.passes(),
                 t.passesCompleted(), t.passAccuracy(), t.corners(), t.fouls(), t.offsides(), t.yellowCards(),
                 t.redCards());
     }
