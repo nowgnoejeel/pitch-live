@@ -143,10 +143,16 @@ export interface MatchRow {
   summary?: MatchSummary;
 }
 
-export interface MatchList {
-  live: MatchRow[];
-  scheduled: MatchRow[];
-  finished: MatchRow[];
+/** 한국 날짜 하나의 경기(킥오프 순). 날짜는 "YYYY-MM-DD" */
+export interface MatchDay {
+  date: string;
+  today: string;
+  /** 경기가 있는 이전·다음 날짜. 없으면 생략된다 */
+  previous_date?: string;
+  next_date?: string;
+  /** date와 앞뒤 이틀 중 경기가 있는 날 */
+  match_dates: string[];
+  matches: MatchRow[];
 }
 
 export interface MatchDetail {

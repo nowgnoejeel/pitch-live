@@ -4,8 +4,8 @@ import { MatchRowView } from "@/components/MatchRowView";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
 import { fetchSeasonMatches } from "@/lib/api";
 import {
-  applyPendingToSeason,
-  applyToSeason,
+  applyPendingToMatches,
+  applyToMatches,
   groupByDate,
 } from "@/lib/schedule";
 import type { Competition } from "@/lib/types";
@@ -79,15 +79,15 @@ function Matches({
   week: number | undefined;
 }) {
   const { data, failed } = useLiveMatches({
+    loadKey: String(week ?? "all"),
     load: () =>
       fetchSeasonMatches(
         competition.competition_id,
         competition.season_id,
         week,
       ),
-    apply: applyToSeason,
-    applyPending: applyPendingToSeason,
-    reloadUnknown: false,
+    apply: applyToMatches,
+    applyPending: applyPendingToMatches,
   });
 
   if (!data || data.matches.length === 0) {

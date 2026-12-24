@@ -1,27 +1,76 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { DateBar } from "@/components/DateBar";
 import { MatchListView } from "@/components/MatchListView";
-import styles from "@/components/MatchListView.module.css";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
-import { fetchMatchList } from "@/lib/api";
-import { applyPendingSummary, applySummary } from "@/lib/listState";
+import { fetchMatchDay } from "@/lib/api";
+import { dayHref, parseDay } from "@/lib/day";
+import { applyPendingToMatches, applyToMatches } from "@/lib/schedule";
+import type { MatchDay } from "@/lib/types";
+import styles from "./page.module.css";
 
-export default function MatchListPage() {
-  const { data: list, failed } = useLiveMatches({
-    load: fetchMatchList,
-    apply: applySummary,
-    applyPending: applyPendingSummary,
-    reloadUnknown: true,
+const LOADING = "불러오는 중…";
+const FAILED = "경기 목록을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
+
+export default function HomePage() {
+  // 주소의 날짜는 브라우저에서만 알 수 있어, 정적 페이지에는 이 문구가 들어간다
+  return (
+    <Suspense fallback={<p className={styles.notice}>{LOADING}</p>}>
+      <Home />
+    </Suspense>
+  );
+}
+
+/** 뒤로 가기는 앞 화면으로 가고, 다시 돌아오면 보던 날짜가 남는다 */
+function showDay(day: string) {
+  window.history.replaceState(null, "", dayHref(day));
+}
+
+function Home() {
+  // 주소에 날짜가 없으면 처음 열 날짜를 api가 고른다
+  const requested = parseDay(useSearchParams().get("date"));
+  const { data, loadedKey, failed } = useLiveMatches<MatchDay>({
+    loadKey: requested ?? "",
+    load: () => fetchMatchDay(requested),
+    apply: applyToMatches,
+    applyPending: applyPendingToMatches,
   });
 
-  if (!list) {
-    return (
-      <p className={styles.notice}>
-        {failed
-          ? "경기 목록을 불러오지 못했습니다. 잠시 후 다시 시도합니다."
-          : "불러오는 중…"}
-      </p>
-    );
+  const opened = requested === null && loadedKey === "" ? data?.date : undefined;
+  useEffect(() => {
+    if (opened !== undefined) showDay(opened);
+  }, [opened]);
+
+  const selected = requested ?? data?.date;
+  if (selected === undefined) {
+    return <p className={styles.notice}>{failed ? FAILED : LOADING}</p>;
   }
-  return <MatchListView list={list} />;
+  // 고른 날짜의 응답을 아직 받지 못했다
+  const waiting = requested === null ? loadedKey !== "" : data?.date !== requested;
+  return (
+    <div>
+      <DateBar selected={selected} info={data} onSelect={showDay} />
+      {data === null || (waiting && failed) ? (
+        <p className={styles.notice}>{failed ? FAILED : LOADING}</p>
+      ) : (
+        <div className={waiting ? styles.waiting : undefined} aria-busy={waiting}>
+          <Matches day={data} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Matches({ day }: { day: MatchDay }) {
+  if (day.matches.length > 0) return <MatchListView matches={day.matches} />;
+  const none = !day.previous_date && !day.next_date;
+  return (
+    <p className={styles.notice}>
+      {none
+        ? "표시할 경기가 없습니다. 콘솔에서 경기를 등록하면 여기에 나타납니다."
+        : "경기가 없습니다."}
+    </p>
+  );
 }

@@ -1,0 +1,112 @@
+/* 경기 카드와 구분되도록 상자 없이 배경 위에 둔다 */
+.bar {
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.month {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: 32px repeat(5, minmax(0, 1fr)) 32px;
+  gap: 2px;
+}
+
+.step,
+.day {
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.step {
+  color: var(--muted);
+  font-size: 22px;
+}
+
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 0 11px;
+}
+
+.day:hover .text,
+.step:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.label {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.text {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+  white-space: nowrap;
+}
+
+.empty .label,
+.empty .text {
+  color: #59606b;
+  font-weight: 500;
+}
+
+.today .label {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.on {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.on .text {
+  font-size: 19px;
+}
+
+@media (max-width: 640px) {
+  .month {
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+
+  .days {
+    grid-template-columns: 28px repeat(5, minmax(0, 1fr)) 28px;
+  }
+
+  .step {
+    font-size: 18px;
+  }
+
+  .day {
+    padding: 6px 0 9px;
+  }
+
+  .label {
+    font-size: 10px;
+  }
+
+  .text {
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  .on .text {
+    font-size: 14px;
+  }
+}

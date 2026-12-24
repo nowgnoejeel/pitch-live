@@ -1,7 +1,7 @@
 import type {
   Competition,
+  MatchDay,
   MatchDetail,
-  MatchList,
   SeasonMatches,
 } from "./types";
 
@@ -32,8 +32,9 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function fetchMatchList(): Promise<MatchList> {
-  return getJson("/matches");
+/** 하루의 경기. date가 null이면 처음 열 날짜를 api가 고른다 */
+export function fetchMatchDay(date: string | null): Promise<MatchDay> {
+  return getJson(date === null ? "/matches" : `/matches?date=${date}`);
 }
 
 export function fetchCompetitions(): Promise<Competition[]> {
