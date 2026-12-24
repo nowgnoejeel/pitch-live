@@ -16,6 +16,7 @@ import {
   applySnapshot,
   applyStats,
   applyUpdate,
+  beforeKickoff,
   initialDetail,
   type DetailState,
 } from "@/lib/detailState";
@@ -36,6 +37,8 @@ const RESYNC_RETRY_MS = 300;
 const FAILED_RETRY_MS = 3000;
 /** 아직 없는 경기(404)를 다시 확인하는 간격(수집기가 등록하면 상세를 연다) */
 const NOT_FOUND_RETRY_MS = 5000;
+/** 킥오프 전에 스냅샷을 다시 받는 간격(경기 목록과 같다) */
+const REFRESH_MS = 30_000;
 
 function NotFound({ waiting = false }: { waiting?: boolean }) {
   return (
@@ -207,6 +210,14 @@ function MatchDetail({
     { update: onUpdate, stats: onStats },
     load,
   );
+
+  // 바뀐 일정은 SSE로 오지 않으므로 시작할 때까지 다시 조회한다
+  const refreshing = beforeKickoff(state);
+  useEffect(() => {
+    if (!refreshing) return;
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [refreshing, load]);
 
   const { match, feed, stats } = state;
   useSelectCompetition(match?.competition_id);
