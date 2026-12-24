@@ -68,10 +68,17 @@ export function useLiveMatches<T>({
   }, [commit, rules]);
 
   useEffect(() => {
-    const changed = targetRef.current.loadKey !== loadKey;
     targetRef.current = { loadKey, load };
-    if (changed) reload();
   });
+
+  // 처음 조회는 SSE가 열릴 때 한다. 여기서는 대상이 바뀐 때만
+  const askedKeyRef = useRef(loadKey);
+  useEffect(() => {
+    if (askedKeyRef.current === loadKey) return;
+    askedKeyRef.current = loadKey;
+    setFailedKey(null); // 실패했던 대상으로 돌아와도 이번 조회의 결과로 알린다
+    reload();
+  }, [loadKey, reload]);
 
   const onSummary = useCallback(
     (raw: unknown) => {

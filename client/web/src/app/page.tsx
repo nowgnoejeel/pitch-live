@@ -29,7 +29,7 @@ function showDay(day: string) {
 }
 
 function Home() {
-  // 주소에 날짜가 없으면 처음 열 날짜를 api가 고른다
+  // 주소에 날짜가 없으면 오늘(한국 날짜, api가 정한다)을 연다
   const requested = parseDay(useSearchParams().get("date"));
   const { data, loadedKey, failed } = useLiveMatches<MatchDay>({
     loadKey: requested ?? "",
@@ -40,7 +40,10 @@ function Home() {
 
   const opened = requested === null && loadedKey === "" ? data?.date : undefined;
   useEffect(() => {
-    if (opened !== undefined) showDay(opened);
+    if (opened === undefined) return;
+    // 응답이 오는 사이에 고른 날짜를 덮지 않는다
+    const query = new URLSearchParams(window.location.search);
+    if (parseDay(query.get("date")) === null) showDay(opened);
   }, [opened]);
 
   const selected = requested ?? data?.date;

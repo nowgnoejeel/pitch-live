@@ -42,6 +42,7 @@ export function DateBar({
           >
             <span className={styles.label}>{c.label}</span>
             <span className={`${styles.text} tabular`}>{c.text}</span>
+            {c.empty && <span className="srOnly">경기 없음</span>}
           </button>
         ))}
         <Step label="다음 경기일" to={current?.next_date} onSelect={onSelect}>
@@ -52,6 +53,7 @@ export function DateBar({
   );
 }
 
+/** 갈 곳이 없거나 조회 중이면 눌러도 움직이지 않는다. disabled는 누른 버튼의 포커스를 잃게 해 쓰지 않는다. */
 function Step({
   label,
   to,
@@ -68,7 +70,7 @@ function Step({
       type="button"
       className={styles.step}
       aria-label={label}
-      disabled={to === undefined}
+      aria-disabled={to === undefined}
       onClick={() => to !== undefined && onSelect(to)}
     >
       {children}

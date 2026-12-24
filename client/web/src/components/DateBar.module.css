@@ -30,7 +30,7 @@
   font-size: 22px;
 }
 
-.step:disabled {
+.step[aria-disabled="true"] {
   opacity: 0.35;
   cursor: default;
 }
@@ -44,7 +44,7 @@
 }
 
 .day:hover .text,
-.step:hover:not(:disabled) {
+.step:hover:not([aria-disabled="true"]) {
   color: var(--accent);
 }
 
