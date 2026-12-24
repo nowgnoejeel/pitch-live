@@ -1,6 +1,6 @@
 # 날짜별 홈 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 홈에서 날짜를 골라 그날의 모든 경기를 대회별로 보고, 진행 중인 경기는 지금처럼 실시간으로 갱신한다.
 
@@ -104,7 +104,7 @@ client/web/src/
 
 ## Task 0: 계획 커밋
 
-- [ ] `feature/home-by-date`를 develop에서 만들고 이 문서와 `docs/status.md`를 커밋한다
+- [x] `feature/home-by-date`를 develop에서 만들고 이 문서와 `docs/status.md`를 커밋한다
 
 ### Task 1: 날짜별 조회 api
 
@@ -129,24 +129,24 @@ List<MatchInfo> findWithoutResult(OffsetDateTime from, OffsetDateTime to);   // 
 MatchDay day(LocalDate dateOrNull);
 ```
 
-- [ ] **Step 1: `MatchCalendarTests` 실패 테스트.** 경기일 `2016-05-15, 2016-05-16, 2026-12-26, 2026-12-28`로
+- [x] **Step 1: `MatchCalendarTests` 실패 테스트.** 경기일 `2016-05-15, 2016-05-16, 2026-12-26, 2026-12-28`로
   - `previous(12-26)` = 2016-05-16, `next(2016-05-16)` = 2026-12-26, 양 끝은 비어 있음, 경기가 없는 `12-27`의 이전·다음은 12-26·12-28
   - `around(12-27)` = [12-26, 12-28], `around(2026-06-01)` = []
   - `opening`: live가 있으면 그 날짜 / 오늘(12-26)에 경기가 있으면 오늘 / 오늘이 12-24면 12-26 / 오늘이 2027-01-10이면 12-28 / 경기일이 비면 오늘
-- [ ] **Step 2:** `./gradlew :app:api:test --tests '*MatchCalendarTests'` → 컴파일 실패 확인 → 구현 → 통과
-- [ ] **Step 3: `MatchRepositoryTests` 실패 테스트.** 기존 `readsScheduleRows`, `splitsMatchesBySavedResult`는 새 메서드에 맞게 고친다
+- [x] **Step 2:** `./gradlew :app:api:test --tests '*MatchCalendarTests'` → 컴파일 실패 확인 → 구현 → 통과
+- [x] **Step 3: `MatchRepositoryTests` 실패 테스트.** 기존 `readsScheduleRows`, `splitsMatchesBySavedResult`는 새 메서드에 맞게 고친다
   - 킥오프 `2026-12-26T14:59:00Z`(26일 23:59)와 `15:00:00Z`(27일 00:00) → `findMatchDays()` = [12-26, 12-27]. `findByKickoff(26일 0시 KST, 27일 0시 KST)`는 앞 경기만
   - 같은 킥오프는 match_id 순. 결과가 저장된 경기는 요약이 있고 나머지는 null
   - `findWithoutResult(from, to)`는 결과가 저장된 경기와 범위 밖을 빼고 준다
-- [ ] **Step 4: 저장소 구현 → 통과.** `findByKickoff`는 `findSeason`처럼 `match_result`를 left join한 한 문장이다(경기가 빠지거나 겹치지 않는다). `findRecentFinished`는 지운다
-- [ ] **Step 5: 서비스와 컨트롤러 실패 테스트**
+- [x] **Step 4: 저장소 구현 → 통과.** `findByKickoff`는 `findSeason`처럼 `match_result`를 left join한 한 문장이다(경기가 빠지거나 겹치지 않는다). `findRecentFinished`는 지운다
+- [x] **Step 5: 서비스와 컨트롤러 실패 테스트**
   - 서비스(고정 `Clock` 2026-12-26 00:30 KST, mock 저장소): `day(null)`은 전날 23:50에 시작한 LIVE 경기가 있으면 12-25를 연다. BREAK도 같다. 그 경기가 FINISHED면 12-26. `findWithoutResult`는 지금−24시간부터 지금까지로 부른다(H3). `day(12-28)`은 `findWithoutResult`를 부르지 않는다
   - 컨트롤러: `GET /matches?date=2026-12-26`이 그날 경기를 킥오프 순으로 주고, 진행 중 경기는 Redis 요약, 끝난 경기는 DB 요약을 붙인다. `date`, `previous_date`, `next_date`, `match_dates`가 `2026-12-26` 형식이다. 이전 경기일이 없으면 `previous_date`가 없다. 경기가 없는 날은 `matches: []`와 200
   - `date`가 `abc`, `2026-02-31`, `+999999999-12-31`이면 400
   - `date`를 생략하면 200이고 `date`가 채워져 있다
   - 구역을 확인하던 기존 `list…` 테스트는 지우고, 대회 이름·CORS 테스트는 새 응답에 맞춘다
-- [ ] **Step 6: 구현 → 통과.** 연도가 1~9999 밖이면 400. 요약 붙이기는 `season()`과 같은 코드를 함께 쓴다. `today`는 `LocalDate.now(clock.withZone(KST))`
-- [ ] **Step 7:** `./gradlew :app:api:test` 전체 통과. 커밋
+- [x] **Step 6: 구현 → 통과.** 연도가 1~9999 밖이면 400. 요약 붙이기는 `season()`과 같은 코드를 함께 쓴다. `today`는 `LocalDate.now(clock.withZone(KST))`
+- [x] **Step 7:** `./gradlew :app:api:test` 전체 통과. 커밋
 
 ### Task 2: 날짜 바와 하루의 목록
 
@@ -172,24 +172,24 @@ applyPendingToMatches<T extends { matches: MatchRow[] }>(fresh: T, s: MatchSumma
 useLiveMatches<T>({ loadKey: string, load, apply, applyPending }): { data: T | null; failed: boolean }
 ```
 
-- [ ] **Step 1: `day.test.ts` 실패 테스트**
+- [x] **Step 1: `day.test.ts` 실패 테스트**
   - `parseDay`: `2026-12-26`은 그대로. `null`, `""`, `abc`, `2026-02-31`, `2026-1-5`, `12026-01-01`, `0002-01-01`(1900년 전)은 null
   - `kstDay("2026-12-27T15:00:00Z")` = `2026-12-28`, `kstDay("2026-12-27T14:59:00Z")` = `2026-12-27`
   - `dayCells("2026-12-28", { today: "2026-12-26", date: "2026-12-28", match_dates: [26·27·28·29일] … })` → 라벨 `오늘, 일, 월, 화, 수`, 글자 `12.26 … 12.30`, 30일만 `empty`
   - 월·연도 경계: `2027-01-01`을 고르면 `12.30, 12.31, 1.1, 1.2, 1.3`
   - `info`가 null이거나 `info.date`가 고른 날짜와 다르면 `empty`는 모두 false(아직 모르는 날을 흐리게 하지 않는다)
-- [ ] **Step 2:** `npm test` → 실패 → 구현 → 통과. 날짜 더하기는 UTC로 계산한다
-- [ ] **Step 3: 목록 규칙.** `schedule.test.ts`에 `MatchDay`를 넣어도 `date` 등 다른 필드가 남는 테스트를 더하고 이름을 바꾼다. `listState.ts`에서 `sectionOf`, `applySummary`, `applyPendingSummary`, `unknownReloadDelay`, 정렬과 그 테스트를 지운다
-- [ ] **Step 4: `useLiveMatches`.** `loadKey`가 바뀌면 SSE 연결을 유지한 채 다시 조회한다. 이전 데이터는 새 응답이 올 때까지 남긴다. 요청할 때의 `loadKey`가 응답이 왔을 때와 다르면 응답과 오류를 모두 버린다. 바뀔 때 `failed`는 false로 돌린다. `ScheduleTab`은 라운드를 `loadKey`로 넘긴다(지금처럼 `key`로 새로 올리는 것은 유지)
-- [ ] **Step 5: `DateBar`.** `DateBar({ selected, info, onSelect })`
+- [x] **Step 2:** `npm test` → 실패 → 구현 → 통과. 날짜 더하기는 UTC로 계산한다
+- [x] **Step 3: 목록 규칙.** `schedule.test.ts`에 `MatchDay`를 넣어도 `date` 등 다른 필드가 남는 테스트를 더하고 이름을 바꾼다. `listState.ts`에서 `sectionOf`, `applySummary`, `applyPendingSummary`, `unknownReloadDelay`, 정렬과 그 테스트를 지운다
+- [x] **Step 4: `useLiveMatches`.** `loadKey`가 바뀌면 SSE 연결을 유지한 채 다시 조회한다. 이전 데이터는 새 응답이 올 때까지 남긴다. 요청할 때의 `loadKey`가 응답이 왔을 때와 다르면 응답과 오류를 모두 버린다. 바뀔 때 `failed`는 false로 돌린다. `ScheduleTab`은 라운드를 `loadKey`로 넘긴다(지금처럼 `key`로 새로 올리는 것은 유지)
+- [x] **Step 5: `DateBar`.** `DateBar({ selected, info, onSelect })`
   - 날짜와 화살표는 `<button>`. 고른 날짜는 `aria-current="date"`, 화살표는 `aria-label="이전 경기일"`·`"다음 경기일"`이고 갈 곳이 없으면 `disabled`
   - 글자 크기는 표, 색과 여백은 목업(`home-final.html`을 만든 CSS)을 따른다. 모바일 칸은 `28px repeat(5, minmax(0,1fr)) 28px`
-- [ ] **Step 6: 홈.** `useSearchParams`를 쓰므로 `<Suspense>`로 감싼다(없으면 빌드가 실패한다)
+- [x] **Step 6: 홈.** `useSearchParams`를 쓰므로 `<Suspense>`로 감싼다(없으면 빌드가 실패한다)
   - 고른 날짜 = `parseDay(주소의 date)`, 없으면 응답의 `date`. 응답을 받았는데 주소에 날짜가 없거나 틀리면 `replaceState`로 적는다(H4). 날짜를 누를 때도 `replaceState`
   - 응답의 날짜가 고른 날짜와 다르면: 조회 중에는 이전 목록을 흐리게(`aria-busy`), 실패했으면 목록 대신 "경기 목록을 불러오지 못했습니다. 잠시 후 다시 시도합니다."
   - 그날 경기가 없으면 "경기가 없습니다." 이전·다음 경기일도 없으면 지금의 "표시할 경기가 없습니다. 콘솔에서 경기를 등록하면 여기에 나타납니다."
   - 상세의 "← 경기 목록"은 `dayHref(kstDay(match.kickoff_at))`(H5). 없는 경기 화면은 `/` 그대로
-- [ ] **Step 7:** `npm test`, `npm run lint`, `npm run build` 통과. 커밋
+- [x] **Step 7:** `npm test`, `npm run lint`, `npm run build` 통과. 커밋
 
 ### Task 3: 한 줄 행과 모바일 글자
 
@@ -197,27 +197,27 @@ useLiveMatches<T>({ loadKey: string, load, apply, applyPending }): { data: T | n
 
 **Interfaces — Produces:** `narrowScore(summary, homeId, awayId): { score: string; shootout: string | null } | null`
 
-- [ ] **Step 1: 실패하는 테스트.** 승부차기 2:2(3:4) → `{ score: "2 - 2", shootout: "(3 - 4)" }`. 보통 경기는 `shootout: null`. 요약이 없거나 PRE_MATCH면 null
-- [ ] **Step 2:** `npm test` → 실패 → 구현 → 통과
-- [ ] **Step 3: 행.** `inSchedule`과 `.dated`를 없앤다
+- [x] **Step 1: 실패하는 테스트.** 승부차기 2:2(3:4) → `{ score: "2 - 2", shootout: "(3 - 4)" }`. 보통 경기는 `shootout: null`. 요약이 없거나 PRE_MATCH면 null
+- [x] **Step 2:** `npm test` → 실패 → 구현 → 통과
+- [x] **Step 3: 행.** `inSchedule`과 `.dated`를 없앤다
   - 점수가 없으면 점수 칸에 시각, 상태 칸은 비운다. 홈의 61px은 카드가 정하는 CSS 변수(행의 `min-height`)로 준다
   - 640px 이하: 칸 `28px minmax(0,1fr) minmax(48px,auto) minmax(0,1fr) 28px`, 간격 4px, 여백 `8px 6px`, `min-height: 50px`, 팀 이름 가운데 정렬
   - 점수는 넓은 화면용(`scorePair`)과 좁은 화면용(`narrowScore`)을 함께 그리고 CSS로 하나만 보인다. 점수가 바뀌면 둘 다 지금처럼 강조된다
   - 상태는 줄바꿈을 허용하고 `+` 앞에 `<wbr>`를 둔다(H7)
   - 로고·네비게이션·출처의 모바일 크기도 640px 이하에 적용한다
-- [ ] **Step 4: 화면 확인.** `.superpowers/exp/comp-screens.mjs`를 새 홈에 맞게 고친다. 360·390·640·641·860·861·1280px에서
+- [x] **Step 4: 화면 확인.** `.superpowers/exp/comp-screens.mjs`를 새 홈에 맞게 고친다. 360·390·640·641·860·861·1280px에서
   - 두 리그 40팀의 모든 이름, `105+2'`, `하프타임`, `승부차기`가 칸과 화면을 넘치지 않는다(응답을 바꿔 넣어 확인)
   - 홈의 행 높이는 모바일 50px, 데스크톱 61px로 모두 같고, 팀 이름과 점수의 세로 어긋남은 1px 이내
   - 글자 크기가 위 표와 같다
-- [ ] **Step 5:** `npm test`, `npm run lint`, `npm run build` 통과. 커밋
+- [x] **Step 5:** `npm test`, `npm run lint`, `npm run build` 통과. 커밋
 
 ### Task 4: 확인과 문서
 
-- [ ] **Step 1: 날짜 이동** (Playwright, 1280·390px, 시연 시작 상태). 처음 열면 다음 경기일(12월 26일)의 5경기. `‹`는 2016-05-16, 다시 `›`는 12월 26일. `/?date=2016-05-09` → 라리가 10경기. 새로고침, 상세에 다녀오기(브라우저 뒤로, "← 경기 목록"), 로고로 처음 날짜 돌아가기. 잘못된 주소는 처음 날짜로. 날짜 응답을 늦춰 빠르게 세 번 눌러도 마지막 날짜의 경기만 보임. 조회 실패 문구. 콘솔 오류 없음
-- [ ] **Step 2: 실시간.** `reset.sh` 뒤 홈을 연 채 `demo.sh 20 pl` → 30초 안에 "경기가 없습니다."로 바뀌고, "경기"나 로고를 누르면 오늘의 10경기. 새로고침 없이 예정 → 진행 → 하프타임 → 종료, 최종 점수가 정답과 같음. 재생 중 다른 날짜를 보다가 돌아와도 최신 점수
-- [ ] **Step 3: 회귀 점검.** `regression-check.md` 전체(월드컵 4경기). 앱은 api와 웹만 바뀌므로 `prepare-baseline.sh`는 돌리지 않는다. `./gradlew build`와 웹 테스트·lint·build
-- [ ] **Step 4: 문서.** 전체 설계 7.5·8·8.1절(응답, 화면 그림, 구역 규칙 삭제), 도메인 설계 10절의 `GET /matches` 행과 11절, `regression-check.md`(구역 → 날짜, 날짜 이동 항목), `README.md`, `CLAUDE.md`(200줄 이내), `status.md`
-- [ ] **Step 5:** 커밋 → 브랜치 리뷰 → PR → 병합 승인 요청. 리뷰 수정이 화면을 바꾸면 스크린샷을 다시 보여준다
+- [x] **Step 1: 날짜 이동** (Playwright, 1280·390px, 시연 시작 상태). 처음 열면 다음 경기일(12월 26일)의 5경기. `‹`는 2016-05-16, 다시 `›`는 12월 26일. `/?date=2016-05-09` → 라리가 10경기. 새로고침, 상세에 다녀오기(브라우저 뒤로, "← 경기 목록"), 로고로 처음 날짜 돌아가기. 잘못된 주소는 처음 날짜로. 날짜 응답을 늦춰 빠르게 세 번 눌러도 마지막 날짜의 경기만 보임. 조회 실패 문구. 콘솔 오류 없음
+- [x] **Step 2: 실시간.** `reset.sh` 뒤 홈을 연 채 `demo.sh 20 pl` → 30초 안에 "경기가 없습니다."로 바뀌고, "경기"나 로고를 누르면 오늘의 10경기. 새로고침 없이 예정 → 진행 → 하프타임 → 종료, 최종 점수가 정답과 같음. 재생 중 다른 날짜를 보다가 돌아와도 최신 점수
+- [x] **Step 3: 회귀 점검.** `regression-check.md` 전체(월드컵 4경기). 앱은 api와 웹만 바뀌므로 `prepare-baseline.sh`는 돌리지 않는다. `./gradlew build`와 웹 테스트·lint·build
+- [x] **Step 4: 문서.** 전체 설계 7.5·8·8.1절(응답, 화면 그림, 구역 규칙 삭제), 도메인 설계 10절의 `GET /matches` 행과 11절, `regression-check.md`(구역 → 날짜, 날짜 이동 항목), `README.md`, `CLAUDE.md`(200줄 이내), `status.md`
+- [x] **Step 5:** 커밋 → 브랜치 리뷰 → PR → 병합 승인 요청. 리뷰 수정이 화면을 바꾸면 스크린샷을 다시 보여준다
 
 ---
 
