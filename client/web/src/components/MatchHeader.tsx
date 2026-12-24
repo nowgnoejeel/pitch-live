@@ -1,6 +1,7 @@
 "use client";
 
 import { Flash } from "@/components/Flash";
+import { TeamLink } from "@/components/TeamLink";
 import {
   headerScore,
   kickoffDateKst,
@@ -8,6 +9,7 @@ import {
   scorers,
   statusLabel,
 } from "@/lib/format";
+import { seasonOf } from "@/lib/links";
 import type {
   LineupPlayer,
   MatchInfo,
@@ -33,6 +35,7 @@ export function MatchHeader({
   const live = summary?.status === "LIVE";
   const homeScorers = scorers(timeline, match.home_team_id, players);
   const awayScorers = scorers(timeline, match.away_team_id, players);
+  const season = seasonOf(match);
   const meta = [match.round_type_name, match.stadium_name]
     .filter(Boolean)
     .join(" · ");
@@ -61,7 +64,13 @@ export function MatchHeader({
 
       <div className={styles.board}>
         <div className={`${styles.team} ${styles.homeTeam}`}>
-          <span className={styles.teamName}>{match.home_team_name}</span>
+          <span className={styles.teamName}>
+            <TeamLink
+              id={match.home_team_id}
+              name={match.home_team_name}
+              season={season}
+            />
+          </span>
           <span className={`${styles.stripe} ${styles.homeStripe}`} />
         </div>
         <div className={`${styles.score} tabular`}>
@@ -76,7 +85,13 @@ export function MatchHeader({
           )}
         </div>
         <div className={`${styles.team} ${styles.awayTeam}`}>
-          <span className={styles.teamName}>{match.away_team_name}</span>
+          <span className={styles.teamName}>
+            <TeamLink
+              id={match.away_team_id}
+              name={match.away_team_name}
+              season={season}
+            />
+          </span>
           <span className={`${styles.stripe} ${styles.awayStripe}`} />
         </div>
       </div>

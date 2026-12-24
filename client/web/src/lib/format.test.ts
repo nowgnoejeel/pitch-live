@@ -145,31 +145,32 @@ describe("format", () => {
 
   test("timelineText for every kind", () => {
     const ps = [player(1, "A"), player(2, "B")];
-    expect(timelineText(entry("GOAL", { player_id: 1 }), ps)).toEqual({ icon: "⚽", text: "A" });
-    expect(timelineText(entry("GOAL", { player_id: 1, penalty: true }), ps)).toEqual({
-      icon: "⚽",
-      text: "A (PK)",
-    });
-    expect(timelineText(entry("OWN_GOAL", { player_id: 1 }), ps)).toEqual({
-      icon: "⚽",
-      text: "A (자책골)",
-    });
-    expect(timelineText(entry("SHOOTOUT_KICK", { player_id: 1, scored: true }), ps)).toEqual({
-      icon: "⚽",
-      text: "A 성공",
-    });
-    expect(timelineText(entry("SHOOTOUT_KICK", { player_id: 1, scored: false }), ps)).toEqual({
-      icon: "❌",
-      text: "A 실패",
-    });
-    expect(timelineText(entry("YELLOW_CARD", { player_id: 1 }), ps)).toEqual({ icon: "🟨", text: "A" });
-    expect(timelineText(entry("SECOND_YELLOW", { player_id: 1 }), ps)).toEqual({ icon: "🟨🟥", text: "A" });
-    expect(timelineText(entry("RED_CARD", { player_id: 1 }), ps)).toEqual({ icon: "🟥", text: "A" });
-    expect(
-      timelineText(entry("SUBSTITUTION", { player_id: 1, related_player_id: 2 }), ps),
-    ).toEqual({ icon: "🔁", text: "B ↔ A" });
-    expect(timelineText(entry("PERIOD_START", { period: 1 }), ps)).toEqual({ icon: "⏱", text: "전반 시작" });
-    expect(timelineText(entry("PERIOD_END", { period: 5 }), ps)).toEqual({ icon: "⏱", text: "승부차기 종료" });
+    const a = { text: "A", playerId: 1 };
+    const cases: [TimelineEntry, string, unknown[]][] = [
+      [entry("GOAL", { player_id: 1 }), "⚽", [a]],
+      [entry("GOAL", { player_id: 1, penalty: true }), "⚽", [a, { text: " (PK)" }]],
+      [entry("OWN_GOAL", { player_id: 1 }), "⚽", [a, { text: " (자책골)" }]],
+      [entry("SHOOTOUT_KICK", { player_id: 1, scored: true }), "⚽", [a, { text: " 성공" }]],
+      [entry("SHOOTOUT_KICK", { player_id: 1, scored: false }), "❌", [a, { text: " 실패" }]],
+      [entry("YELLOW_CARD", { player_id: 1 }), "🟨", [a]],
+      [entry("SECOND_YELLOW", { player_id: 1 }), "🟨🟥", [a]],
+      [entry("RED_CARD", { player_id: 1 }), "🟥", [a]],
+      [
+        entry("SUBSTITUTION", { player_id: 1, related_player_id: 2 }),
+        "🔁",
+        [{ text: "B", playerId: 2 }, { text: " ↔ " }, a],
+      ],
+      [entry("PERIOD_START", { period: 1 }), "⏱", [{ text: "전반 시작" }]],
+      [entry("PERIOD_END", { period: 5 }), "⏱", [{ text: "승부차기 종료" }]],
+    ];
+    for (const [e, icon, parts] of cases) {
+      expect(timelineText(e, ps), e.kind).toEqual({ icon, parts });
+    }
+  });
+
+  test("timelineText는 명단에 없거나 선수가 없는 항목에 선수 id를 붙이지 않는다", () => {
+    expect(timelineText(entry("GOAL", { player_id: 12 }), []).parts).toEqual([{ text: "#12" }]);
+    expect(timelineText(entry("YELLOW_CARD", {}), []).parts).toEqual([{ text: "" }]);
   });
 
   test("scorers groups by player with penalty and own goal", () => {

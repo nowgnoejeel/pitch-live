@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Flash } from "@/components/Flash";
+import { TeamLink } from "@/components/TeamLink";
 import { useEventStream } from "@/hooks/useEventStream";
 import { standingsStreamUrl } from "@/lib/api";
+import type { SeasonId } from "@/lib/links";
 import { hasLive, rankChange, signed } from "@/lib/standings";
 import type { Competition, StandingRow, Standings } from "@/lib/types";
 import styles from "./StandingsTab.module.css";
@@ -82,21 +84,34 @@ export function StandingsTab({ competition }: { competition: Competition }) {
       </thead>
       <tbody>
         {standings.rows.map((row) => (
-          <Row key={row.team_id} row={row} showChange={live} />
+          <Row
+            key={row.team_id}
+            row={row}
+            season={competition}
+            showChange={live}
+          />
         ))}
       </tbody>
     </table>
   );
 }
 
-function Row({ row, showChange }: { row: StandingRow; showChange: boolean }) {
+function Row({
+  row,
+  season,
+  showChange,
+}: {
+  row: StandingRow;
+  season: SeasonId;
+  showChange: boolean;
+}) {
   const playing = row.live_match_id !== undefined;
   return (
     <tr className={playing ? styles.playing : undefined}>
       <td className={styles.rank}>{row.rank}</td>
       <td className={styles.change}>{showChange && <Change row={row} />}</td>
       <th scope="row" className={styles.team}>
-        {row.team_name}
+        <TeamLink id={row.team_id} name={row.team_name} season={season} />
         {playing && (
           <Link
             href={`/matches/${row.live_match_id}`}

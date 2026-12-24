@@ -1,4 +1,5 @@
 // 팀·선수 화면의 주소. React와 무관한 순수 함수.
+import type { MatchInfo } from "./types";
 
 export interface SeasonId {
   competition_id: number;
@@ -22,6 +23,16 @@ export function parseSeason(query: URLSearchParams): SeasonId | null {
   return competition !== null && season !== null
     ? { competition_id: competition, season_id: season }
     : null;
+}
+
+/** 경기의 대회·시즌. 등록되지 않은 대회면 팀·선수 화면에 그 시즌이 없으므로 undefined */
+export function seasonOf(match: MatchInfo): SeasonId | undefined {
+  const { competition_id, season_id, competition_name } = match;
+  return competition_name !== undefined &&
+    competition_id !== undefined &&
+    season_id !== undefined
+    ? { competition_id, season_id }
+    : undefined;
 }
 
 export function teamHref(id: number, season?: SeasonId): string {
