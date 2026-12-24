@@ -7,12 +7,12 @@
 - 최신 릴리스: **v0.5.0** (2026-12-24, 팀·선수 페이지)
 - 진행 중: **v0.5.1 화면 백로그**(B-78, B-80, B-81, B-82), 브랜치 `feature/screen-backlog`
   - [설계](superpowers/specs/2026-12-25-v0-5-1-design.md), [계획](superpowers/plans/2026-12-25-v0-5-1-screen-backlog.md) 승인됨. 실행 방식 Native, 커밋 메시지 일괄 승인됨
-  - Task 0~4 완료. **다음은 최종 검토**
+  - Task 0~4와 최종 검토 완료. **다음은 push와 PR**
 - 열린 백로그: 0건 ([backlog.md](backlog.md))
 
 ## 다음 할 일
 
-1. v0.5.1 최종 검토. push와 PR은 사용자 승인 뒤
+1. `feature/screen-backlog`의 PR을 `develop`에 병합 (사용자 승인)
 2. `release/0.5.1` 회귀 점검과 릴리스 (사용자 승인)
 3. v0.6.0의 새 도메인 결정 (사용자, 아직 정한 것 없음)
 4. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
