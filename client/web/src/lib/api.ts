@@ -24,8 +24,11 @@ export const API_BASE_URL = resolveApiBaseUrl(
   globalThis.location?.origin,
 );
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    cache: "no-store",
+    signal,
+  });
   if (!res.ok) {
     throw new Error(`GET ${path} 실패: ${res.status}`);
   }
@@ -33,8 +36,11 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 /** 하루의 경기. date가 null이면 오늘(한국 날짜) */
-export function fetchMatchDay(date: string | null): Promise<MatchDay> {
-  return getJson(date === null ? "/matches" : `/matches?date=${date}`);
+export function fetchMatchDay(
+  date: string | null,
+  signal?: AbortSignal,
+): Promise<MatchDay> {
+  return getJson(date === null ? "/matches" : `/matches?date=${date}`, signal);
 }
 
 export function fetchCompetitions(): Promise<Competition[]> {
@@ -46,10 +52,12 @@ export function fetchSeasonMatches(
   competitionId: number,
   seasonId: number,
   week?: number,
+  signal?: AbortSignal,
 ): Promise<SeasonMatches> {
   const query = week === undefined ? "" : `?week=${week}`;
   return getJson(
     `/competitions/${competitionId}/seasons/${seasonId}/matches${query}`,
+    signal,
   );
 }
 
