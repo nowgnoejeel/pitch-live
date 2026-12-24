@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Attribution } from "@/components/Attribution";
+import { BottomNav } from "@/components/BottomNav";
 import { CompetitionMenu } from "@/components/CompetitionMenu";
 import { CompetitionsProvider } from "@/hooks/useCompetitions";
 import { SelectedCompetitionProvider } from "@/hooks/useSelectedCompetition";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </SelectedCompetitionProvider>
         </CompetitionsProvider>
         <Attribution />
+        <BottomNav />
       </body>
     </html>
   );

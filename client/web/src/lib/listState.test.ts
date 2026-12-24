@@ -3,6 +3,7 @@ import {
   applyPendingSummary,
   applySummary,
   compareSummary,
+  groupByCompetition,
   sectionOf,
   unknownReloadDelay,
 } from "@/lib/listState";
@@ -225,5 +226,33 @@ describe("sorting", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("groupByCompetition", () => {
+  const of = (id: number, competition?: [number, string]): MatchRow => {
+    const r = row(id, "2026-12-26T12:00:00Z");
+    if (!competition) return r;
+    const [competition_id, competition_name] = competition;
+    return { ...r, match: { ...r.match, competition_id, competition_name } };
+  };
+  const PL: [number, string] = [2, "Premier League"];
+  const LL: [number, string] = [11, "La Liga"];
+
+  test("대회별로 묶고, 대회와 경기의 순서는 받은 순서를 따른다", () => {
+    const rows = [of(1, LL), of(2, PL), of(3, LL)];
+    expect(groupByCompetition(rows)).toEqual([
+      { name: "La Liga", rows: [rows[0], rows[2]] },
+      { name: "Premier League", rows: [rows[1]] },
+    ]);
+    expect(groupByCompetition([])).toEqual([]);
+  });
+
+  test("대회 이름이 없는 경기는 기타로 묶는다", () => {
+    const rows = [of(1), of(2, PL), of(3)];
+    expect(groupByCompetition(rows)).toEqual([
+      { name: "기타", rows: [rows[0], rows[2]] },
+      { name: "Premier League", rows: [rows[1]] },
+    ]);
   });
 });

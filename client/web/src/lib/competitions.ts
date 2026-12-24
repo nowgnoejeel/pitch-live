@@ -26,6 +26,11 @@ export function seasonHref(c: Competition): string {
   return `/competitions/${c.competition_id}/${c.season_id}`;
 }
 
+/** 아래쪽 네비게이션에서 "대회"에 속하는 화면인가. 나머지는 "경기"다 */
+export function isCompetitionPath(pathname: string): boolean {
+  return pathname === "/competitions" || pathname.startsWith("/competitions/");
+}
+
 export type SeasonTab = "standings" | "schedule";
 
 /**

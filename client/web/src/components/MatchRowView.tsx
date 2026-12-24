@@ -12,8 +12,8 @@ import type { MatchRow } from "@/lib/types";
 import styles from "./MatchRowView.module.css";
 
 /**
- * 목록 한 줄: 대회 이름, 그 아래 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다.
- * 한 대회의 일정(inSchedule)에서는 대회 이름과, 묶음 제목에 있는 날짜를 뺀다.
+ * 목록 한 줄: 홈 팀 · 점수 · 원정 팀 · 상태. 클릭하면 상세로 간다.
+ * 일정(inSchedule)에서는 묶음 제목에 날짜가 있으므로 시각만 보여준다.
  */
 export function MatchRowView({
   row,
@@ -30,13 +30,7 @@ export function MatchRowView({
   const label = statusLabel(summary, match.kickoff_at);
 
   return (
-    <Link
-      href={`/matches/${match.match_id}`}
-      className={`${styles.row} ${inSchedule ? styles.inSchedule : ""}`}
-    >
-      {!inSchedule && match.competition_name && (
-        <span className={styles.competition}>{match.competition_name}</span>
-      )}
+    <Link href={`/matches/${match.match_id}`} className={styles.row}>
       <span className={`${styles.team} ${styles.home}`}>
         {match.home_team_name}
       </span>
@@ -53,6 +47,7 @@ export function MatchRowView({
       <span
         className={[
           styles.status,
+          inSchedule ? "" : styles.dated,
           "tabular",
           live ? styles.statusLive : "",
           finished ? styles.statusDone : "",

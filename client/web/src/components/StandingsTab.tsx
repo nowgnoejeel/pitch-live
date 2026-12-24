@@ -112,7 +112,7 @@ function Row({ row, showChange }: { row: StandingRow; showChange: boolean }) {
       <td className={styles.wide}>{row.drawn}</td>
       <td className={styles.wide}>{row.lost}</td>
       <td className={styles.wide}>
-        <Flash value={`${row.goals_for}:${row.goals_against}`} />
+        <Flash value={`${row.goals_for}-${row.goals_against}`} />
       </td>
       <td>
         <Flash value={signed(row.goal_difference)} />

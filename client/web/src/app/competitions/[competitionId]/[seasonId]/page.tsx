@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect } from "react";
 import { ScheduleTab } from "@/components/ScheduleTab";
@@ -77,6 +78,9 @@ function Season({
 
   return (
     <div>
+      <Link href="/competitions" className={styles.back}>
+        ← 대회
+      </Link>
       <div className={styles.head}>
         <h1 className={styles.title}>{competition.competition_name}</h1>
         <select

@@ -1,7 +1,10 @@
 .row {
   display: grid;
-  /* 점수 칸은 내용(승부차기 `3 (4) - 3 (2)`)만큼 넓히고, 팀 이름이 줄며 말줄임된다 */
-  grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr) 96px;
+  /* 점수 칸은 내용(승부차기 `3 (4) - 3 (2)`)만큼 넓히고, 팀 이름이 줄어든다 */
+  /* 상태 칸만큼 왼쪽도 비워 점수를 줄의 가운데에 둔다 */
+  grid-template-columns:
+    96px minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr)
+    96px;
   align-items: center;
   gap: 8px;
   padding: 14px 16px;
@@ -17,20 +20,15 @@
   background: var(--surface-2);
 }
 
-.competition {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  color: var(--muted);
-}
-
+/* 긴 이름은 줄을 바꿔 전부 보여준다 */
 .team {
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .home {
+  grid-column: 2;
   text-align: right;
 }
 
@@ -80,28 +78,45 @@
   font-size: 13px;
 }
 
-@media (max-width: 520px) {
+/* 홈: 진행 중·종료 행도 날짜와 시각이 두 줄인 예정 행과 높이를 맞춘다 */
+@media (min-width: 641px) {
+  .dated {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 양쪽을 비우면 이름이 좁아지므로 상태를 점수 아래로 내려 가운데를 맞춘다 */
   .row {
-    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr) 84px;
-    gap: 4px;
+    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr);
+    gap: 2px 8px;
     padding: 12px 8px;
     font-size: 13px;
+  }
+
+  .home {
+    grid-column: auto;
+  }
+
+  .status {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+
+  .kickoff {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
   }
 
   .score {
     font-size: 15px;
   }
 
-  /* 날짜가 없어 상태 칸을 줄이고 팀 이름에 더 준다 */
-  .inSchedule {
-    grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(0, 1fr) 50px;
-  }
-
-  /* 긴 이름도 줄을 바꿔 전부 보여준다 */
   .team {
     font-size: 12px;
-    line-height: 1.25;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }
