@@ -105,7 +105,7 @@ function Matches({
     <section key={g.rows[0].match.match_id}>
       <h2 className={styles.date}>{g.date}</h2>
       {g.rows.map((row) => (
-        <MatchRowView key={row.match.match_id} row={row} inSchedule />
+        <MatchRowView key={row.match.match_id} row={row} />
       ))}
     </section>
   ));

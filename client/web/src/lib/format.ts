@@ -117,6 +117,22 @@ export function headerScore(
   };
 }
 
+/** 좁은 화면의 목록 점수: 승부차기는 아랫줄 `(3 - 4)`로 나눈다. null 규칙은 scorePair와 같다. */
+export function narrowScore(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): { score: string; shootout: string | null } | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  return {
+    score: `${t.home.score} - ${t.away.score}`,
+    shootout: t.shootout
+      ? `(${t.home.penalty_score} - ${t.away.penalty_score})`
+      : null,
+  };
+}
+
 /** 홈·원정 점수와 승부차기 여부. summary가 없거나 PRE_MATCH면 null, 팀이 없으면 0 */
 function teamScores(
   summary: MatchSummary | undefined,

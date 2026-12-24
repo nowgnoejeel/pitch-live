@@ -11,7 +11,7 @@ export function MatchListView({ matches }: { matches: MatchRow[] }) {
         <section key={g.name} className={styles.card}>
           <h2 className={styles.competition}>{g.name}</h2>
           {g.rows.map((row) => (
-            <MatchRowView key={row.match.match_id} row={row} inSchedule />
+            <MatchRowView key={row.match.match_id} row={row} />
           ))}
         </section>
       ))}

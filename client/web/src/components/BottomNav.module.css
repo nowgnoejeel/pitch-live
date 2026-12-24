@@ -41,3 +41,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+@media (max-width: 640px) {
+  .item {
+    font-size: 10px;
+  }
+}
