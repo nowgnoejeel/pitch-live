@@ -55,7 +55,13 @@ infra/docker/demo.sh 20 3857286 3857259 3869685 3857273   # 4경기, 20배속, �
 7. 경기 중 새로고침 뒤에도 빈틈·중복 없이 이어 붙음 — 새로고침은 **킥오프 뒤 2회 이상**, 끝난 뒤 새로 연 화면과 내용이 같은지 비교
 8. 갱신 강조(초록 배경) 동작
 9. 브라우저 콘솔 오류 없음
-10. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
+10. 대회 화면(`demo.sh 20 pl`로 재생할 때)
+    - 순위표: 진행 중인 팀의 LIVE와 순위 변동(▲▼)이 보이고, 새로고침 없이 바뀌며, 모두 끝나면 사라짐. 마지막 표를 정답과 대조
+      `curl -s localhost:8080/competitions/2/seasons/27/standings > /tmp/s.json && python3 infra/hudl/event-converter/standings_oracle.py --season 2/27 --week 1 --compare /tmp/s.json`
+    - 일정: 라운드 이동, 점수 갱신, 라운드가 끝나도 보던 라운드 유지. 월드컵은 일정 탭만 있고, 경기를 등록한 뒤에도 라운드 선택 없이 전체가 날짜별로 보임
+    - 860px 이하에서는 왼쪽 대회 목록 대신 아래쪽 네비게이션(경기/대회)이 보이고, 화면 끝의 내용을 가리지 않음
+    - 390px에서 팀 이름과 날짜가 잘리지 않고 가로로 넘치지 않음
+11. 프록시 CORS: `curl -sk -o /dev/null -w '%{http_code}' -H "Origin: https://localhost:8443" https://localhost:8443/api/matches`가 200
 
 ## 5. 지연 측정 (선택)
 
@@ -74,9 +80,9 @@ curl -s 'localhost:8083/actuator/metrics/pitchlive.feed.lag.percentile?tag=phi:0
 curl -s 'localhost:8080/actuator/metrics/pitchlive.sse.lag.percentile?tag=phi:0.95&tag=stream:update'  # sse는 stream 태그 필수
 ```
 
-- `pitchlive.sse.lag`는 `stream` 태그(`update`·`stats`)마다 따로 기록된다. 태그를 좁히지 않으면 actuator가 두 값을 **더해** 보여 주므로 `&tag=stream:update`(또는 `stats`)를 붙인다.
+- `pitchlive.sse.lag`는 `stream` 태그(`update`·`stats`·`standings`)마다 따로 기록된다. 태그를 좁히지 않으면 actuator가 값을 **더해** 보여 주므로 `&tag=stream:update`(또는 `stats`, `standings`)를 붙인다.
 
-- `pitchlive.sse.lag`는 **상세 화면(SSE)이 열려 있어야** 기록된다. 연결마다 송신이 끝난 뒤 한 번씩 센다(v0.2.0부터).
+- `pitchlive.sse.lag`는 **상세 화면(SSE)이 열려 있어야** 기록된다(`standings`는 순위표 화면). 연결마다 송신이 끝난 뒤 한 번씩 센다(v0.2.0부터).
 - **p95는 재생 중에** 읽는다. 백분위 게이지(`pitchlive.*.lag.percentile`, `phi=0.95`)는 최근 약 2분 창이라 재생이 끝나고 2분쯤 지나면 0이 된다.
 - **평균**(TOTAL_TIME ÷ COUNT)은 앱이 뜬 뒤 누적이다. `reset.sh` 직후(앱 재생성 뒤) 시작한 재생에서만 그 재생의 값이고, 그렇지 않으면 이전 재생의 레코드가 섞인다.
 

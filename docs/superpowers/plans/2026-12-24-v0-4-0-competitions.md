@@ -29,9 +29,11 @@
 
 - 대회 목록은 경기 목록 위가 아니라 **모든 화면의 왼쪽**에 둔다(FotMob처럼). 제목은 "대회" 하나로 묶고 시즌은 쓰지 않는다. 누르면 가장 최근 시즌이 열리고, 지금 보는 대회(경기 상세에서는 그 경기의 대회)를 표시한다
 - 시즌은 대회 화면의 제목 옆 **드롭다운**으로 고른다. 순위표와 일정에 함께 적용되고, 시즌이 등록되면 항목이 늘어난다
-- 전체 폭은 1040px(왼쪽 220px). 좁은 화면에서는 대회 목록이 위쪽의 가로로 넘기는 줄이 된다
+- 전체 폭은 1040px(왼쪽 220px). 좁은 화면(860px 이하)에서는 왼쪽 목록 대신 **아래쪽 네비게이션**(경기 / 대회)을 둔다. "대회"는 대회를 나열하는 `/competitions`를 연다
 - 모바일 순위표는 승·무·패와 득실을 뺀다. 일정의 행에는 날짜 없이 시각만 쓴다
 - 모바일에서 팀 이름은 줄을 바꿔 전부 보여준다. 두 리그의 모든 팀 이름이 390px에서 잘리지 않아야 한다
+- 홈은 LIVE·예정·종료 구역 안에서 대회별 카드로 묶고, 행에는 대회 이름을 쓰지 않는다. 데스크톱에서는 세 상태의 행 높이가 같다
+- 홈과 일정 모두 점수를 줄의 가운데에 둔다. 모바일에서는 시각·상태를 점수 아래에 둔다(Task 7 Step 3의 84px 대신)
 - 월드컵 2018 추가는 따로 진행한다(백로그 B-75)
 
 ### 커밋 메시지 (일괄 승인 요청)
@@ -93,7 +95,7 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 ## Task 0: 계획 커밋
 
-- [ ] 브랜치 1을 `develop`에서 만들고, 이 계획과 `docs/{status,backlog}.md`(v0.3.0 릴리스 뒤의 미커밋 변경 포함)를 커밋한다
+- [x] 브랜치 1을 `develop`에서 만들고, 이 계획과 `docs/{status,backlog}.md`(v0.3.0 릴리스 뒤의 미커밋 변경 포함)를 커밋한다
 
 ## 브랜치 1: `feature/competition-api`
 
@@ -113,7 +115,7 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 2. 라리가만: 승점이 같은 팀들끼리의 경기가 **모두** 끝났으면(팀마다 `2 × (팀 수 − 1)`경기) 그 경기만의 승점 → 그 경기만의 골득실. 일부만 갈려도 남은 팀끼리 다시 계산하지 않는다
 3. 전체 골득실 → 다득점 → 팀 이름(코드 포인트 순)
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 | 테스트 | 확인 |
 |---|---|
@@ -125,9 +127,9 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 라리가 최종 순위: Barcelona 91, Real Madrid 90, Atlético Madrid 88, Villarreal 64, Athletic Club 62, Celta Vigo 60, Sevilla 52, Málaga 48, Real Sociedad 48, Real Betis 45, **Las Palmas 44, Valencia 44, Espanyol 43, Eibar 43**, RC Deportivo La Coruña 42, **Granada 39, Sporting Gijón 39**, Rayo Vallecano 38, Getafe 36, Levante UD 32. 굵은 세 쌍은 골득실 순서와 반대다.
 
-- [ ] **Step 2:** `cd infra/hudl/event-converter && python3 -m unittest discover -s tests -t .` → 새 테스트만 실패
-- [ ] **Step 3:** 구현 → Step 2의 명령이 모두 통과
-- [ ] **Step 4:** 라리가 공식 최종 순위를 공개된 자료 하나와 직접 비교해 위 순서를 확인한다. `python3 standings_oracle.py --season 11/27` → 파일 생성. 커밋
+- [x] **Step 2:** `cd infra/hudl/event-converter && python3 -m unittest discover -s tests -t .` → 새 테스트만 실패
+- [x] **Step 3:** 구현 → Step 2의 명령이 모두 통과
+- [x] **Step 4:** 라리가 공식 최종 순위를 공개된 자료 하나와 직접 비교해 위 순서를 확인한다. `python3 standings_oracle.py --season 11/27` → 파일 생성. 커밋
 
 ### Task 2: 대회 목록과 시즌 일정
 
@@ -141,7 +143,7 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 - `GET /competitions/{c}/seasons/{s}/matches?week=` → `{matches: [MatchRow]}`, 킥오프·`match_id` 오름차순
 - `MatchRepository.findSeason(SeasonKey, Integer weekOrNull): List<FinishedMatch>` — 한 문장으로 읽고, 결과가 없는 경기는 `summary`가 null이다. 이름이 맞지 않게 되므로 `FinishedMatch`를 `SavedMatch`로 바꾼다
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 | 테스트 | 확인 |
 |---|---|
@@ -153,9 +155,9 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 | `corsAllowsCompetitionPaths` | `Origin: http://localhost:3000` → 허용 헤더 있음 |
 | `matchFinishedBetweenQueriesAppearsOnce` (B-70, Mockito) | 두 조회가 같은 경기를 돌려주면 `finished`에 한 번만 나오고, `InOrder`로 `findWithoutResult`가 먼저 불림 |
 
-- [ ] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패. B-70 테스트는 기존 동작이라 통과한다. `saved` 검사를 잠시 지워 실패하는지 확인하고 되돌린다
-- [ ] **Step 3: 구현.** Caddy의 `@matches`를 `@api`로 바꾸고 `/api/competitions`, `/api/competitions/*`를 더한다. 나머지 `/api/*`는 계속 404
-- [ ] **Step 4:** Step 2 → 통과. 프록시 확인: 새 이미지로 띄워 `curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/competitions` → 200, `/api/actuator/health` → 404. 커밋
+- [x] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패. B-70 테스트는 기존 동작이라 통과한다. `saved` 검사를 잠시 지워 실패하는지 확인하고 되돌린다
+- [x] **Step 3: 구현.** Caddy의 `@matches`를 `@api`로 바꾸고 `/api/competitions`, `/api/competitions/*`를 더한다. 나머지 `/api/*`는 계속 404
+- [x] **Step 4:** Step 2 → 통과. 프록시 확인: 새 이미지로 띄워 `curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/competitions` → 200, `/api/actuator/health` → 404. 커밋
 
 ### Task 3: 순위 계산
 
@@ -175,7 +177,7 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 점수를 읽는 순서(M1): ① `match`에 `match_result`와 `match_result_team`(홈, 원정)을 left join한 SQL 한 문장으로 시즌 전체를 읽는다. 스냅샷 컬럼은 읽지 않는다. ② `match_result`가 없는 경기만 `SnapshotReader.summaries`로 읽는다. LIVE·BREAK는 `live=true`, FINISHED는 `live=false`, PRE_MATCH와 요약이 없는 경기는 세지 않는다. 참가 팀은 ①에 나온 모든 팀이다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
 | 테스트 | 확인 |
 |---|---|
@@ -191,10 +193,10 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 | `teamsAreListedBeforeOpening` | 예정 경기만 있으면 전 팀 0점 |
 | `cupStandingsAre404` | `43/106`과 없는 시즌 모두 404 |
 
-- [ ] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패
-- [ ] **Step 3:** 구현 → 통과, `laLigaMatchesOracle`이 건너뛰지 않고 실행됐는지 확인
-- [ ] **Step 4: 실제 데이터 확인.** `reset.sh` 뒤 라리가 응답을 파일로 받아 `standings_oracle.py --season 11/27 --compare <파일>` → 0. 응답 시간을 10번 재서 기록한다(중앙값이 100ms를 넘으면 쿼리 계획을 확인). 커밋
-- [ ] **Step 5:** 브랜치 리뷰 → PR → 병합 승인 요청
+- [x] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패
+- [x] **Step 3:** 구현 → 통과, `laLigaMatchesOracle`이 건너뛰지 않고 실행됐는지 확인
+- [x] **Step 4: 실제 데이터 확인.** `reset.sh` 뒤 라리가 응답을 파일로 받아 `standings_oracle.py --season 11/27 --compare <파일>` → 0. 응답 시간을 10번 재서 기록한다(중앙값이 100ms를 넘으면 쿼리 계획을 확인). 커밋
+- [x] **Step 5:** 브랜치 리뷰 → PR → 병합 승인 요청
 
 ---
 
@@ -225,7 +227,7 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 `subscribe`는 연결을 허브에 먼저 넣고 첫 표를 요청한다. 순서가 반대면 그 사이의 변경을 놓친다. `SseConnection.offerStats`는 최신 하나만 보관하는 자리로 함께 쓰므로 `offerLatest`로 이름을 바꾼다. `SseHub`의 하트비트, `closeAll`, `connectionCount`에 시즌 연결을 포함한다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`Worker`는 손으로 실행하는 가짜)
+- [x] **Step 1: 실패하는 테스트 작성** (`Worker`는 손으로 실행하는 가짜)
 
 | 테스트 | 확인 |
 |---|---|
@@ -241,10 +243,10 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 | `goalReachesStandingsStream` (`RelayFlowTests`) | 연결 직후 표를 받고, Redis 스냅샷과 `match-updates`로 골을 보내면 바뀐 표를 받음 |
 | `standingsStreamHeadDoesNotSubscribe` | HEAD는 200, `connectionCount` 변화 없음. 컵은 GET·HEAD 모두 404 |
 
-- [ ] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패
-- [ ] **Step 3:** 구현 → `./gradlew build` 전체 통과. 커밋
-- [ ] **Step 4: 재생 확인.** `reset.sh` → `demo.sh 20 pl` → `curl -skN https://localhost:8443/api/competitions/2/seasons/27/standings/stream` → 연결 직후 20팀, 골마다 바뀐 표
-- [ ] **Step 5:** 브랜치 리뷰 → PR → 병합 승인 요청
+- [x] **Step 2:** `./gradlew :app:api:test` → 새 테스트 실패
+- [x] **Step 3:** 구현 → `./gradlew build` 전체 통과. 커밋
+- [x] **Step 4: 재생 확인.** `reset.sh` → `demo.sh 20 pl` → `curl -skN https://localhost:8443/api/competitions/2/seasons/27/standings/stream` → 연결 직후 20팀, 골마다 바뀐 표
+- [x] **Step 5:** 브랜치 리뷰 → PR → 병합 승인 요청
 
 ---
 
@@ -252,19 +254,19 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 ### Task 5: 대회 화면과 일정
 
-**Files:** Create `page.tsx`(대회), `ScheduleTab.tsx`, `useCompetitions.ts`, `competitions.ts`, `competitions.test.ts`, `useLiveMatches.ts`, `schedule.ts`, `schedule.test.ts` / Modify `app/page.tsx`, `MatchRowView.tsx`, `api.ts`, `types.ts`
+**Files:** Create `page.tsx`(대회), `ScheduleTab.tsx`, `useCompetitions.tsx`, `competitions.ts`, `competitions.test.ts`, `useLiveMatches.ts`, `schedule.ts`, `schedule.test.ts` / Modify `app/page.tsx`, `MatchRowView.tsx`, `api.ts`, `types.ts`
 
 **Interfaces — Produces:**
 - `types.ts`: `Competition`, `SeasonMatches`, `StandingRow`, `Standings`(api JSON 그대로)
 - `api.ts`: `fetchCompetitions(): Promise<Competition[]>`, `fetchSeasonMatches(competitionId, seasonId, week?: number): Promise<SeasonMatches>`, `standingsStreamUrl(competitionId, seasonId): string`
 - `schedule.ts`: `applyToSeason(current: SeasonMatches, s: MatchSummary): { next: SeasonMatches; known: boolean }`, `applyPendingToSeason(fresh: SeasonMatches, s: MatchSummary): SeasonMatches`(응답이 더 앞서면 버림, `compareSummary` 사용), `groupByDate(rows: MatchRow[]): { date: string; rows: MatchRow[] }[]`(KST 날짜, `kickoffDateKst` 표기)
 - `useLiveMatches<T>({ load, apply, applyPending, reloadUnknown }): { data: T | null; failed: boolean }` — 지금 `app/page.tsx`에 있는 조회, 보관, 30초 재조회, 모르는 경기 재조회를 그대로 옮긴다. 홈은 `reloadUnknown: true`, 일정은 `false`(다른 대회의 경기도 같은 스트림으로 온다)
-- `competitions.ts`: `competitionMenu(all: Competition[]): Competition[]`(대회마다 최근 시즌 하나, 순서 유지), `seasonsOf(all, competitionId): Competition[]`(최근 시즌부터), `seasonHref(c): string`, `seasonView(query: URLSearchParams, c: Competition, openedWeek?: number): { tab: "standings" | "schedule"; week?: number }`
+- `competitions.ts`: `competitionMenu(all: Competition[]): Competition[]`(대회마다 최근 시즌 하나, 순서 유지), `seasonsOf(all, competitionId): Competition[]`(최근 시즌부터), `seasonHref(c): string`, `seasonView(query: URLSearchParams, c: Competition): { tab: "standings" | "schedule"; week?: number }`, `queryToPin(query, c): string | null`(일정을 열 때 현재 라운드를 주소에 적음)
 - `useCompetitions(): { competitions: Competition[] | null; failed: boolean }` — 30초마다 다시 받고, 받기 전에는 5초마다 재시도한다
 - 주소 `/competitions/2/27?tab=schedule&week=1`. `tab`이 없으면 리그는 순위표, 컵은 일정
 
 - [x] **Step 1: 목업 승인.** 비주얼 컴패니언으로 대회 화면(순위표, 일정)과 홈의 대회 메뉴를 데스크톱 1280px, 모바일 390px로 보여주고 승인을 받는다. 모바일 순위표에서 뺄 열도 여기서 정한다. **승인 전에는 화면을 구현하지 않는다**
-- [ ] **Step 2: 실패하는 테스트 작성**
+- [x] **Step 2: 실패하는 테스트 작성**
 
 | 테스트 | 확인 |
 |---|---|
@@ -272,13 +274,13 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 | `applyToSeason은 모르는 경기를 무시한다` | `known: false`, 내용 그대로 |
 | `applyPendingToSeason은 응답보다 뒤진 요약을 버린다` | 응답 60분, 보관분 55분 → 60분 유지 |
 | `competitionMenu는 대회마다 최근 시즌 하나만 남긴다` | 월드컵 2018·2022 → 2022, 대회 순서 유지 |
-| `seasonView는 잘못된 탭과 라운드를 무시한다` | 컵은 항상 일정, 없는 라운드는 처음 열 때의 라운드 |
+| `seasonView는 잘못된 탭과 라운드를 무시한다` | 컵은 항상 일정, 없는 라운드는 현재 라운드 |
 | `groupByDate는 KST 날짜로 묶는다` | `2015-08-08T14:00Z`와 `2015-08-08T15:30Z`는 다른 날짜, 순서 유지 |
 
-- [ ] **Step 3:** `npm test` → 새 테스트 실패 → 구현 → 통과
-- [ ] **Step 4: 화면 구현.** 제목은 대회 이름, 그 옆에 시즌 드롭다운. 탭은 상세 화면의 탭과 같은 키보드 이동(`tabKeyTarget`)을 쓴다. 일정은 이전·다음 버튼과 라운드 선택, 날짜별 묶음이고, 행의 대회 이름은 숨긴다(`MatchRowView`의 `showCompetition` 속성). 없는 대회면 "없는 대회입니다.", 경기가 없으면 "등록된 경기가 없습니다."
-- [ ] **Step 5: 브라우저 확인.** 주소에 `week`가 없으면 처음 받은 `current_week`를 유지하고, 그 라운드가 모두 끝나 `current_week`가 바뀌어도 넘어가지 않는다. 라운드와 탭은 새로고침과 뒤로 가기에서 유지된다. 홈의 LIVE·예정·종료 이동도 전과 같다
-- [ ] **Step 6:** `npm test && npm run lint && npm run build` → 통과. 커밋
+- [x] **Step 3:** `npm test` → 새 테스트 실패 → 구현 → 통과
+- [x] **Step 4: 화면 구현.** 제목은 대회 이름, 그 옆에 시즌 드롭다운. 탭은 상세 화면의 탭과 같은 키보드 이동(`tabKeyTarget`)을 쓴다. 일정은 이전·다음 버튼과 라운드 선택, 날짜별 묶음이고, 행의 대회 이름은 숨긴다(`MatchRowView`의 `inSchedule` 속성, 날짜도 함께 숨김). 없는 대회면 "없는 대회입니다.", 경기가 없으면 "등록된 경기가 없습니다."
+- [x] **Step 5: 브라우저 확인.** 일정을 열 때 주소에 `week`가 없으면 `current_week`를 주소에 적고, 그 라운드가 모두 끝나 `current_week`가 바뀌어도 넘어가지 않는다. 라운드와 탭은 새로고침과 뒤로 가기에서 유지된다. 홈의 LIVE·예정·종료 이동도 전과 같다
+- [x] **Step 6:** `npm test && npm run lint && npm run build` → 통과. 커밋
 
 ### Task 6: 순위표 탭
 
@@ -286,35 +288,35 @@ api의 새 코드는 `com.pitchlive.api.competition`, 웹 경로는 `/competitio
 
 **Interfaces — Produces:** `rankChange(row: StandingRow): { direction: "up" | "down" | "same"; by: number }`, `hasLive(standings: Standings): boolean`
 
-- [ ] **Step 1: 실패하는 테스트.** `rank 2, rank_without_live 11` → `up 9`, 반대면 `down 9`, 같으면 `same 0`. `live_match_id`가 하나라도 있으면 `hasLive`가 참
-- [ ] **Step 2:** `npm test` → 실패 → 구현 → 통과
-- [ ] **Step 3: 화면 구현.** `useEventStream(standingsStreamUrl(…), { standings }, onConnect)`만 쓴다(M3)
-  - 열: 순위, 변동, 팀, LIVE, 경기, 승, 무, 패, 득실(`4:2`), 골득실(`+2`), 승점. 표는 `<table>`과 열 제목으로 만든다
+- [x] **Step 1: 실패하는 테스트.** `rank 2, rank_without_live 11` → `up 9`, 반대면 `down 9`, 같으면 `same 0`. `live_match_id`가 하나라도 있으면 `hasLive`가 참
+- [x] **Step 2:** `npm test` → 실패 → 구현 → 통과
+- [x] **Step 3: 화면 구현.** `useEventStream(standingsStreamUrl(…), { standings }, onConnect)`만 쓴다(M3)
+  - 열: 순위, 변동, 팀, LIVE, 경기, 승, 무, 패, 득실(`4-2`), 골득실(`+2`), 승점. 표는 `<table>`과 열 제목으로 만든다
   - 변동은 `hasLive`일 때만 보여주고, 화살표만이 아니라 스크린리더용 글("9계단 상승")도 넣는다
   - LIVE는 `/matches/{live_match_id}`로 연결한다. 점수나 승점이 바뀌면 기존 `Flash`로 강조한다
   - 연결을 시도한 뒤 5초 동안 표가 없으면 "순위표를 불러오지 못했습니다. 잠시 후 다시 시도합니다."를 보여준다. 한 번 받은 표는 끊겨도 유지한다
-- [ ] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋
+- [x] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋
 
 ### Task 7: 대회 목록과 홈
 
 **Files:** Create `CompetitionMenu.tsx`, `useSelectedCompetition.tsx` / Modify `app/layout.tsx`, `globals.css`, 경기 상세 `page.tsx`, `MatchListView.tsx`, `MatchRowView.module.css`
 
-- [ ] **Step 1: 대회 목록.** 레이아웃의 왼쪽에 `competitionMenu` 순서대로 대회 이름을 보여주고 대회 화면으로 연결한다. 지금 보는 대회는 `aria-current`로도 표시한다. 조회에 실패하면 메뉴만 숨기고 목록은 그대로 보여준다. 월드컵은 재생한 경기가 없어도 보여준다
-- [ ] **Step 2: B-69.** 예정·종료 제목의 숫자를 뺀다. LIVE는 전부 보여주므로 숫자를 유지한다
-- [ ] **Step 3: B-71.** 520px 이하에서 마지막 칸을 72px → 84px로 넓힌다. 390px에서 `12월 26일 (토)`가 보이는 모든 행의 `.kickoff`가 칸 안에 들어가는지(`scrollWidth <= clientWidth`) Playwright로 확인한다
-- [ ] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋
+- [x] **Step 1: 대회 목록.** 레이아웃의 왼쪽에 `competitionMenu` 순서대로 대회 이름을 보여주고 대회 화면으로 연결한다. 지금 보는 대회는 `aria-current`로도 표시한다. 조회에 실패하면 메뉴만 숨기고 목록은 그대로 보여준다. 월드컵은 재생한 경기가 없어도 보여준다
+- [x] **Step 2: B-69.** 예정·종료 제목의 숫자를 뺀다. LIVE는 전부 보여주므로 숫자를 유지한다
+- [x] **Step 3: B-71.** 520px 이하에서 마지막 칸을 72px → 84px로 넓힌다. 390px에서 `12월 26일 (토)`가 보이는 모든 행의 `.kickoff`가 칸 안에 들어가는지(`scrollWidth <= clientWidth`) Playwright로 확인한다
+- [x] **Step 4:** `npm test && npm run lint && npm run build` → 통과. 커밋
 
 ### Task 8: 확인과 문서
 
-- [ ] **Step 1: 경기 중 순위표.** `reset.sh` → `demo.sh 20 pl`. 재생 내내 순위표 SSE와 `pitchlive.match-updates`를 파일로 남긴다(스크립트는 `.superpowers/exp/`). 1라운드는 팀마다 한 경기라 받은 표의 득점·실점에서 각 경기의 점수를 되찾을 수 있다. 받은 표마다 확인한다
+- [x] **Step 1: 경기 중 순위표.** `reset.sh` → `demo.sh 20 pl`. 재생 내내 순위표 SSE와 `pitchlive.match-updates`를 파일로 남긴다(스크립트는 `.superpowers/exp/`). 1라운드는 팀마다 한 경기라 받은 표의 득점·실점에서 각 경기의 점수를 되찾을 수 있다. 받은 표마다 확인한다
   - 각 경기의 점수가 그 경기의 갱신에 실제로 있던 점수이고, 앞서 받은 표보다 줄지 않음
   - 그 점수로 `compute_standings`를 다시 계산한 결과가 순위까지 표와 같음
   - 마지막 표가 `standings_oracle.py --season 2/27 --week 1 --compare`를 통과(1위 Manchester City 3점 +3, 2위 Leicester City 3점 4:2, 20위 West Bromwich Albion 0점 −3)
-- [ ] **Step 2: 지연.** 같은 재생에서 목록·상세 10개·순위표를 연 채로 `pitchlive.sse.lag` p95: `standings` 1초, `update` 1초, `stats` 2초 이내
-- [ ] **Step 3: 장애.** 재생 중 Redis를 10초 멈췄다가 켠다 → 순위표가 새로고침 없이 회복되고 마지막 표가 정답과 같음. 화면을 연 채 `reset.sh` → 프리미어리그 전 팀이 0점으로 바뀜
-- [ ] **Step 4: 화면** (Playwright, 1280px·390px). 순위 변동과 LIVE 표시, LIVE → 상세 이동, 일정의 점수 갱신, 라리가 1~38라운드 선택, 월드컵은 일정 탭만, 가로 넘침 없음, 콘솔 오류 없음. 스크린샷을 사용자에게 보여준다
-- [ ] **Step 5:** `regression-check.md` 전체(월드컵 4경기). 이 문서에 대회 화면 항목과 `stream=standings` 지표를 더한다
-- [ ] **Step 6: 문서.** 전체 설계의 API·화면 절, `README.md`(구조, 설계 포인트, 지연), `CLAUDE.md`의 API 줄(200줄 이내), `status.md`의 결과, B-69~B-71을 완료로. 설계 문서 9절에 M2를 반영한다
+- [x] **Step 2: 지연.** 같은 재생에서 목록·상세 10개·순위표를 연 채로 `pitchlive.sse.lag` p95: `standings` 1초, `update` 1초, `stats` 2초 이내
+- [x] **Step 3: 장애.** 재생 중 Redis를 10초 멈췄다가 켠다 → 순위표가 새로고침 없이 회복되고 마지막 표가 정답과 같음. 화면을 연 채 `reset.sh` → 프리미어리그 전 팀이 0점으로 바뀜
+- [x] **Step 4: 화면** (Playwright, 1280px·390px). 순위 변동과 LIVE 표시, LIVE → 상세 이동, 일정의 점수 갱신, 라리가 1~38라운드 선택, 월드컵은 일정 탭만, 가로 넘침 없음, 콘솔 오류 없음. 스크린샷을 사용자에게 보여준다
+- [x] **Step 5:** `regression-check.md` 전체(월드컵 4경기). 이 문서에 대회 화면 항목과 `stream=standings` 지표를 더한다
+- [x] **Step 6: 문서.** 전체 설계의 API·화면 절, `README.md`(구조, 설계 포인트, 지연), `CLAUDE.md`의 API 줄(200줄 이내), `status.md`의 결과, B-69~B-71을 완료로. 설계 문서 9절에 M2를 반영한다
 - [ ] **Step 7:** 커밋 → 브랜치 리뷰 → PR → 병합 승인 요청
 
 ---
