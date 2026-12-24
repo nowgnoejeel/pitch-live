@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEventStream } from "@/hooks/useEventStream";
 import { listStreamUrl } from "@/lib/api";
-import { SingleFlight } from "@/lib/singleFlight";
+import { LatestLoader } from "@/lib/latestLoader";
 import type { MatchSummary } from "@/lib/types";
 
 /** 목록을 다시 받는 주기(D6: 새로 등록된 예정 경기는 SSE로 오지 않는다) */
@@ -20,7 +20,7 @@ export function useLiveMatches<T>({
   applyPending,
 }: {
   loadKey: string;
-  load: () => Promise<T>;
+  load: (signal: AbortSignal) => Promise<T>;
   apply: (current: T, s: MatchSummary) => T;
   /** 조회 중에 받은 summary를 응답에 적용한다. 응답보다 뒤진 것은 버려야 한다 */
   applyPending: (fresh: T, s: MatchSummary) => T;
@@ -33,39 +33,36 @@ export function useLiveMatches<T>({
   const targetRef = useRef({ loadKey, load });
   // 조회 중에 받은 summary(경기별 최신 값). 응답이 오면 그 위에 다시 적용한다
   const pendingRef = useRef(new Map<number, MatchSummary>());
-  // 한 번에 하나만 조회하고, 조회 중 요청(재연결·대상 변경)은 끝난 뒤 한 번 더 조회한다
-  const flightRef = useRef(new SingleFlight());
+  const loaderRef = useRef<LatestLoader<T> | null>(null);
 
   const commit = useCallback((next: Loaded<T>) => {
     loadedRef.current = next;
     setLoaded(next);
   }, []);
 
-  const reload = useCallback(() => {
-    flightRef.current.request(() => {
-      const target = targetRef.current;
-      // 그 사이 대상이 바뀌었으면 결과를 버린다. 바뀔 때 이미 다시 조회를 요청했다
-      const current = () => targetRef.current.loadKey === target.loadKey;
-      return target
-        .load()
-        .then((fresh) => {
-          if (!current()) return;
-          let next = fresh;
-          // 응답보다 진행이 뒤인 보관분은 버린다(화면이 잠깐 되돌아가지 않게)
-          for (const s of pendingRef.current.values()) {
-            next = rules.applyPending(next, s);
-          }
-          commit({ key: target.loadKey, data: next });
-          setFailedKey(null);
-        })
-        .catch(() => {
-          if (current()) setFailedKey(target.loadKey);
-        })
-        .finally(() => {
-          pendingRef.current.clear();
-        });
+  useEffect(() => {
+    const loader = new LatestLoader<T>({
+      loaded: (key, fresh) => {
+        let data = fresh;
+        // 응답보다 진행이 뒤인 보관분은 버린다(화면이 잠깐 되돌아가지 않게)
+        for (const s of pendingRef.current.values()) {
+          data = rules.applyPending(data, s);
+        }
+        commit({ key, data });
+        setFailedKey(null);
+      },
+      failed: setFailedKey,
+      settled: () => pendingRef.current.clear(),
     });
+    loaderRef.current = loader;
+    return () => loader.cancel();
   }, [commit, rules]);
+
+  /** 지금 대상을 다시 조회한다. 앞 대상의 조회는 취소된다 */
+  const reload = useCallback(() => {
+    const { loadKey, load } = targetRef.current;
+    loaderRef.current?.request(loadKey, load);
+  }, []);
 
   useEffect(() => {
     targetRef.current = { loadKey, load };
@@ -83,7 +80,7 @@ export function useLiveMatches<T>({
   const onSummary = useCallback(
     (raw: unknown) => {
       const s = raw as MatchSummary;
-      if (flightRef.current.busy) {
+      if (loaderRef.current?.busy) {
         pendingRef.current.set(s.match_id, s);
       }
       const now = loadedRef.current;

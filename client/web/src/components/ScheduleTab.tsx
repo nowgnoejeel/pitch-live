@@ -80,11 +80,12 @@ function Matches({
 }) {
   const { data, failed } = useLiveMatches({
     loadKey: String(week ?? "all"),
-    load: () =>
+    load: (signal) =>
       fetchSeasonMatches(
         competition.competition_id,
         competition.season_id,
         week,
+        signal,
       ),
     apply: applyToMatches,
     applyPending: applyPendingToMatches,

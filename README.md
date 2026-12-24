@@ -5,7 +5,7 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵, 라리가·�
 중요 이벤트(골·카드·교체 등)는 **빠른 경로**로, 전체 이벤트는 **집계 경로**(Kafka Streams 통계)로 처리하고 웹 화면에 실시간으로 보여 줍니다.
 
 - 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
-- 화면: 날짜별 경기 목록(대회별 묶음), 대회(실시간 순위표·라운드별 일정), 탭형 상세(타임라인·통계·라인업)
+- 화면: 날짜별 경기 목록(대회별 묶음), 대회(실시간 순위표·라운드별 일정), 팀(진행 중·다음·최근 경기, 선수단), 선수(시즌 기록·최근 5경기), 탭형 상세(타임라인·통계·라인업)
 - 전체 구조·결정 근거: [설계 문서](docs/superpowers/specs/2026-12-16-pitch-live-design.md), 작업 현황: [docs/status.md](docs/status.md)
 
 ## 구조
@@ -45,7 +45,7 @@ flowchart LR
 - **내부 장애 복구**: Redis·PostgreSQL·Kafka가 잠시 멈춰도 앱을 재시작하지 않고 이어 갑니다. 수집기는 수신과 발행을 다른 스레드로 나눠 Kafka가 멈춰도 구독을 유지하고, 돌아올 때까지 발행을 재시도합니다. 집계와 event-feed는 저장될 때까지 같은 이벤트를 붙들어 순서를 지킵니다. 20배속 4경기 재생 중 Redis 90초(데이터까지 비움), PostgreSQL 80초, Kafka 190초를 멈춘 실험에서 이벤트 9,952건의 누락·중복이 0이었고 점수와 통계가 정답과 같았습니다. 앱과 저장소가 함께 죽는 이중 장애는 다루지 않습니다.
 - **빠진 이벤트 복구**: Hudl 구독이 끊기거나 수집기가 재시작하면 마지막으로 받은 위치 뒤를 조회해 메웁니다. 메우는 동안 새 이벤트를 붙들어 순서를 지킵니다. 과거 시즌도 같은 조회와 같은 토픽으로 채워, 라이브와 과거 경기의 계산 코드가 하나입니다. 프리미어리그 10경기를 20배속으로 동시에 재생하면서 Hudl 연결을 모두 끊고 수집기를 60초 멈춘 실험에서 이벤트 24,248건의 누락이 0이었고, 점수·통계·선수 기록이 정답과 같았습니다.
 - **경기 중에도 바뀌는 순위표**: 끝난 경기는 PostgreSQL, 진행 중인 경기는 Redis의 점수로 계산합니다. 저장 순서(Redis → 발행 → DB)의 반대로 읽어, 종료 순간에도 경기가 빠지거나 두 번 세어지지 않습니다. 계산은 전용 스레드 하나가 하고 밀린 요청은 시즌마다 하나로 합쳐, 골 알림이 순위 계산을 기다리지 않습니다.
-- **정확성 검증**: 팀 통계와 선수 기록은 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 454경기 모두 일치합니다. 순위표도 경기 목록에서 따로 계산한 정답(`standings_oracle.py`)과 라리가 최종 순위까지 같고, 프리미어리그 1라운드 재생 중에 받은 표는 모두 그 시점의 점수로 다시 계산한 값과 같았습니다.
+- **정확성 검증**: 팀 통계와 선수 기록은 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 454경기 모두 일치합니다. 순위표도 경기 목록에서 따로 계산한 정답(`standings_oracle.py`)과 라리가 최종 순위까지 같고, 프리미어리그 1라운드 재생 중에 받은 표는 모두 그 시점의 점수로 다시 계산한 값과 같았습니다. 팀 명단과 선수 페이지의 합계는 원본 라인업에서 따로 더한 값(`pages_oracle.py`)과 라리가 20팀, 601명 모두 같습니다.
 
 ## 지연 (로컬 실측, 서버 지표 p95)
 
@@ -108,7 +108,7 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 |---|---|
 | **웹 화면** | https://localhost:8443 (HTTP/2, Caddy가 웹과 api를 한 주소로 묶음) |
 | 웹 화면 (인증서 경고 없음) | http://localhost:3000 — 한 브라우저에서 실시간 화면을 5개까지만 열 수 있음 |
-| api (REST·SSE) | http://localhost:8080 (`/matches?date=`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, SSE는 각 `/stream`) |
+| api (REST·SSE) | http://localhost:8080 (`/matches?date=`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, `/teams/{id}`, `/players/{id}`, SSE는 경기 목록·상세·순위표의 `/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
 
@@ -118,7 +118,7 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 docker compose -f infra/docker/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ./pitch-live-root.crt
 ```
 
-3000번 주소에 개수 제한이 있는 이유는 브라우저가 HTTP/1.1에서 서버당 연결을 6개까지만 열고 실시간 화면이 하나씩 차지하기 때문입니다. HTTP/2는 연결 하나를 나눠 쓰므로 제한이 없습니다. Caddy는 `/api/matches`와 `/api/competitions`만 api로 넘기고, 내부 지표(actuator)와 console-api는 공개하지 않습니다.
+3000번 주소에 개수 제한이 있는 이유는 브라우저가 HTTP/1.1에서 서버당 연결을 6개까지만 열고 실시간 화면이 하나씩 차지하기 때문입니다. HTTP/2는 연결 하나를 나눠 쓰므로 제한이 없습니다. Caddy는 `/api` 아래의 `matches`, `competitions`, `teams`, `players`만 api로 넘기고, 내부 지표(actuator)와 console-api는 공개하지 않습니다.
 
 ### v0.1.x에서 올릴 때
 
@@ -153,6 +153,15 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-re
 ```
 
 `GET /matches`의 응답이 `{live, scheduled, finished}`에서 날짜 하나의 경기로 바뀌었으니, api를 직접 부르고 있었다면 맞춰 고치세요.
+
+### v0.4.x에서 올릴 때
+
+DB와 변환 파일은 그대로라 초기화하지 않아도 됩니다. 앱을 새로 빌드하고, 바뀐 설정을 읽도록 Caddy를 다시 만드세요. 그러지 않으면 `https://localhost:8443`에서 팀·선수 화면이 나오지 않습니다.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-recreate --no-deps caddy
+```
 
 ## 데모
 

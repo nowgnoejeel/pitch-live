@@ -200,3 +200,80 @@ export interface Standings {
   season_id: number;
   rows: StandingRow[];
 }
+
+/** 팀이나 선수가 참가한 시즌 */
+export interface SeasonRef {
+  competition_id: number;
+  competition_name: string;
+  season_id: number;
+  season_name: string;
+}
+
+/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다 */
+export interface SquadPlayer {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  jersey?: number;
+  appearances: number;
+  goals: number;
+  assists: number;
+}
+
+/** 팀 화면. matches와 squad는 selected 시즌의 것이다 */
+export interface TeamPage {
+  team_id: number;
+  team_name: string;
+  /** 첫 번째가 처음 열 시즌 */
+  seasons: SeasonRef[];
+  selected: SeasonRef;
+  /** 진행 중 전부, 다음 하나, 최근 다섯. 킥오프 순 */
+  matches: MatchRow[];
+  /** 등번호순 */
+  squad: SquadPlayer[];
+}
+
+/** 선수의 기록. 한 경기의 것이거나 여러 경기를 더한 것 */
+export interface PlayerRecord {
+  appearances: number;
+  starts: number;
+  minutes: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  shots_on_target: number;
+  xg: number;
+  yellow_cards: number;
+  red_cards: number;
+}
+
+export interface PlayerTeam {
+  team_id: number;
+  team_name: string;
+  record: PlayerRecord;
+}
+
+/** 출전한 경기 하나. team_id는 그 경기에서 뛴 팀 */
+export interface PlayerAppearance {
+  match: MatchInfo;
+  summary?: MatchSummary;
+  team_id: number;
+  record: PlayerRecord;
+}
+
+export interface PlayerSeason {
+  season: SeasonRef;
+  total: PlayerRecord;
+  /** 최근에 뛴 팀이 앞 */
+  teams: PlayerTeam[];
+  /** 최근에 출전한 다섯 경기, 최근 것부터 */
+  recent: PlayerAppearance[];
+}
+
+export interface PlayerPage {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  /** 첫 번째가 처음 열 시즌. 비어 있지 않다 */
+  seasons: PlayerSeason[];
+}

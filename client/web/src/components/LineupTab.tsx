@@ -1,12 +1,13 @@
 "use client";
 
+import { PlayerLink } from "@/components/PlayerLink";
 import {
   formationText,
   minuteLabel,
-  playerName,
   timelineText,
 } from "@/lib/format";
 import { bench, currentLineup, pitchRows, sentOff } from "@/lib/lineup";
+import { seasonOf, type SeasonId } from "@/lib/links";
 import type {
   LineupPlayer,
   MatchInfo,
@@ -32,12 +33,14 @@ function TeamPitch({
   team,
   players,
   timeline,
+  season,
 }: {
   name: string;
   side: "home" | "away";
   team: TeamLineup;
   players: LineupPlayer[];
   timeline: TimelineEntry[];
+  season: SeasonId | undefined;
 }) {
   const { onPitch, subbedOff } = currentLineup(team, timeline);
   const benchPlayers = bench(team, players, timeline);
@@ -72,7 +75,7 @@ function TeamPitch({
                     {jersey(players, p.player_id)}
                   </span>
                   <span className={styles.playerName}>
-                    {playerName(players, p.player_id)}
+                    <PlayerLink id={p.player_id} players={players} season={season} />
                   </span>
                   {p.subbed_in_minute !== undefined && (
                     // 이름 아래 줄(흐름 안)이라 옆 선수 이름을 덮지 않는다
@@ -102,7 +105,7 @@ function TeamPitch({
                   {e.player_id !== undefined && jersey(players, e.player_id)}
                 </span>
                 <span className={styles.listName}>
-                  {playerName(players, e.player_id)}
+                  <PlayerLink id={e.player_id} players={players} season={season} />
                 </span>
                 <span className={`${styles.subOut} tabular`}>
                   <span aria-hidden>{timelineText(e, players).icon}</span>
@@ -125,7 +128,7 @@ function TeamPitch({
                   {jersey(players, p.player_id)}
                 </span>
                 <span className={styles.listName}>
-                  {playerName(players, p.player_id)}
+                  <PlayerLink id={p.player_id} players={players} season={season} />
                 </span>
                 <span className={`${styles.subOut} tabular`}>
                   ↓
@@ -153,7 +156,7 @@ function TeamPitch({
                   {p.lineup_jersey ?? ""}
                 </span>
                 <span className={styles.listName}>
-                  {playerName(players, p.player_id)}
+                  <PlayerLink id={p.player_id} players={players} season={season} />
                 </span>
               </li>
             ))}
@@ -190,6 +193,7 @@ export function LineupTab({
           team={home}
           players={players}
           timeline={timeline}
+          season={seasonOf(match)}
         />
       )}
       {away && (
@@ -199,6 +203,7 @@ export function LineupTab({
           team={away}
           players={players}
           timeline={timeline}
+          season={seasonOf(match)}
         />
       )}
     </div>

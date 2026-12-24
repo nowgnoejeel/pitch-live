@@ -1,8 +1,11 @@
+import type { SeasonId } from "./links";
 import type {
   Competition,
   MatchDay,
   MatchDetail,
+  PlayerPage,
   SeasonMatches,
+  TeamPage,
 } from "./types";
 
 /**
@@ -24,8 +27,11 @@ export const API_BASE_URL = resolveApiBaseUrl(
   globalThis.location?.origin,
 );
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    cache: "no-store",
+    signal,
+  });
   if (!res.ok) {
     throw new Error(`GET ${path} 실패: ${res.status}`);
   }
@@ -33,8 +39,11 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 /** 하루의 경기. date가 null이면 오늘(한국 날짜) */
-export function fetchMatchDay(date: string | null): Promise<MatchDay> {
-  return getJson(date === null ? "/matches" : `/matches?date=${date}`);
+export function fetchMatchDay(
+  date: string | null,
+  signal?: AbortSignal,
+): Promise<MatchDay> {
+  return getJson(date === null ? "/matches" : `/matches?date=${date}`, signal);
 }
 
 export function fetchCompetitions(): Promise<Competition[]> {
@@ -46,27 +55,55 @@ export function fetchSeasonMatches(
   competitionId: number,
   seasonId: number,
   week?: number,
+  signal?: AbortSignal,
 ): Promise<SeasonMatches> {
   const query = week === undefined ? "" : `?week=${week}`;
   return getJson(
     `/competitions/${competitionId}/seasons/${seasonId}/matches${query}`,
+    signal,
   );
 }
 
-/** 없는 경기(404)는 null, 그 밖의 실패는 예외. */
-export async function fetchMatchDetail(
-  id: number,
-): Promise<MatchDetail | null> {
-  const res = await fetch(`${API_BASE_URL}/matches/${id}`, {
+/** 없으면(404) null, 그 밖의 실패는 예외 */
+async function getOrNull<T>(
+  path: string,
+  signal?: AbortSignal,
+): Promise<T | null> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     cache: "no-store",
+    signal,
   });
   if (res.status === 404) {
     return null;
   }
   if (!res.ok) {
-    throw new Error(`GET /matches/${id} 실패: ${res.status}`);
+    throw new Error(`GET ${path} 실패: ${res.status}`);
   }
-  return (await res.json()) as MatchDetail;
+  return (await res.json()) as T;
+}
+
+export function fetchMatchDetail(id: number): Promise<MatchDetail | null> {
+  return getOrNull(`/matches/${id}`);
+}
+
+/** season이 null이면 처음 열 시즌. 그 팀이 참가하지 않은 시즌도 null이다 */
+export function fetchTeam(
+  id: number,
+  season: SeasonId | null,
+  signal?: AbortSignal,
+): Promise<TeamPage | null> {
+  const query = season
+    ? `?competitionId=${season.competition_id}&seasonId=${season.season_id}`
+    : "";
+  return getOrNull(`/teams/${id}${query}`, signal);
+}
+
+/** 모든 시즌의 기록. 시즌은 화면에서 고른다 */
+export function fetchPlayer(
+  id: number,
+  signal?: AbortSignal,
+): Promise<PlayerPage | null> {
+  return getOrNull(`/players/${id}`, signal);
 }
 
 export function listStreamUrl(): string {
