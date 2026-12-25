@@ -6,7 +6,7 @@ player_links.csv(StatsBomb 선수 id, Reep id)는 자동 연결보다 먼저다.
 import csv
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
@@ -134,4 +134,7 @@ def link_players(raw_lineups: Iterable[list[dict]], people: Path, names: Path, t
             links[player_id] = reep.find(spelled, nationalities[player_id])
         else:
             links[player_id] = Link(None, "none")
-    return links
+    # 두 선수가 같은 사람에게 연결되면 적어도 하나는 틀렸다
+    owners = Counter(link.person.reep_id for link in links.values() if link.person)
+    return {player_id: Link(None, "ambiguous") if link.how == "auto" and owners[link.person.reep_id] > 1 else link
+            for player_id, link in links.items()}

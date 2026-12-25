@@ -27,7 +27,7 @@ v0.1.x에서 만든 파일은 v0.2.0부터 쓸 수 없습니다(국적이 이름
 ## 선수의 생년월일과 키
 Open Data의 라인업에는 없어 [Reep](https://github.com/withqwerty/reep) v0(CC0)에서 채웁니다. `people.csv`와 `names.csv`(약 67MB)를 고정한 커밋에서 한 번 받습니다.
 
-- 두 단어 이상인 이름이 같고 국적이 맞는 사람이 하나일 때만 연결합니다. 그런 이름이 없으면 한쪽이 다른 쪽을 모두 포함하는 이름으로 찾습니다. 확실하지 않으면 비웁니다.
+- 두 단어 이상인 이름이 같고 국적이 맞는 사람이 하나일 때만 연결합니다. 그런 이름이 없으면 한쪽이 다른 쪽을 모두 포함하는 이름으로 찾습니다. 두 선수가 같은 사람에게 연결되거나 확실하지 않으면 비웁니다.
 - `player_links.csv`(StatsBomb 선수 id, Reep id)에 적은 선수는 자동 연결보다 먼저 씁니다. Reep id를 비우면 연결하지 않습니다.
 - 결과는 `infra/hudl/event/player-links.csv`에서 확인합니다. `how`는 `table`(표), `auto`(자동), `none`(없음), `ambiguous`(여럿), `blocked`(연결 금지)입니다.
 

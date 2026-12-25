@@ -101,6 +101,18 @@ class PlayerLinksTests(unittest.TestCase):
                          (("r2", "1970-01-02", 180.0), "table"))
         self.assertEqual(self.one(lineup(9, "Ana Núñez"), people, table=[(9, "")]), (None, "blocked"))
 
+    def test_person_shared_by_two_players_is_not_linked(self):
+        """포함 관계로 다른 사람이 함께 연결될 수 있다. 어느 쪽인지 모르므로 둘 다 비운다."""
+        lineups = [lineup(8, "Ana Núñez"), lineup(9, "Ana Gil Núñez")]
+        people = [person("r1", "Ana Núñez"), person("r2", "Ani Gil")]
+        self.assertEqual({p: link.how for p, link in self.link(lineups, people).items()},
+                         {8: "ambiguous", 9: "ambiguous"})
+        fixed = self.link(lineups, people, table=[(9, "r2")])
+        self.assertEqual({p: (link.person.reep_id, link.how) for p, link in fixed.items()},
+                         {8: ("r1", "auto"), 9: ("r2", "table")})
+        taken = self.link(lineups, people, table=[(8, "r1")])
+        self.assertEqual({p: link.how for p, link in taken.items()}, {8: "table", 9: "ambiguous"})
+
     def test_unknown_id_in_table_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "r9"):
             self.one(lineup(9, "Ana Núñez"), [person("r1", "Ana Núñez")], table=[(9, "r9")])
