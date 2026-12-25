@@ -23,6 +23,7 @@
 | v0.4.0 | 2026-12-24 | 순위표, 일정, 날짜별 홈 | 도메인 확장 | [대회](../superpowers/plans/2026-12-24-v0-4-0-competitions.md), [홈](../superpowers/plans/2026-12-24-home-by-date.md) |
 | v0.5.0 | 2026-12-24 | 팀, 선수 페이지 | [보완](../superpowers/specs/2026-12-24-v0-5-0-design.md) | [계획](../superpowers/plans/2026-12-24-v0-5-0-team-player.md) |
 | [v0.5.1](v0.5.1.md) | 2026-12-25 | 화면 백로그 정리 | [설계](../superpowers/specs/2026-12-25-v0-5-1-design.md) | [계획](../superpowers/plans/2026-12-25-v0-5-1-screen-backlog.md) |
+| [v0.6.0](v0.6.0.md) | 2026-12-25 | 상단 메뉴, 선수 화면, 선수 순위와 검색 | [설계](../superpowers/specs/2026-12-25-v0-6-0-player-design.md) | [계획](../superpowers/plans/2026-12-25-v0-6-0-player.md) |
 
 ## 옛 절 번호로 찾기
 
@@ -52,7 +53,7 @@
 
 | 번호 | 계획 |
 |---|---|
-| P1~P9 | 계획 3(P1~P6), 계획 4(P2~P9), v0.1.1(P1~P8). 코드의 P4는 계획 3 |
+| P1~P9 | 계획 3(P1~P6), 계획 4(P2~P9), v0.1.1(P1~P8), v0.6.0(P1~P8). 코드의 P4는 계획 3 |
 | A1~A9 | 계획 5 집계 |
 | C1~C17 | 코드의 C1~C11은 계획 6 api. 백로그 정리 3단계에도 C1~C17이 있음 |
 | D1~D16 | 계획 7 웹과 데모. D1(프록시 없음)과 D7(별도 재연결 없음)은 v0.2.1에서, D6은 날짜별 홈에서 바뀜 |
