@@ -16,6 +16,7 @@ import tools.jackson.databind.annotation.JsonNaming;
  * @param startedInGoal 골키퍼로 선발했는지
  * @param counts        0이 아닌 기록만 있다. {@link #count}로 읽는다
  * @param onSince       출전 중이면 들어온 분(MatchClock), 아니면 null
+ * @param positions     맡은 자리와 시간
  * @param appliedPeriod 이 선수에게 마지막으로 반영한 이벤트의 기간. appliedIndex와 함께 중복을 거른다
  */
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
@@ -31,6 +32,7 @@ public record PlayerTally(
         double xg,
         Map<PlayerStat, Integer> counts,
         Integer onSince,
+        PositionLog positions,
         int appliedPeriod,
         int appliedIndex) {
 
@@ -38,7 +40,7 @@ public record PlayerTally(
     private static final int CLEAN_SHEET_MINUTES = 60;
 
     static PlayerTally zero(int playerId, int teamId) {
-        return new PlayerTally(playerId, teamId, false, false, false, 0, 0.0, Map.of(), null, 0, 0);
+        return new PlayerTally(playerId, teamId, false, false, false, 0, 0.0, Map.of(), null, PositionLog.EMPTY, 0, 0);
     }
 
     public int count(PlayerStat stat) {
@@ -50,22 +52,29 @@ public record PlayerTally(
         return startedInGoal && minutes >= CLEAN_SHEET_MINUTES && count(PlayerStat.GOALS_CONCEDED) == 0;
     }
 
+    /** 선발 출전. 자리는 {@link #position}으로 따로 정한다. */
     PlayerTally start(boolean inGoal) {
-        return new PlayerTally(playerId, teamId, true, inGoal, true, minutes, xg, counts, 0, appliedPeriod, appliedIndex);
-    }
-
-    PlayerTally enter(int clock) {
-        return new PlayerTally(playerId, teamId, starter, startedInGoal, true, minutes, xg, counts, clock, appliedPeriod,
+        return new PlayerTally(playerId, teamId, true, inGoal, true, minutes, xg, counts, 0, positions, appliedPeriod,
                 appliedIndex);
     }
 
+    PlayerTally enter(int clock) {
+        return new PlayerTally(playerId, teamId, starter, startedInGoal, true, minutes, xg, counts, clock, positions,
+                appliedPeriod, appliedIndex);
+    }
+
     /** 경기장을 떠난다. 출전 중이 아니면 그대로다. */
-    PlayerTally leave(int clock) {
+    PlayerTally leave(int clock, int period, long at) {
         if (onSince == null) {
             return this;
         }
         return new PlayerTally(playerId, teamId, starter, startedInGoal, appeared, minutes + clock - onSince, xg, counts,
-                null, appliedPeriod, appliedIndex);
+                null, positions.stop(period, at), appliedPeriod, appliedIndex);
+    }
+
+    PlayerTally position(PositionLog changed) {
+        return new PlayerTally(playerId, teamId, starter, startedInGoal, appeared, minutes, xg, counts, onSince, changed,
+                appliedPeriod, appliedIndex);
     }
 
     /** 기록을 하나씩 더한다. */
@@ -74,7 +83,7 @@ public record PlayerTally(
         added.putAll(counts);
         stats.forEach(stat -> added.merge(stat, 1, Integer::sum));
         return new PlayerTally(playerId, teamId, starter, startedInGoal, appeared, minutes, xg + addedXg,
-                Collections.unmodifiableMap(added), onSince, appliedPeriod, appliedIndex);
+                Collections.unmodifiableMap(added), onSince, positions, appliedPeriod, appliedIndex);
     }
 
     boolean alreadyApplied(LiveMatchEvent e) {
@@ -83,6 +92,6 @@ public record PlayerTally(
 
     PlayerTally appliedAt(LiveMatchEvent e) {
         return new PlayerTally(playerId, teamId, starter, startedInGoal, appeared, minutes, xg, counts, onSince,
-                e.period(), e.index());
+                positions, e.period(), e.index());
     }
 }

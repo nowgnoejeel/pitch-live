@@ -43,6 +43,10 @@ class OraclePlayerTests {
                     .usingRecursiveComparison()
                     .withEqualsForType((a, b) -> Math.abs(a - b) <= 1e-6, Double.class)
                     .isEqualTo(expected);
+            assertThat(match.players(matchId).stream().flatMap(p -> p.positions().played().stream()
+                    .map(group -> p.playerId() + " " + group))).as("match %d positions", matchId)
+                    .containsExactlyInAnyOrderElementsOf(oracle.get("positions").valueStream()
+                            .map(p -> p.get("player_id").asInt() + " " + p.get("position").asString()).toList());
         }
         assertThat(oracles).hasSizeGreaterThanOrEqualTo(64);
     }

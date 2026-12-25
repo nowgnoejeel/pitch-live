@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from competitions import Season
-from stats_oracle import _percent, compute_players, compute_stats, write_oracles
+from stats_oracle import _percent, check_positions, compute_players, compute_positions, compute_stats, write_oracles
 
 HOME, AWAY = 100, 200
 
@@ -201,21 +201,90 @@ class PlayerOracleTest(unittest.TestCase):
         out = Path(tempfile.mkdtemp())
         (out / "raw/matches/11").mkdir(parents=True)
         (out / "raw/events").mkdir()
+        (out / "raw/lineups").mkdir()
+        (out / "raw/lineups/1.json").write_text(json.dumps(
+            [{"lineup": [{"player_id": 7, "positions": [{"position": "Goalkeeper"}]}]}]))
         teams = {"home_team": {"home_team_id": HOME}, "away_team": {"away_team_id": AWAY},
                  "home_score": 3, "away_score": 2}
         (out / "raw/matches/11/27.json").write_text(json.dumps([{"match_id": m, **teams} for m in (1, 2)]))
-        (out / "raw/events/1.json").write_text(json.dumps([{**starting(7), "index": 1}, {**at(2, 90, "Half End"), "index": 1}]))
+        (out / "raw/events/1.json").write_text(json.dumps(
+            [{**timed(starting(7), "00:00.000"), "index": 1}, {**timed(at(1, 45, "Half End"), "45:00.000"), "index": 2}]))
 
         self.assertEqual(write_oracles(out, [Season(11, 27, "Europe/Madrid", None)]), 1)
 
         self.assertEqual(json.loads((out / "1.stats.json").read_text())["score"], [3, 2])
         written = json.loads((out / "1.players.json").read_text())
         self.assertEqual((written["match_id"], [p["player_id"] for p in written["players"]]), (1, [7]))
+        self.assertEqual(written["positions"], [{"player_id": 7, "position": "GK"}])
         self.assertFalse((out / "2.stats.json").exists())
         # 시즌을 고르지 않으면 내려받은 시즌만 계산하고, 고른 시즌이 없으면 실패한다
         self.assertEqual(write_oracles(out), 1)
         with self.assertRaises(FileNotFoundError):
             write_oracles(out, [Season(43, 106, "UTC", None)])
+
+
+def timed(event, clock):
+    return {**event, "timestamp": f"00:{clock}"}
+
+
+def formation(period, clock, kind="Tactical Shift", **positions):
+    """positions는 p<선수 id>=자리."""
+    lineup = [{"player": {"id": int(p[1:])}, "position": named(name)} for p, name in positions.items()]
+    return timed(at(period, 0, kind, key="tactics", lineup=lineup), clock)
+
+
+def positions(*events):
+    held = compute_positions([{**e, "index": i} for i, e in enumerate(events, 1)])
+    return {player: played for player, (_, played) in held.items()}
+
+
+class PositionOracleTest(unittest.TestCase):
+    START = formation(1, "00:00.000", "Starting XI", p1="Left Wing", p3="Goalkeeper")
+
+    def test_substitute_inherits_and_later_shift_wins(self):
+        end = timed(at(1, 45, "Half End"), "45:00.000")
+        off = timed(sub(1, 10, 1, 2), "10:00.000")
+        self.assertEqual(positions(self.START, off, end), {1: {"LW"}, 2: {"LW"}, 3: {"GK"}})
+        shift = formation(1, "10:02.000", p2="Right Wing", p3="Goalkeeper")
+        self.assertEqual(positions(self.START, off, shift, end)[2], {"RW"})
+
+    def test_sent_off_player_keeps_last_position(self):
+        result = positions(self.START, timed(card(1, 10, 1, "Red Card"), "10:00.000"),
+                           formation(1, "11:00.000", p1="Center Back"), timed(at(1, 45, "Half End"), "45:00.000"))
+        self.assertEqual(result[1], {"LW"})
+
+    def test_one_minute_rule(self):
+        def shifted(first, second):
+            return positions(self.START, formation(1, first, p1="Right Wing"),
+                             formation(1, second, p1="Center Forward"), timed(at(1, 45, "Half End"), "45:00.000"))[1]
+        self.assertEqual(shifted("01:00.000", "02:00.000"), {"LW", "RW", "ST"})
+        self.assertEqual(shifted("01:00.000", "01:59.999"), {"LW", "ST"})
+        self.assertEqual(shifted("00:59.999", "01:59.999"), {"RW", "ST"})
+        whole = [timed(at(1, 0, "Half End"), "00:30.000")]
+        self.assertEqual(positions(self.START, formation(1, "00:20.000", p1="Right Wing"), *whole)[1], {"LW"})
+        self.assertEqual(positions(self.START, formation(1, "00:10.000", p1="Right Wing"), *whole)[1], {"RW"})
+
+    def test_break_is_not_counted(self):
+        half = timed(at(1, 45, "Half End"), "45:00.000")
+        full = timed(at(2, 90, "Half End"), "45:00.000")
+        late = [formation(1, "44:30.000", p1="Right Wing"), half]
+        self.assertEqual(positions(self.START, *late, formation(2, "00:29.999", p1="Left Wing"), full)[1], {"LW"})
+        self.assertEqual(positions(self.START, *late, formation(2, "00:30.000", p1="Left Wing"), full)[1], {"LW", "RW"})
+
+    def test_positions_are_checked_against_raw_lineups(self):
+        events = [{**self.START, "index": 1}, {**timed(at(1, 45, "Half End"), "45:00.000"), "index": 2}]
+        held = compute_positions(events)
+        lineups = [{"lineup": [{"player_id": 1, "positions": [{"position": "Left Wing"}]},
+                               {"player_id": 3, "positions": [{"position": "Goalkeeper"}]},
+                               {"player_id": 4, "positions": []}]}]
+        self.assertEqual(check_positions(held, events, lineups), [])
+        lineups[0]["lineup"][0]["positions"].append({"position": "Right Wing"})
+        self.assertEqual(check_positions(held, events, lineups), [1])
+        # 라인업은 퇴장 선수에게 퇴장 뒤의 자리도 적는다
+        sent_off = events + [card(1, 40, 1, "Red Card")]
+        self.assertEqual(check_positions(held, sent_off, lineups), [])
+        lineups[0]["lineup"][0]["positions"] = [{"position": "Right Wing"}]
+        self.assertEqual(check_positions(held, sent_off, lineups), [1])
 
 
 if __name__ == "__main__":

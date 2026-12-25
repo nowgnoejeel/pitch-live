@@ -1,8 +1,10 @@
 package com.pitchlive.eventaggregator.players;
 
 import static com.pitchlive.eventaggregator.players.PlayerStat.*;
+import static com.pitchlive.eventaggregator.players.PositionGroup.*;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -17,6 +19,7 @@ import com.pitchlive.eventaggregator.support.Events;
 import com.pitchlive.eventaggregator.support.PlayerStores;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.kafka.streams.state.KeyValueStore;
 import org.junit.jupiter.api.Test;
@@ -157,7 +160,6 @@ class PlayerMatchTests {
         assertThat(watching.apply(at(1, 2, "ball-receipt").player(1).minute(1).build())).isFalse();
         assertThat(watching.apply(at(1, 3, "foul-committed").player(1).minute(1).build())).isFalse();
         assertThat(watching.apply(at(5, 1, "pass").player(1).outcome("complete").minute(120).build())).isFalse();
-        assertThat(watching.apply(at(1, 4, "half-end").nextPeriod(2).minute(45).build())).isFalse();
 
         verify(watched, never()).put(any(), any());
     }
@@ -207,6 +209,103 @@ class PlayerMatchTests {
         events.forEach(match::apply);
 
         assertThat(player(playerId).cleanSheet()).isEqualTo(expected);
+    }
+
+    private static LineupSlot slot(String position, int playerId) {
+        return new LineupSlot(position, playerId);
+    }
+
+    private static LiveMatchEvent lineup(int index, String name, String timestamp, LineupSlot... slots) {
+        return at(1, index, name).minute(0).timestamp(timestamp).lineup(List.of(slots)).build();
+    }
+
+    private static LiveMatchEvent timedSub(int index, String timestamp, int out, int in) {
+        return at(1, index, "substitution").player(out).replacement(in).minute(0).timestamp(timestamp).build();
+    }
+
+    private static LiveMatchEvent timedEnd(int period, String timestamp, Integer next) {
+        return at(period, 90, "half-end").minute(45).timestamp(timestamp).nextPeriod(next).build();
+    }
+
+    private Set<PositionGroup> positions(int playerId) {
+        return player(playerId).positions().played();
+    }
+
+    @Test
+    void substituteInheritsPosition() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1), slot("goalkeeper", 3)),
+                timedSub(5, "00:10:00", 1, 2), timedEnd(1, "00:45:00", null));
+
+        assertThat(positions(1)).containsExactly(LW);
+        assertThat(positions(2)).containsExactly(LW);
+        assertThat(player(1).positions().millis()).containsEntry(LW, 600_000L);
+        assertThat(player(2).positions().millis()).containsEntry(LW, 2_100_000L);
+    }
+
+    /** 교체와 전술 변경이 함께 오면 전술 변경의 자리가 남는다. */
+    @Test
+    void tacticalShiftAfterSubstitutionWins() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1), slot("right-wing", 3)),
+                timedSub(5, "00:10:00", 1, 2),
+                lineup(6, "tactical-shift", "00:10:02", slot("right-wing", 2), slot("left-wing", 3)),
+                timedEnd(1, "00:45:00", null));
+
+        assertThat(positions(2)).containsExactly(RW);
+        assertThat(positions(3)).containsExactlyInAnyOrder(RW, LW);
+    }
+
+    @Test
+    void sentOffPlayerInTacticalShiftIsIgnored() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1)),
+                at(1, 5, "bad-behaviour").player(1).card("red-card").minute(10).timestamp("00:10:00").build(),
+                lineup(6, "tactical-shift", "00:11:00", slot("center-back", 1)), timedEnd(1, "00:45:00", null));
+
+        assertThat(player(1).positions().millis()).containsExactly(entry(LW, 600_000L));
+    }
+
+    @Test
+    void benchPlayerInTacticalShiftIsIgnored() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1)),
+                lineup(5, "tactical-shift", "00:05:00", slot("left-wing", 2)));
+
+        assertThat(match.players(MATCH)).extracting(PlayerTally::playerId).containsExactly(1);
+    }
+
+    /** 나간 선수만 반영하고 멈춘 뒤 같은 교체가 다시 온다. */
+    @Test
+    void replayedSubstitutionStillInheritsPosition() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1)));
+        PlayerMatch.Entry progress = store.get("1|");
+        LiveMatchEvent sub = timedSub(5, "00:10:00", 1, 2);
+        apply(sub);
+        store.put("1|", progress);
+        store.delete("1|2");
+
+        apply(sub, timedEnd(1, "00:45:00", null));
+
+        assertThat(positions(2)).containsExactly(LW);
+        assertThat(player(1).positions().millis()).containsEntry(LW, 600_000L);
+    }
+
+    @Test
+    void timeIsKeptPerPeriod() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("left-wing", 1)), timedEnd(1, "00:47:00", 2),
+                at(2, 5, "tactical-shift").minute(50).timestamp("00:05:00").lineup(List.of(slot("right-wing", 1))).build(),
+                timedEnd(2, "00:48:00", null));
+
+        assertThat(player(1).positions().millis()).containsOnly(entry(LW, 3_120_000L), entry(RW, 2_580_000L));
+        assertThat(player(1).minutes()).isEqualTo(90);
+    }
+
+    /** 모르는 자리는 세지 않지만 다른 기록은 그대로다. */
+    @Test
+    void unknownPositionKeepsOtherStats() {
+        apply(lineup(1, "starting-xi", "00:00:00", slot("libero", 1)),
+                at(1, 5, "pass").player(1).outcome("complete").minute(3).build(), timedEnd(1, "00:45:00", null));
+
+        assertThat(positions(1)).isEmpty();
+        assertThat(player(1).count(PASSES)).isEqualTo(1);
+        assertThat(player(1).starter()).isTrue();
     }
 
     /** 원본에는 종료 신호 뒤에 온 볼 회수가 있다. 카드가 아니면 세지 않는다. */

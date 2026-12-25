@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 경기 종료 시 선수의 경기 기록(match_player_stats)을 저장한다. */
+/** 경기 종료 시 선수의 경기 기록(match_player_stats)과 뛴 포지션(match_player_position)을 저장한다. */
 @Repository
 public class PlayerStatsRepository {
 
@@ -35,6 +35,10 @@ public class PlayerStatsRepository {
     public void save(int matchId, List<PlayerTally> players) {
         jdbc.update("DELETE FROM match_player_stats WHERE match_id = ?", matchId);
         jdbc.batchUpdate(INSERT, players.stream().map(p -> row(matchId, p)).toList());
+        jdbc.update("DELETE FROM match_player_position WHERE match_id = ?", matchId);
+        jdbc.batchUpdate("INSERT INTO match_player_position (match_id, player_id, position) VALUES (?, ?, ?)",
+                players.stream().flatMap(p -> p.positions().played().stream()
+                        .map(group -> new Object[] {matchId, p.playerId(), group.name()})).toList());
     }
 
     private static Object[] row(int matchId, PlayerTally p) {
