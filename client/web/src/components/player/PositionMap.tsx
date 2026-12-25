@@ -24,7 +24,7 @@ export function PositionMap({ positions }: { positions: PlayerPosition[] }) {
           );
         })}
       </div>
-      <div>
+      <div className={styles.names}>
         <h3 className={styles.label}>기본 포지션</h3>
         <p className={styles.mainName}>
           {main ? POSITIONS[main.position].name : "–"}

@@ -1,11 +1,17 @@
+/* 이름을 둘 자리가 100px도 안 남으면(경력이 옆에 있는 860px 바로 위 등) 이름이 아래로 내려간다 */
 .box {
-  display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
+}
+
+.names {
+  flex: 1 1 100px;
 }
 
 .pitch {
   position: relative;
+  flex: 0 0 172px;
   height: 240px;
   background: linear-gradient(#263a33, #22332d);
   border: 1px solid #4a5160;
