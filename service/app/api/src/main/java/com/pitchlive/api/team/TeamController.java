@@ -39,6 +39,20 @@ public class TeamController {
         return ResponseEntity.of(teams.matches(id, season(competitionId, seasonId)));
     }
 
+    /** 시즌의 명단. */
+    @GetMapping("/teams/{id:\\d+}/squad")
+    public ResponseEntity<List<SquadPlayer>> squad(@PathVariable int id,
+            @RequestParam(required = false) Integer competitionId, @RequestParam(required = false) Integer seasonId) {
+        return ResponseEntity.of(teams.squad(id, season(competitionId, seasonId)));
+    }
+
+    /** 시즌의 팀 통계와 팀 안 순위. */
+    @GetMapping("/teams/{id:\\d+}/stats")
+    public ResponseEntity<TeamSeasonStats> stats(@PathVariable int id,
+            @RequestParam(required = false) Integer competitionId, @RequestParam(required = false) Integer seasonId) {
+        return ResponseEntity.of(teams.stats(id, season(competitionId, seasonId)));
+    }
+
     /** 대회와 시즌은 함께 주거나 함께 생략한다. 생략하면 null이다. */
     private static SeasonKey season(Integer competitionId, Integer seasonId) {
         if ((competitionId == null) != (seasonId == null)) {

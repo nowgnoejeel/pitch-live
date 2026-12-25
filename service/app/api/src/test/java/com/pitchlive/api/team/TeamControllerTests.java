@@ -272,8 +272,39 @@ class TeamControllerTests extends ApiIntegrationTest {
         assertThat(mvc.get().uri("/teams/1?competitionId=2&seasonId=27")).hasStatus(404);
     }
 
+    /** 포지션은 다른 시즌과 국가대표 경기까지 센다. 선수 화면과 순서가 달라지면 안 된다. */
+    @Test
+    void squadHasPositionsAndDetails() {
+        laLiga();
+        season.match(43, 106, 1, 301, "2022-11-20T16:00:00Z", 1, 2);
+        season.match(43, 106, 2, 302, "2022-11-24T16:00:00Z", 1, 2);
+        season.player(9, "Nine", null);
+        season.details(9, 214, "1990-01-02", 180.5);
+        season.squad(101, 1, 9, 9);
+        season.position(101, 9, "ST");
+        season.position(102, 9, "AM");
+        season.position(103, 9, "LW");
+        season.position(301, 9, "RW");
+        season.position(302, 9, "RW");
+        season.player(10, "Ten", null);
+        season.squad(101, 1, 10, 10);
+
+        var body = body("/teams/1/squad?competitionId=11&seasonId=27");
+        body.extractingPath("$[*].player_id").isEqualTo(List.of(9, 10));
+        body.extractingPath("$[0].positions").isEqualTo(List.of("RW", "LW", "AM", "ST"));
+        body.extractingPath("$[0].nationality").isEqualTo("스페인");
+        body.extractingPath("$[0].date_of_birth").isEqualTo("1990-01-02");
+        body.extractingPath("$[0].height_cm").isEqualTo(180.5);
+        body("/players/9").extractingPath("$.positions[*].position").isEqualTo(List.of("RW", "LW", "AM", "ST"));
+        body.extractingPath("$[1].positions").isEqualTo(List.of());
+        body.extractingPath("$[1].appearances").isEqualTo(0);
+        for (String unknown : List.of("nationality", "date_of_birth", "height_cm", "nickname")) {
+            body.doesNotHavePath("$[1]." + unknown);
+        }
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"", "/matches"})
+    @ValueSource(strings = {"", "/matches", "/squad", "/stats"})
     void unknownTeamIs404(String path) {
         laLiga();
         season.team(4); // 등록된 대회의 경기가 없다
@@ -286,7 +317,11 @@ class TeamControllerTests extends ApiIntegrationTest {
     @ValueSource(strings = {"/teams/1?competitionId=11", "/teams/1?seasonId=27",
             "/teams/1?competitionId=x&seasonId=27", "/teams/99999999999",
             "/teams/1/matches?competitionId=11", "/teams/1/matches?seasonId=27",
-            "/teams/1/matches?competitionId=x&seasonId=27", "/teams/99999999999/matches"})
+            "/teams/1/matches?competitionId=x&seasonId=27", "/teams/99999999999/matches",
+            "/teams/1/squad?competitionId=11", "/teams/1/squad?seasonId=27",
+            "/teams/1/squad?competitionId=x&seasonId=27", "/teams/99999999999/squad",
+            "/teams/1/stats?competitionId=11", "/teams/1/stats?seasonId=27",
+            "/teams/1/stats?competitionId=x&seasonId=27", "/teams/99999999999/stats"})
     void invalidRequestIs400(String uri) {
         laLiga();
         assertThat(mvc.get().uri(uri)).hasStatus(400);

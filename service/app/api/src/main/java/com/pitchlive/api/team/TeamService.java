@@ -15,12 +15,15 @@ import org.springframework.stereotype.Service;
 public class TeamService {
 
     private final TeamRepository teams;
+    private final TeamStatsRepository stats;
     private final CompetitionRepository competitions;
     private final MatchQueryService matches;
     private final Clock clock;
 
-    TeamService(TeamRepository teams, CompetitionRepository competitions, MatchQueryService matches, Clock clock) {
+    TeamService(TeamRepository teams, TeamStatsRepository stats, CompetitionRepository competitions,
+            MatchQueryService matches, Clock clock) {
         this.teams = teams;
+        this.stats = stats;
         this.competitions = competitions;
         this.matches = matches;
         this.clock = clock;
@@ -44,6 +47,15 @@ public class TeamService {
     /** 시즌의 모든 경기. */
     public Optional<SeasonMatches> matches(int teamId, SeasonKey seasonOrNull) {
         return inSeason(teamId, seasonOrNull, s -> new SeasonMatches(matches.seasonOfTeam(s.key(), teamId)));
+    }
+
+    public Optional<List<SquadPlayer>> squad(int teamId, SeasonKey seasonOrNull) {
+        return inSeason(teamId, seasonOrNull, s -> teams.squad(teamId, s.key()));
+    }
+
+    public Optional<TeamSeasonStats> stats(int teamId, SeasonKey seasonOrNull) {
+        return inSeason(teamId, seasonOrNull,
+                s -> new TeamSeasonStats(stats.totals(teamId, s.key()), stats.leaders(teamId, s.key())));
     }
 
     private <T> Optional<T> inSeason(int teamId, SeasonKey seasonOrNull, Function<SeasonRef, T> read) {
