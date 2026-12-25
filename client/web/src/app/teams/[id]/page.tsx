@@ -8,6 +8,7 @@ import { TabPanel } from "@/components/Tabs";
 import { MatchesTab } from "@/components/team/MatchesTab";
 import { OverviewTab } from "@/components/team/OverviewTab";
 import { SquadTab } from "@/components/team/SquadTab";
+import { StatsTab } from "@/components/team/StatsTab";
 import { TeamHeader } from "@/components/team/TeamHeader";
 import card from "@/components/card.module.css";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
@@ -125,9 +126,8 @@ function Team({ id }: { id: number }) {
               ) : (
                 <p className={styles.notice}>{failed ? FAILED : LOADING}</p>
               ))}
-            {tab === "squad" && (
-              <SquadTab key={keyOf(page.selected)} team={page} />
-            )}
+            {tab === "squad" && <SquadTab team={page} />}
+            {tab === "stats" && <StatsTab team={page} />}
             {tab === "standings" && (
               <div className={card.card}>
                 <StandingsTable

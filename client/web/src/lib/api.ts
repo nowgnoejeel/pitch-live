@@ -9,6 +9,7 @@ import type {
   SeasonMatches,
   SquadPlayer,
   TeamPage,
+  TeamSeasonStats,
 } from "./types";
 
 /**
@@ -124,6 +125,15 @@ export function fetchSquad(
   signal?: AbortSignal,
 ): Promise<SquadPlayer[]> {
   return getJson(`/teams/${id}/squad${seasonQuery(season)}`, signal);
+}
+
+/** 시즌의 팀 합계와 팀 안 순위 */
+export function fetchTeamStats(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<TeamSeasonStats> {
+  return getJson(`/teams/${id}/stats${seasonQuery(season)}`, signal);
 }
 
 function seasonQuery(season: SeasonId): string {

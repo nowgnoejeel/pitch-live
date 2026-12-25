@@ -1,0 +1,33 @@
+.list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.list a {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px var(--x);
+}
+
+.list a:hover {
+  background: var(--surface-2);
+}
+
+.rank {
+  flex: none;
+  width: 24px;
+  color: var(--muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.list strong {
+  margin-left: 12px;
+}

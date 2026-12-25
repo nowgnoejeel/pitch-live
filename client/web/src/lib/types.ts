@@ -211,15 +211,67 @@ export interface SeasonRef {
   season_name: string;
 }
 
-/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다 */
+/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다. 모르는 값은 없다 */
 export interface SquadPlayer {
   player_id: number;
   name: string;
   nickname?: string;
   jersey?: number;
+  /** 모든 시즌을 합쳐 많이 뛴 순. 뛴 적이 없으면 비어 있다 */
+  positions: PositionCode[];
+  nationality?: string;
+  /** YYYY-MM-DD */
+  date_of_birth?: string;
+  height_cm?: number;
   appearances: number;
   goals: number;
   assists: number;
+}
+
+/** 시즌의 팀 합계. matches는 더한 경기 수다 */
+export interface TeamTotals {
+  matches: number;
+  goals: number;
+  goals_conceded: number;
+  xg: number;
+  shots: number;
+  shots_on_target: number;
+  corners: number;
+  /** 경기마다의 점유율을 평균한 정수 */
+  possession?: number;
+  passes: number;
+  passes_completed: number;
+  offsides: number;
+  tackles_won: number;
+  interceptions: number;
+  fouls: number;
+  yellow_cards: number;
+  red_cards: number;
+}
+
+export interface TeamLeader {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  value: number;
+}
+
+/** 항목마다 팀 안에서 값이 큰 세 명 */
+export interface TeamLeaders {
+  goals: TeamLeader[];
+  assists: TeamLeader[];
+  xg: TeamLeader[];
+  minutes: TeamLeader[];
+  passes_completed: TeamLeader[];
+  dribbles_completed: TeamLeader[];
+  tackles_won: TeamLeader[];
+  interceptions: TeamLeader[];
+  yellow_cards: TeamLeader[];
+}
+
+export interface TeamSeasonStats {
+  total: TeamTotals;
+  leaders: TeamLeaders;
 }
 
 /** 모르는 값은 없다 */

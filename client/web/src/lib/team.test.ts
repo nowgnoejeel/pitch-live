@@ -8,6 +8,7 @@ import {
   outcome,
   recordsKey,
   roundLabel,
+  sameSeasonKey,
   shownSeason,
   teamTab,
   teamTabs,
@@ -76,15 +77,20 @@ describe("teamTab", () => {
   });
 
   test("옛 주소의 탭도 그대로 열린다", () => {
-    expect([tab("matches"), tab("squad"), tab("standings")]).toEqual(["matches", "squad", "standings"]);
+    expect([tab("matches"), tab("squad"), tab("stats"), tab("standings")]).toEqual([
+      "matches",
+      "squad",
+      "stats",
+      "standings",
+    ]);
   });
 
   test("컵에는 순위표가 없다", () => {
     expect(tab("standings", "CUP")).toBe("overview");
     expect(tab("matches", "CUP")).toBe("matches");
     const labels = (format: "LEAGUE" | "CUP") => teamTabs(format).map((t) => t.label);
-    expect(labels("LEAGUE")).toEqual(["개요", "일정", "스쿼드", "순위표"]);
-    expect(labels("CUP")).toEqual(["개요", "일정", "스쿼드"]);
+    expect(labels("LEAGUE")).toEqual(["개요", "일정", "스쿼드", "통계", "순위표"]);
+    expect(labels("CUP")).toEqual(["개요", "일정", "스쿼드", "통계"]);
   });
 });
 
@@ -200,6 +206,12 @@ describe("outcome", () => {
     expect(of(summary(1, "LIVE", 2, 1), 1)).toBeNull();
     expect(of(undefined, 1)).toBeNull();
   });
+});
+
+test("sameSeasonKey는 경기 수만 다르면 같은 시즌이다", () => {
+  expect(sameSeasonKey("1/2/27/38", "1/2/27/39")).toBe(true);
+  expect(sameSeasonKey("1/2/27/38", "1/11/27/38")).toBe(false);
+  expect(sameSeasonKey(null, "1/2/27/38")).toBe(false);
 });
 
 describe("applyToTeam", () => {

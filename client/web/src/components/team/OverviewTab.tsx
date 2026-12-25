@@ -9,6 +9,7 @@ import { NextMatchCard } from "./NextMatchCard";
 import styles from "./OverviewTab.module.css";
 import { RecentForm } from "./RecentForm";
 import { StadiumCard } from "./StadiumCard";
+import { TopPlayersCard } from "./TopPlayersCard";
 
 export function OverviewTab({
   team,
@@ -56,6 +57,7 @@ export function OverviewTab({
       </div>
       <div className={styles.column}>
         <RecentForm recent={recent} teamId={team.team_id} />
+        <TopPlayersCard team={team} onMore={() => onTab("stats")} />
         {team.stadium && <StadiumCard stadium={team.stadium} />}
       </div>
     </div>

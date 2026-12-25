@@ -10,12 +10,13 @@ import type {
   TeamPage,
 } from "./types";
 
-export type TeamTab = "overview" | "matches" | "squad" | "standings";
+export type TeamTab = "overview" | "matches" | "squad" | "stats" | "standings";
 
 const TABS: { key: TeamTab; label: string }[] = [
   { key: "overview", label: "개요" },
   { key: "matches", label: "일정" },
   { key: "squad", label: "스쿼드" },
+  { key: "stats", label: "통계" },
   { key: "standings", label: "순위표" },
 ];
 
@@ -139,6 +140,12 @@ export function recordsKey({
     selected.season_id,
     recorded_matches,
   ].join("/");
+}
+
+/** 두 recordsKey의 팀과 시즌이 같은가. 기록된 경기 수는 달라도 된다 */
+export function sameSeasonKey(a: string | null, b: string): boolean {
+  const seasonOf = (key: string) => key.slice(0, key.lastIndexOf("/"));
+  return a !== null && seasonOf(a) === seasonOf(b);
 }
 
 /** 목록 SSE의 summary를 반영한다. 없는 팀이면 null 그대로 */
