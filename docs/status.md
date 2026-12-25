@@ -5,14 +5,15 @@
 ## 지금
 
 - 최신 릴리스: **v0.5.1** (2026-12-25, 화면 백로그 정리). 결과와 측정값은 [v0.5.1](history/v0.5.1.md)
-- 진행 중: **v0.6.0 선수 화면** (브랜치 `feature/player-api`). [설계](superpowers/specs/2026-12-25-v0-6-0-player-design.md) 승인 완료, [구현 계획](superpowers/plans/2026-12-25-v0-6-0-player.md) 승인 완료, 구현 중
+- 진행 중: **v0.6.0 선수 화면** (브랜치 `feature/player-web`). [설계](superpowers/specs/2026-12-25-v0-6-0-player-design.md), [구현 계획](superpowers/plans/2026-12-25-v0-6-0-player.md)의 Task 0~13을 모두 마쳤다
+- 릴리스 전 점검(2026-12-25, `feature/player-web`): 통과. 14경기 20배속 재생에서 기록 861개와 순위표, 팀·선수 화면이 정답과 같다. 갱신 p95는 중앙 0.27초(앱을 새로 띄운 직후의 킥오프에서 최대 1.07초), 순위표 0.26초(최대 1.20초), 통계 1.01초(최대 2.14초)
 - 열린 백로그: 0건 ([backlog.md](backlog.md))
 
 ## 다음 할 일
 
-1. v0.6.0 구현(Native, executing-plans). 계획의 체크 표시와 `git log`로 진행을 확인한다. 데이터(Task 0~6, PR #70)는 병합했다. API(`feature/player-api`, Task 7~9)는 끝나 PR 승인을 기다린다. 다음은 `feature/player-web`(Task 10~13). PR은 사용자 승인이 필요하다
-   - 설계 때 쓴 확인용 스크립트(선수 연결, 포지션, 주발): `.superpowers/v0-6-0-checks/` (git 제외, 임시 코드라 참고만)
-2. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
+1. `feature/player-web` PR 병합(승인 필요). 데이터(PR #70)와 API(PR #71)는 병합했다
+2. v0.6.0 릴리스(승인 필요): 이 파일의 결정을 [decisions.md](decisions.md)와 이력으로 옮기고, 웹 버전을 올린다
+3. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
 
 ## 최근 결정
 
