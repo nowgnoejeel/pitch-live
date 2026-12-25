@@ -9,15 +9,15 @@ DETAILS = ("passes", "passes_completed", "dribbles", "dribbles_completed", "foul
            "goals_conceded")
 
 
-def match(match_id, day, home=1, away=2):
-    return {"match_id": match_id, "kickoff_at": f"2015-09-{day:02}T18:00:00Z",
+def match(match_id, day, home=1, away=2, stadium=5):
+    return {"match_id": match_id, "competition_id": 11, "stadium_id": stadium, "kickoff_at": f"2015-09-{day:02}T18:00:00Z",
             "match_home_team_id": home, "match_home_team_name": TEAMS[home],
             "match_away_team_id": away, "match_away_team_name": TEAMS[away],
             "match_home_score": 2, "match_away_score": 1}
 
 
 def lineup(team_id, *players):
-    return {"team_id": team_id, "lineup": [
+    return {"team_id": team_id, "team_name": TEAMS[team_id], "lineup": [
         {"player_id": player_id, "player_name": f"P{player_id}", "player_nickname": nickname, "jersey_number": jersey}
         for player_id, jersey, nickname in players]}
 
@@ -42,22 +42,93 @@ PLAYERS = {
 }
 
 
+def team_stats(team_id, **values):
+    return {"team_id": team_id, "possession": 50, "xg": 0.0, **dict.fromkeys(
+        ("shots", "shots_on_target", "passes", "passes_completed", "corners", "fouls", "offsides", "yellow_cards",
+         "red_cards"), 0), **values}
+
+
+def teams_of(matches=MATCHES, lineups=LINEUPS, players=PLAYERS, stats=None, positions=None, details=None,
+             season_matches=None):
+    """원본 라인업, 기록, 통계에서 팀 정답을 만든다. stats는 {경기: {팀: 값}}이고 생략하면 모두 0이다."""
+    ids = [m["match_id"] for m in matches]
+    given = stats or {}
+    stats = {i: {"teams": [team_stats(t, **given.get(i, {}).get(t, {})) for t in (1, 2)]} for i in ids}
+    empty = {i: [] for i in ids}
+    careers = expected_careers([{**m, "season": (11, 27)} for m in matches], lineups, players,
+                               {**empty, **(positions or {})}, {**empty, **(details or {})})
+    return expected_teams(matches, lineups, players, stats, careers, season_matches or matches)
+
+
 class ExpectedTeamsTest(unittest.TestCase):
     def test_squad_counts_only_this_team_and_uses_latest_jersey(self):
-        teams = expected_teams(MATCHES, LINEUPS, PLAYERS)
+        teams = teams_of()
         self.assertEqual(teams[1]["team_name"], "A")
-        self.assertEqual(teams[1]["squad"], [
-            {"player_id": 8, "name": "P8", "nickname": None, "jersey": 8, "appearances": 0, "goals": 0, "assists": 0},
-            {"player_id": 9, "name": "P9", "nickname": "New", "jersey": 9, "appearances": 1, "goals": 1, "assists": 0},
-        ])
+        self.assertEqual([(p["player_id"], p["name"], p["nickname"], p["jersey"], p["appearances"], p["goals"],
+                           p["assists"]) for p in teams[1]["squad"]],
+                         [(8, "P8", None, 8, 0, 0, 0), (9, "P9", "New", 9, 1, 1, 0)])
         self.assertEqual([p["goals"] for p in teams[2]["squad"]], [2])
+
+    def test_squad_uses_career_details(self):
+        positions = {101: [{"player_id": 9, "position": "ST"}],
+                     102: [{"player_id": 9, "position": "LW"}], 103: [{"player_id": 9, "position": "LW"}]}
+        details = {102: [{"player_id": 9, "player_date_of_birth": "1990-01-02", "player_height": 180.5}]}
+        eight, nine = teams_of(positions=positions, details=details)[1]["squad"]
+        self.assertEqual((nine["positions"], nine["date_of_birth"], nine["height_cm"], nine["nationality"]),
+                         (["LW", "ST"], "1990-01-02", 180.5, False))
+        self.assertEqual((eight["positions"], eight["date_of_birth"], eight["height_cm"]), ([], None, None))
 
     def test_recent_matches_are_the_latest_five(self):
         matches = [match(100 + day, day) for day in (7, 1, 3, 2, 6, 5, 4)]
         empty = {m["match_id"]: [] for m in matches}
-        recent = expected_teams(matches, empty, empty)[2]["recent"]
-        self.assertEqual([m["match_id"] for m in recent], [103, 104, 105, 106, 107])
-        self.assertEqual(recent[0]["score"], {1: 2, 2: 1})
+        team = teams_of(matches, empty, empty)[2]
+        self.assertEqual([m["match_id"] for m in team["recent"]], [103, 104, 105, 106, 107])
+        self.assertEqual(team["recent"][0]["score"], {1: 2, 2: 1})
+        self.assertEqual(team["recorded_matches"], 7)
+
+    def test_schedule_has_unfinished_matches(self):
+        season = [*MATCHES, match(104, 4, home=2, away=1), match(105, 5, home=2, away=2)]
+        self.assertEqual(teams_of(season_matches=season)[1]["match_ids"], [101, 102, 103, 104])
+
+    def test_home_stadium_is_the_most_used(self):
+        season = [match(1, 1, stadium=6), match(2, 2, stadium=6), match(3, 3, stadium=2),
+                  match(4, 4, home=2, away=1, stadium=3), match(5, 5, home=2, away=1, stadium=4)]
+        teams = teams_of(season_matches=season)
+        self.assertEqual((teams[1]["stadium_id"], teams[2]["stadium_id"]), (6, 4))  # 횟수가 같으면 늦은 경기
+        national = [{**m, "competition_id": 43} for m in season]
+        self.assertIsNone(teams_of(season_matches=national)[1]["stadium_id"])
+
+    def test_totals_add_scores_and_stats(self):
+        stats = {101: {1: {"xg": 0.5, "shots": 3, "passes": 10, "fouls": 1}, 2: {"shots": 50}},
+                 102: {1: {"xg": 0.25, "shots": 4, "passes": 20, "red_cards": 1}}}
+        players = {101: [record(9, 1, tackles_won=2, goals=1)], 102: [record(9, 2, tackles_won=5)],
+                   103: [record(8, 1, interceptions=3)]}
+        teams = teams_of(players=players, stats=stats)
+        total = teams[1]["stats"]["total"]
+        self.assertEqual({k: v for k, v in total.items() if v}, {
+            "matches": 3, "goals": 6, "goals_conceded": 3, "xg": 0.75, "shots": 7, "possession": 50, "passes": 30,
+            "tackles_won": 2, "interceptions": 3, "fouls": 1, "red_cards": 1})
+        self.assertEqual((teams[2]["stats"]["total"]["goals"], teams[2]["stats"]["total"]["goals_conceded"]), (3, 6))
+
+    def test_possession_rounds_half_up(self):
+        def possession(*values):
+            stats = {101 + i: {1: {"possession": v}} for i, v in enumerate(values)}
+            return teams_of(MATCHES[1:], stats=stats)[1]["stats"]["total"]["possession"]
+        self.assertEqual(possession(55, 60), 58)
+        self.assertEqual(possession(55, None), 55)
+        self.assertIsNone(possession(None, None))
+
+    def test_leaders_of_team(self):
+        players = {101: [record(9, 1, goals=1, minutes=90), record(1, 1, goals=2, minutes=80),
+                         record(2, 1, goals=2, minutes=70), record(3, 1, goals=1, minutes=90),
+                         record(4, 1, minutes=1)],
+                   102: [record(9, 2, goals=5)], 103: []}
+        lineups = {**LINEUPS, 101: [lineup(1, *((i, i, None) for i in (1, 2, 3, 4, 9))), lineup(2)]}
+        leaders = teams_of(lineups=lineups, players=players)[1]["stats"]["leaders"]
+        self.assertEqual([(r["player_id"], r["value"]) for r in leaders["goals"]], [(2, 2), (1, 2), (3, 1)])
+        self.assertEqual(leaders["assists"], [])
+        self.assertEqual(len(leaders), 9)
+        self.assertEqual(leaders["goals"][0]["name"], "P2")
 
 
 class ExpectedPlayersTest(unittest.TestCase):

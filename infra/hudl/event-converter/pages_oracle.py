@@ -1,8 +1,9 @@
-"""팀·선수 조회(GET /teams/{id}, /players/{id}, /players/leaders)를 원본에서 따로 계산한 정답과 대조한다.
+"""팀·선수 조회(GET /teams/{id}와 그 아래 matches, squad, stats, /players/{id}, /players/leaders)를 원본에서 따로 계산한 정답과 대조한다.
 
   pages_oracle.py --season 11/27            끝난 시즌 전체
   pages_oracle.py --season 2/27 --week 1    1라운드까지만 끝났을 때
-명단은 원본 라인업, 기록은 stats_oracle.py의 정답 파일, 점수는 원본 경기 목록의 것을 쓴다.
+명단은 원본 라인업, 기록과 팀 통계는 stats_oracle.py의 정답 파일, 점수와 경기장은 원본 경기 목록의 것을 쓴다.
+팀의 일정과 홈구장은 --week와 상관없이 시즌 전체로 비교한다.
 이름, 선수 정보, 포지션, 경력, 순위는 고른 시즌이 아니라 끝난 경기를 모두 합친 값이다. 어느 경기가 끝났는지와
 킥오프만 api에서 읽는다(재생한 경기의 킥오프는 원본과 다르다). 재생 중인 경기가 없을 때 실행한다.
 모두 같으면 종료 코드 0, 다르면 1.
@@ -23,6 +24,11 @@ MAX_PRINTED = 20
 SUMMED = ("minutes", "goals", "assists", "shots", "shots_on_target", "xg", "yellow_cards", "red_cards",
           "passes", "passes_completed", "dribbles", "dribbles_completed", "fouls_won", "dispossessed", "tackles_won",
           "interceptions", "clearances", "blocks", "recoveries", "saves", "goals_conceded")
+TEAM_SUMMED = ("xg", "shots", "shots_on_target", "corners", "passes", "passes_completed", "offsides", "fouls",
+               "yellow_cards", "red_cards")
+TEAM_BOARDS = ("goals", "assists", "xg", "minutes", "passes_completed", "dribbles_completed", "tackles_won",
+               "interceptions", "yellow_cards")
+TEAM_LEADERS = 3
 NATIONAL_COMPETITIONS = {43}
 LEADERS = 20
 
@@ -60,9 +66,9 @@ def _score(m):
     return {m["match_home_team_id"]: m["match_home_score"], m["match_away_team_id"]: m["match_away_score"]}
 
 
-def expected_teams(matches, lineups, players):
+def expected_teams(matches, lineups, players, stats, careers, season_matches):
+    """matches는 끝난 경기, season_matches는 시즌의 모든 경기다. careers는 expected_careers의 결과."""
     squads, records = _squads(matches, lineups), _records(matches, players)
-    names = _names(squads)
     teams = {m[f"match_{side}_team_id"]: m[f"match_{side}_team_name"] for m in matches for side in ("home", "away")}
     result = {}
     for team_id, team_name in teams.items():
@@ -70,12 +76,49 @@ def expected_teams(matches, lineups, players):
         squad = []
         for player_id, jersey in sorted(jerseys.items(), key=lambda i: (i[1] is None, i[1], i[0])):
             total = _sum([r for _, r in records.get(player_id, []) if r["team_id"] == team_id])
-            squad.append({"player_id": player_id, **names[player_id], "jersey": jersey,
+            career = careers[player_id]
+            squad.append({"player_id": player_id, "name": career["name"], "nickname": career["nickname"],
+                          "jersey": jersey, "positions": [p["position"] for p in career["positions"]],
+                          **{key: career["info"][key] for key in ("nationality", "date_of_birth", "height_cm")},
                           **{key: total[key] for key in ("appearances", "goals", "assists")}})
         played = [m for m in _in_order(matches) if team_id in _score(m)]
-        result[team_id] = {"team_name": team_name, "squad": squad,
-                           "recent": [{"match_id": m["match_id"], "score": _score(m)} for m in played[-RECENT:]]}
+        result[team_id] = {
+            "team_name": team_name, "squad": squad, "recorded_matches": len(played),
+            "stadium_id": _home_stadium(team_id, season_matches),
+            "match_ids": sorted(m["match_id"] for m in season_matches if team_id in _score(m)),
+            "matches_in_order": True,
+            "stats": {"total": _team_total(team_id, played, players, stats),
+                      "leaders": _team_leaders(team_id, played, players, careers)},
+            "recent": [{"match_id": m["match_id"], "score": _score(m)} for m in played[-RECENT:]]}
     return result
+
+
+def _home_stadium(team_id, season_matches):
+    """홈경기에서 가장 많이 쓴 곳, 같으면 늦은 경기의 것. 국가대표팀은 없다."""
+    used = {}
+    for m in _in_order(season_matches):
+        if m["match_home_team_id"] == team_id and m["competition_id"] not in NATIONAL_COMPETITIONS:
+            used[m["stadium_id"]] = (used.get(m["stadium_id"], (0,))[0] + 1, m["kickoff_at"])
+    return max(used, key=used.get) if used else None
+
+
+def _team_total(team_id, played, players, stats):
+    scores = [_score(m) for m in played]
+    rows = [t for m in played for t in stats[m["match_id"]]["teams"] if t["team_id"] == team_id]
+    records = [r for m in played for r in players[m["match_id"]] if r["team_id"] == team_id]
+    shares = [t["possession"] for t in rows if t["possession"] is not None]
+    return {"matches": len(played), "goals": sum(s[team_id] for s in scores),
+            "goals_conceded": sum(sum(s.values()) - s[team_id] for s in scores),
+            "possession": (2 * sum(shares) + len(shares)) // (2 * len(shares)) if shares else None,  # HALF_UP
+            **{key: sum(t[key] for t in rows) for key in TEAM_SUMMED},
+            **{key: sum(r[key] for r in records) for key in ("tackles_won", "interceptions")}}
+
+
+def _team_leaders(team_id, played, players, careers):
+    totals = _player_totals((r for m in played for r in players[m["match_id"]] if r["team_id"] == team_id),
+                            TEAM_BOARDS)
+    return {key: [{"player_id": i, "name": careers[i]["name"], "nickname": careers[i]["nickname"],
+                   "value": totals[i][key]} for i in _ranked(totals, key)[:TEAM_LEADERS]] for key in TEAM_BOARDS}
 
 
 def expected_players(matches, lineups, players):
@@ -160,29 +203,41 @@ def _career(person):
             "positions": [{"position": code, "matches": count} for code, (count, _) in positions], "career": career}
 
 
-def expected_leaders(players, people, limit):
+def _player_totals(rows, keys):
     totals = {}
-    for rows in players.values():
-        for r in rows:
-            total = totals.setdefault(r["player_id"], dict.fromkeys(("goals", "assists", "xg", "minutes"), 0))
-            for key in total:
-                total[key] += r[key]
-    result = {}
-    for key in ("goals", "assists", "xg", "minutes"):
-        ranked = sorted((i for i in totals if totals[i][key] > 0),
-                        key=lambda i: (-totals[i][key], totals[i]["minutes"], i))
-        result[key] = [{"player_id": i, "name": people[i]["name"], "nickname": people[i]["nickname"],
-                        "team_name": people[i]["info"]["team_name"], "value": totals[i][key]} for i in ranked[:limit]]
-    return result
+    for r in rows:
+        total = totals.setdefault(r["player_id"], dict.fromkeys(keys, 0))
+        for key in keys:
+            total[key] += r[key]
+    return totals
+
+
+def _ranked(totals, key):
+    """값이 큰 순, 같으면 출전 시간이 적은 선수, 그다음 id순. 0은 없다."""
+    return sorted((i for i in totals if totals[i][key] > 0), key=lambda i: (-totals[i][key], totals[i]["minutes"], i))
+
+
+def expected_leaders(players, people, limit):
+    boards = ("goals", "assists", "xg", "minutes")
+    totals = _player_totals((r for rows in players.values() for r in rows), boards)
+    return {key: [{"player_id": i, "name": people[i]["name"], "nickname": people[i]["nickname"],
+                   "team_name": people[i]["info"]["team_name"], "value": totals[i][key]}
+                  for i in _ranked(totals, key)[:limit]] for key in boards}
 
 
 def _actual_score(row):
     return {t["team_id"]: t["score"] for t in row["summary"]["teams"]}
 
 
-def actual_team(body):
-    return {"team_name": body["team_name"],
-            "squad": [{"nickname": None, "jersey": None, **p} for p in body["squad"]],
+def actual_team(body, matches, squad, stats):
+    kickoffs = [r["match"]["kickoff_at"] for r in matches["matches"]]
+    unknown = dict.fromkeys(("nickname", "jersey", "date_of_birth", "height_cm"))
+    return {"team_name": body["team_name"], "recorded_matches": body["recorded_matches"],
+            "stadium_id": body.get("stadium", {}).get("stadium_id"),
+            "match_ids": sorted(r["match"]["match_id"] for r in matches["matches"]),
+            "matches_in_order": kickoffs == sorted(kickoffs),
+            "squad": [{**unknown, **p, "nationality": "nationality" in p} for p in squad],
+            "stats": {"total": {"possession": None, **stats["total"]}, "leaders": actual_leaders(stats["leaders"])},
             "recent": [{"match_id": r["match"]["match_id"], "score": _actual_score(r)} for r in body["matches"]
                        if r.get("summary", {}).get("status") == "FINISHED"]}
 
@@ -251,8 +306,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="변환 파일 폴더 (기본 ../event)")
     args = parser.parse_args(argv)
     season = args.season
-    matches = [m for m in json.loads((args.out / f"matches-{season.competition_id}-{season.season_id}.json")
-                                     .read_text()) if args.week is None or m["match_week"] <= args.week]
+    season_matches = json.loads((args.out / f"matches-{season.competition_id}-{season.season_id}.json").read_text())
+    matches = [m for m in season_matches if args.week is None or m["match_week"] <= args.week]
     ids = [m["match_id"] for m in matches]
 
     def get(path):
@@ -268,23 +323,24 @@ def main(argv=None):
     def read(name):
         return {m["match_id"]: json.loads((args.out / name.format(m["match_id"])).read_text()) for m in finished}
 
-    lineups, answers = read("raw/lineups/{}.json"), read("{}.players.json")
+    lineups, answers, stats = read("raw/lineups/{}.json"), read("{}.players.json"), read("{}.stats.json")
     players = {i: answer["players"] for i, answer in answers.items()}
     careers = expected_careers(finished, lineups, players, {i: a["positions"] for i, a in answers.items()},
                                read("{}.lineups.json"))
 
     def check_team(item):
         query = f"?competitionId={season.competition_id}&seasonId={season.season_id}"
-        return differences(item[1], actual_team(get(f"/teams/{item[0]}{query}")), f"팀 {item[0]}")
+        bodies = (get(f"/teams/{item[0]}{path}{query}") for path in ("", "/matches", "/squad", "/stats"))
+        return differences(item[1], actual_team(*bodies), f"팀 {item[0]}")
 
     def check_player(item):
         body = get(f"/players/{item[0]}")
         return (differences(item[1], actual_player(body, season), f"선수 {item[0]}")
                 + differences(careers[item[0]], actual_career(body), f"선수 {item[0]}"))
 
-    teams, people = expected_teams(matches, lineups, players), expected_players(matches, lineups, players)
-    named = [(p["player_id"], p) for team in teams.values() for p in team["squad"]] + list(people.items())
-    for player_id, row in named:  # 이름은 고른 시즌이 아니라 가장 최근 경기의 것이다
+    teams = expected_teams(matches, lineups, players, stats, careers, season_matches)
+    people = expected_players(matches, lineups, players)
+    for player_id, row in people.items():  # 이름은 고른 시즌이 아니라 가장 최근 경기의 것이다
         row.update(name=careers[player_id]["name"], nickname=careers[player_id]["nickname"])
     with ThreadPoolExecutor(8) as pool:
         found = [d for part in (pool.map(check_team, teams.items()), pool.map(check_player, people.items()))
