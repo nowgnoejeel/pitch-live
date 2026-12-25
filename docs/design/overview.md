@@ -48,7 +48,7 @@ Hudl StatsBomb Live API는 라이선스를 살 수 없어, 공개 Open Data를 �
 ──────────────────────────────────────────────────────────────────────────────────────
                     일정 조회(10초), 이벤트 구독(킥오프 1분 전), 누락 조회     본 서비스
                                             ▼
-                                    [event-collector] ──▶ PostgreSQL 일정·팀·선수·명단
+                                    [event-collector] ──▶ PostgreSQL 일정·경기장·팀·선수·명단
                                             │ hudl.match-events.raw, hudl.lineups.raw
                           ┌─────────────────┴──────────────────┐
                   [event-feed] 빠른 경로              [event-aggregator] 집계 경로
