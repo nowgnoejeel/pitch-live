@@ -211,28 +211,96 @@ export interface SeasonRef {
   season_name: string;
 }
 
-/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다 */
+/** 대회의 가장 최근 시즌과 그 팀들. 이름순 */
+export interface TeamGroup extends SeasonRef {
+  teams: { team_id: number; team_name: string }[];
+}
+
+/** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다. 모르는 값은 없다 */
 export interface SquadPlayer {
   player_id: number;
   name: string;
   nickname?: string;
   jersey?: number;
+  /** 모든 시즌을 합쳐 많이 뛴 순. 뛴 적이 없으면 비어 있다 */
+  positions: PositionCode[];
+  nationality?: string;
+  /** YYYY-MM-DD */
+  date_of_birth?: string;
+  height_cm?: number;
   appearances: number;
   goals: number;
   assists: number;
 }
 
-/** 팀 화면. matches와 squad는 selected 시즌의 것이다 */
+/** 시즌의 팀 합계. matches는 더한 경기 수다 */
+export interface TeamTotals {
+  matches: number;
+  goals: number;
+  goals_conceded: number;
+  xg: number;
+  shots: number;
+  shots_on_target: number;
+  corners: number;
+  /** 경기마다의 점유율을 평균한 정수 */
+  possession?: number;
+  passes: number;
+  passes_completed: number;
+  offsides: number;
+  tackles_won: number;
+  interceptions: number;
+  fouls: number;
+  yellow_cards: number;
+  red_cards: number;
+}
+
+export interface TeamLeader {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  value: number;
+}
+
+/** 항목마다 팀 안에서 값이 큰 세 명 */
+export interface TeamLeaders {
+  goals: TeamLeader[];
+  assists: TeamLeader[];
+  xg: TeamLeader[];
+  minutes: TeamLeader[];
+  passes_completed: TeamLeader[];
+  dribbles_completed: TeamLeader[];
+  tackles_won: TeamLeader[];
+  interceptions: TeamLeader[];
+  yellow_cards: TeamLeader[];
+}
+
+export interface TeamSeasonStats {
+  total: TeamTotals;
+  leaders: TeamLeaders;
+}
+
+/** 모르는 값은 없다 */
+export interface Stadium {
+  stadium_id: number;
+  name: string;
+  capacity?: number;
+  opened_year?: number;
+}
+
+/** 팀 화면. format부터는 selected 시즌의 것이다 */
 export interface TeamPage {
   team_id: number;
   team_name: string;
   /** 첫 번째가 처음 열 시즌 */
   seasons: SeasonRef[];
   selected: SeasonRef;
-  /** 진행 중 전부, 다음 하나, 최근 다섯. 킥오프 순 */
+  format: Competition["format"];
+  /** 결과와 기록이 모두 저장된 경기 수 */
+  recorded_matches: number;
+  /** 홈구장. 국가대표나 모르는 경기장이면 없다 */
+  stadium?: Stadium;
+  /** 진행 중 전부, 다음 여섯, 최근 다섯. 킥오프 순 */
   matches: MatchRow[];
-  /** 등번호순 */
-  squad: SquadPlayer[];
 }
 
 /** 선수의 기록. 한 경기의 것이거나 여러 경기를 더한 것 */

@@ -1,0 +1,75 @@
+.groups {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* 묶음마다 표가 따로라 열의 폭을 고정해 줄을 맞춘다 */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table :is(th, td) {
+  height: 44px;
+  padding: 4px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.table :is(th, td):first-child {
+  padding-left: calc(var(--x) - 10px);
+}
+
+.table :is(th, td):last-child {
+  padding-right: calc(var(--x) - 10px);
+}
+
+.table thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.table :is(.text, .positions, .nation) {
+  text-align: left;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.table tbody .text {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.short {
+  width: 56px;
+}
+
+.positions {
+  width: 130px;
+}
+
+.nation {
+  width: 130px;
+}
+
+.height {
+  width: 76px;
+}
+
+@media (max-width: 640px) {
+  .wide {
+    display: none;
+  }
+
+  .short {
+    width: 48px;
+  }
+}

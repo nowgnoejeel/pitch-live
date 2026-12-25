@@ -20,10 +20,10 @@ type Handlers = Record<string, (data: unknown) => void>;
  * open도 error도 없이 CONNECT_TIMEOUT_MS가 지나면 열리기 전 오류와 같게 처리한다
  * (판단 규칙은 `lib/connectState`). 해석할 수 없는 데이터는 경고만 남기고 건너뛴다.
  * handlers·onConnect는 ref로 최신 값을 쓰므로 바뀌어도 다시 연결하지 않는다.
- * 이벤트 이름은 연결할 때의 handlers 키로 정해진다.
+ * 이벤트 이름은 연결할 때의 handlers 키로 정해진다. url이 null이면 연결하지 않는다.
  */
 export function useEventStream(
-  url: string,
+  url: string | null,
   handlers: Handlers,
   onConnect: (first: boolean) => void,
 ): void {
@@ -36,6 +36,7 @@ export function useEventStream(
   });
 
   useEffect(() => {
+    if (url === null) return;
     let es: EventSource;
     let reopenTimer: ReturnType<typeof setTimeout> | undefined;
     let state = initialConnect();

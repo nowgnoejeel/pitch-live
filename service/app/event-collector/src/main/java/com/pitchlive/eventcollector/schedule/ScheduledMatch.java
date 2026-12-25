@@ -15,6 +15,7 @@ public record ScheduledMatch(
         Integer competitionId,
         Integer seasonId,
         String roundTypeName,
+        Integer stadiumId,
         String stadiumName,
         Integer matchWeek) {
 

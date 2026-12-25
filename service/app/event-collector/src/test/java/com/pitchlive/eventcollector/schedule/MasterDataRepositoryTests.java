@@ -53,6 +53,13 @@ class MasterDataRepositoryTests {
         assertThat(jdbc.sql("SELECT count(*) FROM country").query(Integer.class).single()).isEqualTo(84);
     }
 
+    @Test
+    void stadiumsAreRegistered() {
+        assertThat(jdbc.sql("SELECT count(*) FROM stadium").query(Integer.class).single()).isEqualTo(40);
+        assertThat(jdbc.sql("SELECT capacity FROM stadium WHERE stadium_id = 6").query(Integer.class).single())
+                .isEqualTo(44742);
+    }
+
     /** api의 선수 검색이 쓴다. */
     @Test
     void unaccentIsAvailable() {
@@ -180,11 +187,11 @@ class MasterDataRepositoryTests {
 
     private static ScheduledMatch match(int id, String kickoff) {
         return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", Instant.parse(kickoff), "Played", 11, 27,
-                "Regular Season", null, 1);
+                "Regular Season", null, null, 1);
     }
 
     private static ScheduledMatch match(int id, int homeId, String home, int awayId, String away) {
         return new ScheduledMatch(id, home + " v " + away, homeId, home, awayId, away,
-                Instant.parse("2016-02-01T00:00:00Z"), "Scheduled", 11, 27, "Regular Season", null, 1);
+                Instant.parse("2016-02-01T00:00:00Z"), "Scheduled", 11, 27, "Regular Season", null, null, 1);
     }
 }

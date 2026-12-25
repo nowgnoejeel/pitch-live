@@ -7,7 +7,10 @@ import type {
   PlayerHit,
   PlayerPage,
   SeasonMatches,
+  SquadPlayer,
+  TeamGroup,
   TeamPage,
+  TeamSeasonStats,
 } from "./types";
 
 /**
@@ -88,6 +91,11 @@ export function fetchMatchDetail(id: number): Promise<MatchDetail | null> {
   return getOrNull(`/matches/${id}`);
 }
 
+/** 대회마다 가장 최근 시즌의 팀. 리그가 먼저다 */
+export function fetchTeams(signal?: AbortSignal): Promise<TeamGroup[]> {
+  return getJson("/teams", signal);
+}
+
 /**
  * season이 null이면 처음 열 시즌. api는 없는 팀과 참가하지 않은 시즌에 모두 404를 주므로,
  * 시즌을 붙인 조회가 404면 시즌 없이 다시 조회한다. 없는 팀일 때만 null이다
@@ -98,11 +106,44 @@ export async function fetchTeam(
   signal?: AbortSignal,
 ): Promise<TeamPage | null> {
   if (season) {
-    const query = `?competitionId=${season.competition_id}&seasonId=${season.season_id}`;
-    const team = await getOrNull<TeamPage>(`/teams/${id}${query}`, signal);
+    const team = await getOrNull<TeamPage>(
+      `/teams/${id}${seasonQuery(season)}`,
+      signal,
+    );
     if (team) return team;
   }
   return getOrNull(`/teams/${id}`, signal);
+}
+
+/** 시즌에서 그 팀의 모든 경기 */
+export function fetchTeamMatches(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<SeasonMatches> {
+  return getJson(`/teams/${id}/matches${seasonQuery(season)}`, signal);
+}
+
+/** 시즌 명단. 등번호순 */
+export function fetchSquad(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<SquadPlayer[]> {
+  return getJson(`/teams/${id}/squad${seasonQuery(season)}`, signal);
+}
+
+/** 시즌의 팀 합계와 팀 안 순위 */
+export function fetchTeamStats(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<TeamSeasonStats> {
+  return getJson(`/teams/${id}/stats${seasonQuery(season)}`, signal);
+}
+
+function seasonQuery(season: SeasonId): string {
+  return `?competitionId=${season.competition_id}&seasonId=${season.season_id}`;
 }
 
 /** 모든 시즌의 기록. 시즌은 화면에서 고른다 */

@@ -32,6 +32,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 | 왜 그렇게 정했는지 | `docs/decisions.md` |
 | 고칠 문제와 기능 후보 (계획 작성 시 확인) | `docs/backlog.md` |
 | 문서 / Git / 회귀 점검 규칙 | `docs/conventions/{docs,git,regression-check}.md` |
+| 경기장 40곳의 값과 출처 | `docs/reference/stadiums.md` |
 | 실제 Live API의 스키마와 동작 | `docs/reference/statsbomb-live-api.md` |
 | 코드 주석의 "설계 7.4", `B-번호`, `D10`, 옛 버전의 결과 | `docs/history/README.md` |
 | 버전별 설계와 계획 원문 | `docs/superpowers/{specs,plans}/` |
@@ -52,7 +53,7 @@ FotMob을 레퍼런스로 한 백엔드 포트폴리오용 라이브 스코어 �
 - 구독 확인: `node infra/hudl/hasura/watch-events.mjs <matchId> [초]`
 - 정답 대조(`infra/hudl/event-converter`): `stats_oracle.py`, `standings_oracle.py`, `pages_oracle.py --season 11/27`. 사용법은 각 파일 위쪽
 - 앱 실행: 토픽 생성 `docker compose -f infra/docker/docker-compose.yml run --rm kafka-init` 후 `cd service && ./gradlew :app:<앱>:bootRun` (`event-collector`, `event-feed`, `event-aggregator`, `api`)
-- 전체 실행(컨테이너): `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build` (앱 5개 + 웹 + Caddy, 호스트 JDK 불필요). 웹 주소 https://localhost:8443(HTTP/2, 웹과 `/api/{matches,competitions,teams,players}`를 한 주소로 묶음, 설정 `infra/docker/caddy/Caddyfile`), 기존 http://localhost:3000은 한 브라우저에 실시간 화면 5개까지. 전제: `infra/hudl/event`(변환 결과, git 제외)가 먼저 있어야 함(없으면 Docker가 빈 폴더 생성). `token.txt`는 저장소에 있음
+- 전체 실행(컨테이너): `docker compose -f infra/docker/docker-compose.yml --profile app up -d --build` (앱 5개 + 웹 + Caddy, 호스트 JDK 불필요). 웹 주소 https://localhost:8443(HTTP/2, 웹과 `/api/{matches,competitions,teams,players}`를 한 주소로 묶음, 설정 `infra/docker/caddy/Caddyfile`), 기존 http://localhost:3000은 한 브라우저에 실시간 연결 5개까지(리그 팀 화면은 2개). 전제: `infra/hudl/event`(변환 결과, git 제외)가 먼저 있어야 함(없으면 Docker가 빈 폴더 생성). `token.txt`는 저장소에 있음
 - 데모·초기화: `infra/docker/demo.sh [배속=20] [matchId... | pl]`(기본 월드컵 3경기, `pl`은 프리미어리그 1라운드 10경기, 킥오프 지금+2분), `infra/docker/reset.sh`(시연 시작 상태로: 비우기 → 라리가 덤프 복원 → 프리미어리그 예정 등록, 약 1분, 재생 중에도 가능)
 - 라리가 덤프: `infra/docker/prepare-baseline.sh`(380경기를 채워 정답과 대조 후 `infra/docker/baseline/`에 저장, git 제외, 약 8분, 지금 데이터는 지워짐). 앱이나 DB 스키마가 바뀌면 앱을 새로 빌드해 띄운 뒤 다시 실행
 - 웹: `cd client/web && npm run dev`(개발), `npm test`(Vitest, `src/lib` 순수 로직). api 주소는 접속한 주소로 정함: localhost:3000이면 8080에 직접, 그 밖에는 같은 주소의 `/api`(`src/lib/api.ts`)

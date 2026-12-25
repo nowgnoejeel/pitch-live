@@ -9,7 +9,7 @@
 }
 
 (routes) {
-	@api path /api/matches /api/matches/* /api/competitions /api/competitions/* /api/teams/* /api/players/*
+	@api path /api/matches /api/matches/* /api/competitions /api/competitions/* /api/teams /api/teams/* /api/players/*
 	handle @api {
 		uri strip_prefix /api
 		reverse_proxy api:8080 {

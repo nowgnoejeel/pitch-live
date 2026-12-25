@@ -1,0 +1,19 @@
+.note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.more {
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

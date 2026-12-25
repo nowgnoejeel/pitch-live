@@ -3,7 +3,7 @@ import { ResultBadge } from "@/components/ResultBadge";
 import { shortDateKst } from "@/lib/format";
 import { appearanceView } from "@/lib/player";
 import type { PlayerAppearance } from "@/lib/types";
-import card from "./card.module.css";
+import card from "../card.module.css";
 import styles from "./RecentMatches.module.css";
 
 /** 고른 시즌에 출전한 최근 다섯 경기 */

@@ -32,16 +32,17 @@ class TeamMatchesTests {
     }
 
     @Test
-    void picksFiveRecentLiveAndNext() {
+    void picksSixUpcoming() {
         var finished = IntStream.rangeClosed(1, 7).mapToObj(id -> row(id, MatchStatus.FINISHED));
-        var rest = Stream.of(row(8, MatchStatus.LIVE), row(9, MatchStatus.PRE_MATCH), row(10, null));
-        assertThat(pick(Stream.concat(finished, rest).toArray(MatchRow[]::new)))
-                .containsExactly(3, 4, 5, 6, 7, 8, 9);
+        var live = Stream.of(row(8, MatchStatus.LIVE));
+        var upcoming = IntStream.rangeClosed(9, 16).mapToObj(id -> row(id, id == 9 ? MatchStatus.PRE_MATCH : null));
+        assertThat(pick(Stream.of(finished, live, upcoming).flatMap(s -> s).toArray(MatchRow[]::new)))
+                .containsExactly(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
     }
 
     @Test
     void breakIsLiveAndAllLiveMatchesAreKept() {
-        assertThat(pick(row(1, MatchStatus.BREAK), row(2, MatchStatus.LIVE), row(3, null), row(4, null)))
+        assertThat(pick(row(1, MatchStatus.BREAK), row(2, MatchStatus.LIVE), row(3, null)))
                 .containsExactly(1, 2, 3);
     }
 

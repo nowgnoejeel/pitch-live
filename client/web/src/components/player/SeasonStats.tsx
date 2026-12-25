@@ -2,7 +2,7 @@ import { SeasonSelect } from "@/components/SeasonSelect";
 import type { SeasonId } from "@/lib/links";
 import { statGroups, summaryTiles, type StatGroup } from "@/lib/player";
 import type { PlayerRecord, SeasonRef } from "@/lib/types";
-import card from "./card.module.css";
+import card from "../card.module.css";
 import styles from "./SeasonStats.module.css";
 
 /** 고른 시즌의 합계와 90분당 기록 */

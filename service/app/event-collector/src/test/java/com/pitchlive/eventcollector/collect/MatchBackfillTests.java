@@ -277,7 +277,7 @@ class MatchBackfillTests {
 
     private static ScheduledMatch match(int id, int day) {
         return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", KICKOFF.plus(Duration.ofDays(day)), "Played",
-                11, 27, "Regular Season", "Camp Nou", 1);
+                11, 27, "Regular Season", null, "Camp Nou", 1);
     }
 
     private static LiveMatchEvent e(int matchId, int index) {

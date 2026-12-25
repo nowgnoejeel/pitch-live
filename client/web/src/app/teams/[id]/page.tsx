@@ -2,36 +2,34 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { use, type ReactNode } from "react";
-import { MatchRowView } from "@/components/MatchRowView";
-import { ResultBadge } from "@/components/ResultBadge";
-import { SeasonSelect } from "@/components/SeasonSelect";
-import { SquadTable } from "@/components/SquadTable";
-import { Tabs } from "@/components/Tabs";
+import { use, useEffect, useRef } from "react";
+import { StandingsTable } from "@/components/StandingsTable";
+import { TabPanel } from "@/components/Tabs";
+import { MatchesTab } from "@/components/team/MatchesTab";
+import { OverviewTab } from "@/components/team/OverviewTab";
+import { SquadTab } from "@/components/team/SquadTab";
+import { StatsTab } from "@/components/team/StatsTab";
+import { TeamHeader } from "@/components/team/TeamHeader";
+import card from "@/components/card.module.css";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
-import { fetchTeam } from "@/lib/api";
-import { shortDateKst, shortDayKst } from "@/lib/format";
-import { parseId, parseSeason } from "@/lib/links";
+import { useStandings } from "@/hooks/useStandings";
+import { parseId, parseSeason, type SeasonId } from "@/lib/links";
 import { setQuery } from "@/lib/query";
+import { teamRank } from "@/lib/standings";
 import {
   applyPendingToTeam,
   applyToTeam,
-  groupTeamMatches,
-  outcome,
   shownSeason,
+  teamTab,
+  type TeamTab,
+  type TeamView,
 } from "@/lib/team";
-import type { TeamPage as TeamData } from "@/lib/types";
+import { loadTeam } from "@/lib/teamLoad";
 import styles from "./page.module.css";
 
-type Tab = "matches" | "squad";
-
 const LOADING = "불러오는 중…";
+const SEASON_FAILED = "일정을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
 const FAILED = "팀을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: "matches", label: "경기" },
-  { key: "squad", label: "선수단" },
-];
 
 export default function TeamPage({ params }: PageProps<"/teams/[id]">) {
   const id = parseId(use(params).id);
@@ -49,97 +47,91 @@ function NotFound() {
   );
 }
 
+const keyOf = (s: SeasonId) => `${s.competition_id}/${s.season_id}`;
+
 function Team({ id }: { id: number }) {
   const query = useSearchParams();
-  const season = parseSeason(query);
-  const loadKey = season ? `${season.competition_id}/${season.season_id}` : "";
-  const { data, loadedKey, failed } = useLiveMatches<TeamData | null>({
-    loadKey,
-    load: (signal) => fetchTeam(id, season, signal),
+  const wanted = parseSeason(query);
+  const seasonKey = wanted ? keyOf(wanted) : "";
+  const withSeason = query.get("tab") === "matches";
+  /** 다시 조회할 때 화면에 있는 것 */
+  const shownRef = useRef<TeamView | null>(null);
+  const { data, loadedKey, failed } = useLiveMatches<TeamView | null>({
+    loadKey: `${seasonKey}|${withSeason}`,
+    load: (signal) =>
+      loadTeam({ id, wanted, withSeason, shown: shownRef.current }, signal),
     apply: applyToTeam,
     applyPending: applyPendingToTeam,
   });
+  useEffect(() => {
+    shownRef.current = data;
+  });
+  const page = data?.page;
+  const { standings, slow } = useStandings(
+    page?.format === "LEAGUE" ? page.selected : null,
+  );
 
   if (loadedKey === null) {
     return <p className={styles.notice}>{failed ? FAILED : LOADING}</p>;
   }
-  if (!data) return <NotFound />;
+  if (!data || !page) return <NotFound />;
 
   // 고른 시즌의 응답을 아직 받지 못했다. 그동안에도 다른 시즌을 고를 수 있다
-  const waiting = loadedKey !== loadKey;
-  const tab: Tab = query.get("tab") === "squad" ? "squad" : "matches";
+  const waiting = loadedKey.split("|")[0] !== seasonKey;
+  const tab = teamTab(query, page.format);
+  /** 카드의 "전체 보기". 누른 버튼이 사라지므로 초점을 탭으로 옮기고 화면을 처음으로 올린다 */
+  const openTab = (key: TeamTab) => {
+    setQuery({ tab: key });
+    document.getElementById(`tab-${key}`)?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  };
   return (
-    <div>
-      <div className={styles.head}>
-        <h1 className={styles.title}>{data.team_name}</h1>
-        <SeasonSelect
-          seasons={data.seasons}
-          selected={shownSeason(data, season)}
-          onSelect={(s) =>
-            setQuery({ competition: s.competition_id, season: s.season_id })
-          }
-        />
-      </div>
-      <Tabs tabs={TABS} selected={tab} onSelect={(key) => setQuery({ tab: key })}>
+    <div className={styles.page}>
+      <TeamHeader
+        team={page}
+        season={shownSeason(page, wanted)}
+        rank={waiting ? null : teamRank(standings, id)}
+        tab={tab}
+        onSeason={(s) =>
+          setQuery({ competition: s.competition_id, season: s.season_id })
+        }
+        onTab={(key) => setQuery({ tab: key })}
+      />
+      <TabPanel selected={tab}>
         {waiting && failed ? (
           <p className={styles.notice}>{FAILED}</p>
         ) : (
           <div className={waiting ? styles.waiting : undefined} aria-busy={waiting}>
-            {tab === "matches" && <Matches team={data} />}
-            {tab === "squad" && (
-              <SquadTable squad={data.squad} season={data.selected} />
+            {tab === "overview" && (
+              <OverviewTab
+                team={page}
+                standings={standings}
+                slow={slow}
+                onTab={openTab}
+              />
+            )}
+            {tab === "matches" &&
+              (data.season ? (
+                <MatchesTab rows={data.season} teamId={id} />
+              ) : (
+                <p className={styles.notice}>
+                  {failed || data.seasonFailed ? SEASON_FAILED : LOADING}
+                </p>
+              ))}
+            {tab === "squad" && <SquadTab team={page} />}
+            {tab === "stats" && <StatsTab team={page} />}
+            {tab === "standings" && (
+              <div className={card.card}>
+                <StandingsTable
+                  standings={standings}
+                  slow={slow}
+                  highlight={id}
+                />
+              </div>
             )}
           </div>
         )}
-      </Tabs>
+      </TabPanel>
     </div>
-  );
-}
-
-function Matches({ team }: { team: TeamData }) {
-  const { live, next, recent } = groupTeamMatches(team.matches);
-  if (live.length === 0 && !next && recent.length === 0) {
-    return <p className={styles.notice}>경기가 없습니다.</p>;
-  }
-  return (
-    <div className={styles.sections}>
-      {live.length > 0 && (
-        <Section title="진행 중">
-          {live.map((row) => (
-            <MatchRowView key={row.match.match_id} row={row} />
-          ))}
-        </Section>
-      )}
-      {next && (
-        <Section title="다음 경기">
-          <MatchRowView row={next} lead={shortDayKst(next.match.kickoff_at)} />
-        </Section>
-      )}
-      {recent.length > 0 && (
-        <Section title="최근 5경기">
-          {recent.map((row) => (
-            <MatchRowView
-              key={row.match.match_id}
-              row={row}
-              lead={shortDateKst(row.match.kickoff_at)}
-              trail={
-                <ResultBadge
-                  outcome={outcome(row.summary, row.match, team.team_id)}
-                />
-              }
-            />
-          ))}
-        </Section>
-      )}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      <div>{children}</div>
-    </section>
   );
 }
