@@ -85,13 +85,13 @@ clear_all() {
 
   step "본 서비스 테이블 비우기"
   # 있는 테이블만 비운다(새 마이그레이션이 적용되기 전에 실행해도 멈추지 않게).
-  # Flyway history와 Flyway가 넣은 대회 정보는 남긴다
+  # Flyway history와 Flyway가 넣은 대회와 나라 정보는 남긴다
   psql_pitch <<'SQL'
 DO $$
 DECLARE names text;
 BEGIN
   SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO names FROM pg_tables
-  WHERE schemaname = 'public' AND tablename NOT LIKE 'flyway\_history\_%' AND tablename <> 'competition_season';
+  WHERE schemaname = 'public' AND tablename NOT LIKE 'flyway\_history\_%' AND tablename NOT IN ('competition_season', 'country');
   IF names IS NOT NULL THEN
     EXECUTE 'TRUNCATE ' || names;
   END IF;

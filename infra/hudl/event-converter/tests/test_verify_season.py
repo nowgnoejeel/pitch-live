@@ -20,19 +20,23 @@ class VerifySeasonTest(unittest.TestCase):
         self.expected = self.root / "event"
         self.expected.mkdir()
         self.write(self.expected / "matches-11-27.json", [{"match_id": 1}, {"match_id": 2}])
-        self.actual = {"match_result_team": [], "match_stats": [], "match_player_stats": []}
+        self.actual = {"match_result_team": [], "match_stats": [], "match_player_stats": [],
+                       "match_player_position": []}
         for match_id in (1, 2):
             teams = [{"team_id": 10, **TEAM}, {"team_id": 20, **TEAM}]
             players = [{"player_id": 100, "team_id": 10, **PLAYER}, {"player_id": 200, "team_id": 20, **PLAYER}]
+            positions = [{"player_id": 100, "position": "LW"}, {"player_id": 100, "position": "RW"},
+                         {"player_id": 200, "position": "GK"}]
             self.write(self.expected / f"{match_id}.stats.json",
                        {"match_id": match_id, "score": [2, 1], "teams": teams})
-            self.write(self.expected / f"{match_id}.players.json", {"match_id": match_id, "players": players})
+            self.write(self.expected / f"{match_id}.players.json", {"match_id": match_id, "players": players, "positions": positions})
             self.actual["match_result_team"] += [
                 {"match_id": match_id, "team_id": 10, "score": 2, "penalty_score": 0},
                 {"match_id": match_id, "team_id": 20, "score": 1, "penalty_score": 0}]
             self.actual["match_stats"].append(
                 {"match_id": match_id, "finished_at": "x", "stats": {"version": 9, "teams": teams}})
             self.actual["match_player_stats"] += [{"match_id": match_id, **p} for p in players]
+            self.actual["match_player_position"] += [{"match_id": match_id, **p} for p in positions]
         self.actual = copy.deepcopy(self.actual)
 
     @staticmethod
@@ -91,6 +95,19 @@ class VerifySeasonTest(unittest.TestCase):
     def test_extra_player_fails(self):
         self.actual["match_player_stats"].append({"match_id": 1, "player_id": 300, "team_id": 10, **PLAYER})
         self.assertEqual(self.run_verify(), 1)
+
+    def test_position_order_does_not_matter(self):
+        self.actual["match_player_position"].reverse()
+        self.assertEqual(self.run_verify(), 0, self.output)
+
+    def test_missing_or_extra_position_fails(self):
+        rows = self.actual["match_player_position"]
+        for changed in (rows[1:], rows + [{"match_id": 1, "player_id": 200, "position": "CB"}],
+                        rows + [{"match_id": 1, "player_id": 300, "position": "CB"}]):
+            with self.subTest(len(changed)):
+                self.actual["match_player_position"] = changed
+                self.assertEqual(self.run_verify(), 1)
+                self.assertIn("match_player_position", self.output)
 
     def test_xg_allows_rounding_only(self):
         self.actual["match_player_stats"][0]["xg"] += 5e-7

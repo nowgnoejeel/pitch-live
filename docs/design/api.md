@@ -75,13 +75,15 @@ event-feed는 종료를 **Redis → 발행 → DB** 순으로 쓴다. 그래서 
 
 | 테이블 | 소유 | 내용 |
 |---|---|---|
-| `competition_season` | event-collector | 대회·시즌 이름, 형식, 순위 규칙. 마이그레이션으로 넣음 |
-| `team`, `player` | event-collector | 이름. 선수 이름은 가장 최근 경기의 표기 |
+| `competition_season` | event-collector | 대회·시즌 이름, 형식, 순위 규칙, 클럽·국가대표 구분. 마이그레이션으로 넣음 |
+| `country` | event-collector | 나라 id와 한국어 이름. 마이그레이션으로 넣음 |
+| `team`, `player` | event-collector | 이름. 선수는 국적 id, 생년월일, 키도 있음([값을 정하는 법](pipeline.md#일정)) |
 | `match` | event-collector | 일정, 라운드, 구독을 시작한 시각, 이벤트를 모두 보낸 시각. 점수는 없음 |
 | `match_player` | event-collector | 경기 명단과 등번호. **선수의 소속은 여기에만 있다** |
 | `match_result`, `match_result_team` | event-feed | 최종 스냅샷(JSON), 팀별 점수 |
 | `match_stats` | event-aggregator | 최종 팀 통계(JSON) |
 | `match_player_stats` | event-aggregator | 선수의 경기 기록 |
+| `match_player_position` | event-aggregator | 경기마다 선수가 뛴 포지션 묶음 |
 
 - 시즌의 참가 팀은 일정에 나온 팀이다. 등록되지 않은 대회의 경기는 저장하지만 대회 화면에는 나오지 않는다.
 - Redis에는 피드 스냅샷, 통계 스냅샷, event-feed 내부용 outbox가 있고 만료가 없다. 앞의 두 키는 `FeedRedisKeys`, `StatsRedisKeys`에, outbox 키는 `SnapshotStore`에 있다.

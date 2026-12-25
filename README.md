@@ -163,12 +163,23 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-recreate --no-deps caddy
 ```
 
+### v0.5.x에서 올릴 때
+
+선수의 나이와 키, 경기 기록, 포지션이 늘어 변환과 라리가 기록을 다시 만들어야 합니다. 재생 중인 경기가 없을 때 하세요. 지금 데이터는 지워집니다.
+
+```bash
+(cd infra/hudl/event-converter && python3 convert.py)   # Reep(약 67MB)만 새로 받음
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+infra/docker/prepare-baseline.sh
+infra/docker/reset.sh
+```
+
 ## 데모
 
 처음 한 번 라리가 시즌을 채워 두면, 초기화할 때마다 라리가 2015/16 380경기가 끝난 기록으로, 프리미어리그 2015/16 380경기가 예정으로 놓입니다.
 
 ```bash
-infra/docker/prepare-baseline.sh   # 처음 한 번 (약 9분, 지금 데이터는 지워짐). 380경기가 정답과 모두 같을 때만 저장. 도는 동안 demo.sh·reset.sh 금지
+infra/docker/prepare-baseline.sh   # 처음 한 번 (약 8분, 지금 데이터는 지워짐). 380경기가 정답과 모두 같을 때만 저장. 도는 동안 demo.sh·reset.sh 금지
 infra/docker/reset.sh              # 저장한 기록을 복원하고 프리미어리그를 예정으로 등록
 ```
 
@@ -201,3 +212,5 @@ cd client/web && npm ci && npm run dev                                   # 웹 (
 
 **Data: StatsBomb.** 경기 데이터는 [StatsBomb Open Data](https://github.com/statsbomb/open-data)(2022 월드컵, 라리가 2015/16, 프리미어리그 2015/16)입니다.
 이용 약관상 출처 표기(화면·README에 "StatsBomb"와 로고)가 필요하고, 원본 데이터와 변환 파일은 이 저장소에 포함하지 않습니다. 직접 받아 변환해 쓰세요.
+
+선수의 생년월일과 키는 [Reep](https://github.com/withqwerty/reep) v0(CC0 1.0)에서 가져옵니다. 변환할 때 내려받으며 저장소에는 넣지 않습니다.

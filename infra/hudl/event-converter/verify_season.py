@@ -1,10 +1,11 @@
 """본 서비스 DB에서 뽑은 시즌의 결과를 원본으로 계산한 정답(stats_oracle.py)과 대조한다.
 
 --actual 폴더에는 테이블마다 행을 JSON 배열로 담은 match_result_team.json, match_stats.json,
-match_player_stats.json이 있어야 한다. 모두 같으면 종료 코드 0, 하나라도 다르면 1.
+match_player_stats.json, match_player_position.json이 있어야 한다. 모두 같으면 종료 코드 0, 하나라도 다르면 1.
 """
 import argparse
 import json
+from collections import defaultdict
 from pathlib import Path
 
 from competitions import season_arg
@@ -18,6 +19,14 @@ def _read(path):
     return json.loads(path.read_text()) or []  # 빈 테이블의 json_agg는 null
 
 
+def _add_positions(records, rows):
+    """선수마다 뛴 포지션을 한 기록으로 모은다."""
+    played = defaultdict(list)
+    for match_id, row in rows:
+        played["match_player_position", match_id, row["player_id"]].append(row["position"])
+    records.update({key: {"positions": sorted(positions)} for key, positions in played.items()})
+
+
 def expected_records(folder, season):
     """{(테이블, 경기, 팀이나 선수): {항목: 값}}"""
     records = {}
@@ -27,8 +36,10 @@ def expected_records(folder, season):
         for team, score in zip(stats["teams"], stats["score"]):
             records["match_result_team", match_id, team["team_id"]] = {"score": score}
             records["match_stats", match_id, team["team_id"]] = team
-        for player in json.loads((folder / f"{match_id}.players.json").read_text())["players"]:
+        players = json.loads((folder / f"{match_id}.players.json").read_text())
+        for player in players["players"]:
             records["match_player_stats", match_id, player["player_id"]] = player
+        _add_positions(records, ((match_id, row) for row in players["positions"]))
     return records
 
 
@@ -42,6 +53,7 @@ def actual_records(folder):
     for row in _read(folder / "match_player_stats.json"):
         records["match_player_stats", row["match_id"], row["player_id"]] = {
             key: value for key, value in row.items() if key != "match_id"}
+    _add_positions(records, ((row["match_id"], row) for row in _read(folder / "match_player_position.json")))
     return records
 
 
@@ -77,7 +89,7 @@ def main(argv=None):
     found = differences(expected, actual_records(args.actual))
     matches = len({match_id for _, match_id, _ in expected})
     if not found:
-        print(f"{matches}경기의 점수, 팀 통계, 선수 기록이 정답과 같습니다")
+        print(f"{matches}경기의 점수, 팀 통계, 선수 기록, 포지션이 정답과 같습니다")
         return 0
     print(f"정답과 다른 값 {len(found)}개 (최대 {MAX_PRINTED}개 표시)")
     for line in found[:MAX_PRINTED]:

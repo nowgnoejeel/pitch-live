@@ -19,7 +19,8 @@ SELECT (SELECT count(events_collected_at) FROM match),
        (SELECT max(x) FROM (SELECT max(xmin::text::bigint) x FROM match
           UNION ALL SELECT max(xmin::text::bigint) FROM match_result
           UNION ALL SELECT max(xmin::text::bigint) FROM match_stats
-          UNION ALL SELECT max(xmin::text::bigint) FROM match_player_stats) t)
+          UNION ALL SELECT max(xmin::text::bigint) FROM match_player_stats
+          UNION ALL SELECT max(xmin::text::bigint) FROM match_player_position) t)
 SQL
 }
 
@@ -80,14 +81,14 @@ done
 step "등록과 수집을 멈추고 정답과 대조"
 "${COMPOSE[@]}" --profile app stop console-api event-collector
 require_only_season
-for table in match_result_team match_stats match_player_stats; do
+for table in match_result_team match_stats match_player_stats match_player_position; do
   export_table "$table"
 done
 python3 "$DIR/../hudl/event-converter/verify_season.py" --season 11/27 --actual "$WORK/actual"
 
 step "덤프 저장"
 "${COMPOSE[@]}" exec -T pitchlive-postgres pg_dump -U pitchlive -d pitchlive -Fc --data-only \
-  --exclude-table='flyway_history_*' --exclude-table=competition_season > "$WORK/dump/pitchlive.dump"
+  --exclude-table='flyway_history_*' --exclude-table=competition_season --exclude-table=country > "$WORK/dump/pitchlive.dump"
 "${COMPOSE[@]}" exec -T hudl-postgres pg_dump -U hudl -d hudl -Fc --data-only --table=public.live_match > "$WORK/dump/hudl.dump"
 schema_versions > "$WORK/dump/versions.txt"
 rm -rf "$BASELINE"
