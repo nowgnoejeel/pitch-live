@@ -83,10 +83,8 @@ def expected_players(matches, lineups, players):
     result = {}
     for player_id, name in _names(squads).items():
         rows = records.get(player_id, [])
-        latest_first = dict.fromkeys(t for _, t, p in reversed(squads) if p["player_id"] == player_id)
         result[player_id] = {
             **name, "total": _sum([r for _, r in rows]),
-            "teams": {t: _sum([r for _, r in rows if r["team_id"] == t]) for t in latest_first},
             "recent": [{"match_id": m["match_id"], "team_id": r["team_id"], "score": _score(m), **_sum([r])}
                        for m, r in reversed(rows) if r["appeared"]][:RECENT]}
     return result
@@ -195,7 +193,6 @@ def actual_player(body, season):
     if not found:
         return None
     return {"name": body["name"], "nickname": body.get("nickname"), "total": found[0]["total"],
-            "teams": {t["team_id"]: t["record"] for t in found[0]["teams"]},
             "recent": [{"match_id": r["match"]["match_id"], "team_id": r["team_id"], "score": _actual_score(r),
                         **r["record"]} for r in found[0]["recent"]]}
 
@@ -216,8 +213,6 @@ def actual_leaders(body):
 
 def differences(expected, actual, path=""):
     if isinstance(expected, dict) and isinstance(actual, dict):
-        if list(expected) != list(actual) and expected.keys() == actual.keys() and path.endswith(".teams"):
-            return [f"{path} 순서: 정답 {list(expected)}, 실제 {list(actual)}"]
         found = []
         for key in [*expected, *(k for k in actual if k not in expected)]:
             if key not in expected or key not in actual:

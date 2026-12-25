@@ -64,8 +64,6 @@ class ExpectedPlayersTest(unittest.TestCase):
     def test_transferred_player(self):
         player = expected_players(MATCHES, LINEUPS, PLAYERS)[9]
         self.assertEqual((player["name"], player["nickname"]), ("P9", "New"))
-        self.assertEqual(list(player["teams"]), [2, 1])
-        self.assertEqual(player["teams"][1]["goals"], 1)
         self.assertEqual((player["total"]["goals"], player["total"]["appearances"], player["total"]["starts"]),
                          (3, 2, 1))
         self.assertAlmostEqual(player["total"]["xg"], 0.5)

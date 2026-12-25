@@ -1,0 +1,121 @@
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px var(--x);
+  background: var(--surface-2);
+}
+
+.names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.names h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.names p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.photo {
+  flex: none;
+  width: 68px;
+  height: 68px;
+  fill: var(--muted);
+}
+
+.photoBack {
+  fill: var(--border);
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.half {
+  padding: 12px var(--x) var(--x);
+}
+
+.half + .half {
+  border-left: 1px solid var(--border);
+}
+
+.half h2 {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-auto-rows: 1fr;
+  min-height: 240px;
+  margin: 0;
+}
+
+.facts div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.facts div + div {
+  border-top: 1px solid var(--border);
+}
+
+.facts dt {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.facts small {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .names h1 {
+    font-size: 21px;
+  }
+
+  .photo {
+    width: 60px;
+    height: 60px;
+  }
+
+  .halves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .half + .half {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

@@ -7,7 +7,6 @@ import { ScheduleTab } from "@/components/ScheduleTab";
 import { StandingsTab } from "@/components/StandingsTab";
 import { Tabs } from "@/components/Tabs";
 import { useCompetitions } from "@/hooks/useCompetitions";
-import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import {
   queryToPin,
   seasonHref,
@@ -30,13 +29,12 @@ export default function CompetitionPage({
 }: PageProps<"/competitions/[competitionId]/[seasonId]">) {
   const { competitionId, seasonId } = use(params);
   const { competitions, failed } = useCompetitions();
-  useSelectCompetition(Number(competitionId));
 
   if (!competitions) {
     return (
       <p className={styles.notice}>
         {failed
-          ? "대회를 불러오지 못했습니다. 잠시 후 다시 시도합니다."
+          ? "리그를 불러오지 못했습니다. 잠시 후 다시 시도합니다."
           : "불러오는 중…"}
       </p>
     );
@@ -44,7 +42,7 @@ export default function CompetitionPage({
   const seasons = seasonsOf(competitions, Number(competitionId));
   const competition = seasons.find((c) => String(c.season_id) === seasonId);
   if (!competition) {
-    return <p className={styles.notice}>없는 대회입니다.</p>;
+    return <p className={styles.notice}>없는 리그입니다.</p>;
   }
   return (
     <Season
@@ -81,7 +79,7 @@ function Season({
   return (
     <div>
       <Link href="/competitions" className={styles.back}>
-        ← 대회
+        ← 리그
       </Link>
       <div className={styles.head}>
         <h1 className={styles.title}>{competition.competition_name}</h1>

@@ -1,0 +1,93 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 18px var(--x);
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+
+.tiles div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.tiles dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tiles dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 32px;
+  padding: 20px var(--x) 12px;
+}
+
+.table {
+  align-self: start;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table :is(th, td) {
+  height: 42px;
+  padding: 0;
+  font-weight: 400;
+  text-align: center;
+}
+
+.table :is(th, td):not(:first-child) {
+  width: 68px;
+}
+
+.table :is(th, td):first-child {
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table thead th:first-child {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.table td:last-child {
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .tiles {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .tiles dt {
+    font-size: 11px;
+  }
+
+  .tiles dd {
+    font-size: 16px;
+  }
+
+  .groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

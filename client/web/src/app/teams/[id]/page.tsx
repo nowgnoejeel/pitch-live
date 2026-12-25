@@ -9,7 +9,6 @@ import { SeasonSelect } from "@/components/SeasonSelect";
 import { SquadTable } from "@/components/SquadTable";
 import { Tabs } from "@/components/Tabs";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
-import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import { fetchTeam } from "@/lib/api";
 import { shortDateKst, shortDayKst } from "@/lib/format";
 import { parseId, parseSeason } from "@/lib/links";
@@ -60,7 +59,6 @@ function Team({ id }: { id: number }) {
     apply: applyToTeam,
     applyPending: applyPendingToTeam,
   });
-  useSelectCompetition(data?.selected.competition_id);
 
   if (loadedKey === null) {
     return <p className={styles.notice}>{failed ? FAILED : LOADING}</p>;

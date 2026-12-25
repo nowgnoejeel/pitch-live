@@ -1,140 +1,17 @@
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 4px 12px;
+.page {
+  /* 상자 안의 좌우 간격과 상자 사이의 간격. components/player가 함께 쓴다 */
+  --x: 20px;
+  --gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--gap);
+  align-items: start;
 }
 
-.names {
+.main {
+  display: grid;
+  gap: var(--gap);
   min-width: 0;
-}
-
-.title {
-  margin: 0;
-  font-size: 20px;
-  overflow-wrap: anywhere;
-}
-
-.fullName {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.card {
-  margin-bottom: 10px;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.cardTitle {
-  margin: 0;
-  padding: 9px 16px;
-  background: var(--surface-2);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-/* 칸 사이의 선은 바탕색이 비친 것이다 */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  background: var(--border);
-}
-
-.tiles div {
-  display: flex;
-  flex-direction: column-reverse;
-  padding: 12px 2px;
-  background: var(--surface);
-  text-align: center;
-}
-
-.tiles dt {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.tiles dd {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.teams {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.teams li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, 64px);
-  align-items: center;
-  padding: 9px 16px;
-  border-top: 1px solid var(--border);
-  font-weight: 600;
-}
-
-.teams span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  text-align: center;
-}
-
-.teams b {
-  color: var(--text);
-  font-size: 14px;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table thead th {
-  padding: 8px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.table tbody :is(th, td) {
-  padding: 9px 4px;
-  border-top: 1px solid var(--border);
-  text-align: center;
-}
-
-.table :is(thead, tbody) .opponent {
-  text-align: left;
-}
-
-.table tbody .opponent {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.table .date {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.result {
-  white-space: nowrap;
-}
-
-.empty {
-  margin: 0;
-  padding: 24px;
-  color: var(--muted);
-  text-align: center;
 }
 
 .notice {
@@ -147,34 +24,15 @@
   color: var(--accent);
 }
 
+@media (max-width: 860px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
-  .title {
-    font-size: 18px;
-  }
-
-  .tiles div {
-    padding: 10px 2px;
-  }
-
-  .tiles dd {
-    font-size: 16px;
-  }
-
-  .teams li {
-    grid-template-columns: minmax(0, 1fr) repeat(3, 52px);
-    padding: 9px 10px;
-  }
-
-  .wide {
-    display: none;
-  }
-
-  .table :is(thead, tbody) :is(th, td) {
-    padding-left: 2px;
-    padding-right: 2px;
-  }
-
-  .table tbody .opponent {
-    font-size: 13px;
+  .page {
+    --x: 16px;
+    --gap: 12px;
   }
 }

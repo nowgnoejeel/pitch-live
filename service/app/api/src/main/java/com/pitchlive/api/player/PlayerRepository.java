@@ -153,28 +153,6 @@ class PlayerRepository {
                 .collect(Collectors.toMap(Row::season, Row::total));
     }
 
-    /** 시즌마다 뛴 팀과 기록. 명단에만 있던 팀도 0으로 나온다. 최근에 뛴 팀이 앞이다. */
-    Map<SeasonKey, List<PlayerTeam>> teams(int playerId) {
-        record Row(SeasonKey season, PlayerTeam team) {
-        }
-        return jdbc.sql("""
-                select m.competition_id, m.season_id, t.team_id, t.name, %s
-                from match_player mp
-                join match m on m.match_id = mp.match_id
-                join team t on t.team_id = mp.team_id
-                left join match_player_stats s on s.match_id = mp.match_id and s.player_id = mp.player_id
-                where mp.player_id = ?
-                group by m.competition_id, m.season_id, t.team_id
-                order by max(m.kickoff_at) desc, t.team_id
-                """.formatted(TOTAL))
-                .param(playerId)
-                .query((rs, n) -> new Row(season(rs),
-                        new PlayerTeam(rs.getInt("team_id"), rs.getString("name"), record(rs))))
-                .list().stream()
-                .collect(Collectors.groupingBy(Row::season, LinkedHashMap::new,
-                        Collectors.mapping(Row::team, Collectors.toList())));
-    }
-
     /** 시즌마다 최근에 출전한 다섯 경기, 최근 것부터. */
     List<Appearance> recent(int playerId) {
         return jdbc.sql("""

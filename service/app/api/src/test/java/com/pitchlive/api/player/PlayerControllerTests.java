@@ -56,7 +56,7 @@ class PlayerControllerTests extends ApiIntegrationTest {
     }
 
     @Test
-    void transferredPlayerHasTotalAndTeams() {
+    void transferredPlayerHasOneTotal() {
         laLigaMatch(101, 1, 1);
         season.record(101, 1, 9, true, 90, 1, 0, 0.5);
         laLigaMatch(102, 2, 2);
@@ -68,9 +68,6 @@ class PlayerControllerTests extends ApiIntegrationTest {
         body.extractingPath("$.nickname").isEqualTo("Nine");
         body.extractingPath("$.seasons.length()").isEqualTo(1);
         body.extractingPath("$.seasons[0].season.competition_name").isEqualTo("La Liga");
-        body.extractingPath("$.seasons[0].teams[*].team_id").isEqualTo(List.of(2, 1));
-        body.extractingPath("$.seasons[0].teams[0].team_name").isEqualTo("T2");
-        body.extractingPath("$.seasons[0].teams[*].record.goals").isEqualTo(List.of(2, 1));
         body.extractingPath("$.seasons[0].total.appearances").isEqualTo(2);
         body.extractingPath("$.seasons[0].total.starts").isEqualTo(1);
         body.extractingPath("$.seasons[0].total.minutes").isEqualTo(110);
@@ -104,7 +101,6 @@ class PlayerControllerTests extends ApiIntegrationTest {
 
         var body = body();
         body.extractingPath("$.seasons[0].total.xg").isEqualTo(0.01);
-        body.extractingPath("$.seasons[0].teams[0].record.xg").isEqualTo(0.01);
         body.extractingPath("$.seasons[0].recent[0].record.xg").isEqualTo(0.0);
     }
 
@@ -149,7 +145,6 @@ class PlayerControllerTests extends ApiIntegrationTest {
         var body = body();
         body.extractingPath("$.seasons[0].total.minutes").isEqualTo(0);
         body.extractingPath("$.seasons[0].total.xg").isEqualTo(0.0);
-        body.extractingPath("$.seasons[0].teams[0].team_name").isEqualTo("T1");
         body.extractingPath("$.seasons[0].recent").isEqualTo(List.of());
     }
 

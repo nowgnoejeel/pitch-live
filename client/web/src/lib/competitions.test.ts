@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   competitionMenu,
-  isCompetitionPath,
   queryToPin,
   seasonHref,
   seasonsOf,
@@ -45,15 +44,6 @@ describe("대회 목록", () => {
   test("seasonHref는 대회 화면의 주소다", () => {
     expect(seasonHref(PL)).toBe("/competitions/2/27");
   });
-});
-
-test("isCompetitionPath는 대회 목록과 그 아래, 팀·선수 화면을 대회로 본다", () => {
-  expect(isCompetitionPath("/competitions")).toBe(true);
-  expect(isCompetitionPath("/competitions/2/27")).toBe(true);
-  expect(isCompetitionPath("/teams/212")).toBe(true);
-  expect(isCompetitionPath("/players/6391")).toBe(true);
-  expect(isCompetitionPath("/")).toBe(false);
-  expect(isCompetitionPath("/matches/3754097")).toBe(false);
 });
 
 describe("seasonView", () => {

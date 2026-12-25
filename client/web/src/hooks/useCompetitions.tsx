@@ -25,7 +25,7 @@ const Competitions = createContext<CompetitionsState>({
   failed: false,
 });
 
-/** 대회 목록. 왼쪽 목록과 대회 화면이 함께 쓴다. */
+/** 대회 목록. 리그 목록과 리그 화면이 함께 쓴다. */
 export function useCompetitions(): CompetitionsState {
   return useContext(Competitions);
 }

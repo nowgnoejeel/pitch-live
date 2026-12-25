@@ -154,6 +154,7 @@ class PlayerListControllerTests extends ApiIntegrationTest {
         finds("sua\u0301rez", 1);
         finds("  suarez ", 1);
         finds("luis  suarez", 1);
+        finds("luis\u00a0suarez", 1); // 웹 페이지에서 복사한 이름의 줄바꿈 없는 공백
         finds("%%");
         finds("__");
         finds("\u0301\u0301"); // 발음 기호만 있으면 지운 뒤에 남는 글자가 없다

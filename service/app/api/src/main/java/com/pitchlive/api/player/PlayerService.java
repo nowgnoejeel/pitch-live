@@ -40,7 +40,7 @@ public class PlayerService {
     /** 이름 검색. 공백을 뺀 글자가 둘보다 적으면 빈 값. */
     public Optional<List<PlayerHit>> search(String input) {
         String q = Normalizer.normalize(input, Normalizer.Form.NFC)
-                .replaceAll("\\s+", " ").strip()
+                .replaceAll("(?U)\\s+", " ").strip() // (?U): 줄바꿈 없는 공백도 공백으로 본다
                 .replaceAll("\\p{Cntrl}", ""); // PostgreSQL은 NUL을 받지 않는다
         if (q.replace(" ", "").length() < MIN_SEARCH_LENGTH) {
             return Optional.empty();
@@ -56,14 +56,12 @@ public class PlayerService {
         }
         return players.findProfile(playerId).map(profile -> {
             Map<SeasonKey, PlayerRecord> totals = players.totals(playerId);
-            Map<SeasonKey, List<PlayerTeam>> teams = players.teams(playerId);
             List<Appearance> recent = players.recent(playerId);
             Map<Integer, SavedMatch> played = matches.findByIds(recent.stream().map(Appearance::matchId).toList())
                     .stream().collect(Collectors.toMap(m -> m.match().matchId(), Function.identity()));
             return new PlayerPage(playerId, profile.name(), profile.nickname(), profile.info(),
                     players.positions(playerId), players.career(playerId), seasons.stream()
-                            .map(s -> new PlayerSeason(s, totals.get(s.key()), teams.get(s.key()),
-                                    appearances(s, recent, played)))
+                            .map(s -> new PlayerSeason(s, totals.get(s.key()), appearances(s, recent, played)))
                             .toList());
         });
     }
