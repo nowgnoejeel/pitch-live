@@ -88,7 +88,8 @@ python3 "$DIR/../hudl/event-converter/verify_season.py" --season 11/27 --actual 
 
 step "덤프 저장"
 "${COMPOSE[@]}" exec -T pitchlive-postgres pg_dump -U pitchlive -d pitchlive -Fc --data-only \
-  --exclude-table='flyway_history_*' --exclude-table=competition_season --exclude-table=country > "$WORK/dump/pitchlive.dump"
+  --exclude-table='flyway_history_*' --exclude-table=competition_season --exclude-table=country \
+  --exclude-table=stadium > "$WORK/dump/pitchlive.dump"
 "${COMPOSE[@]}" exec -T hudl-postgres pg_dump -U hudl -d hudl -Fc --data-only --table=public.live_match > "$WORK/dump/hudl.dump"
 schema_versions > "$WORK/dump/versions.txt"
 rm -rf "$BASELINE"

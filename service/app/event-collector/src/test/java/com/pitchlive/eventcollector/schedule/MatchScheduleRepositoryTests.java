@@ -33,7 +33,7 @@ class MatchScheduleRepositoryTests {
 
     private static ScheduledMatch match(int id, String status) {
         return new ScheduledMatch(id, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
-                status, 43, 106, "Group Stage", "Lusail", 1);
+                status, 43, 106, "Group Stage", null, "Lusail", 1);
     }
 
     @Test
@@ -58,7 +58,7 @@ class MatchScheduleRepositoryTests {
         assertThat(updatedAt(1)).as("값이 같으면 updated_at 유지").isEqualTo(first);
 
         ScheduledMatch changed = new ScheduledMatch(1, "A v C", 1, "A", 2, "B", Instant.parse("2026-12-17T11:00:00Z"),
-                "Played", 43, 106, "Group Stage", "Lusail", 1);
+                "Played", 43, 106, "Group Stage", null, "Lusail", 1);
         repo.upsert(changed);
         assertThat(repo.find(1)).contains(changed);
         assertThat(updatedAt(1)).isAfter(first);
@@ -67,7 +67,7 @@ class MatchScheduleRepositoryTests {
     @Test
     void findRoundTripsAllFieldsAndNullables() {
         ScheduledMatch m = new ScheduledMatch(2, "C v D", 3, "C", 4, "D", Instant.parse("2026-12-18T01:00:00Z"),
-                "Scheduled", null, null, null, null, null);
+                "Scheduled", null, null, null, null, null, null);
         repo.upsert(m);
         assertThat(repo.find(2)).contains(m);
         assertThat(repo.find(99)).isEmpty();
@@ -121,9 +121,23 @@ class MatchScheduleRepositoryTests {
     void upsertUpdatesMatchWeekAlone() {
         repo.upsert(match(1, "Scheduled"));
         ScheduledMatch moved = new ScheduledMatch(1, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
-                "Scheduled", 43, 106, "Group Stage", "Lusail", 2);
+                "Scheduled", 43, 106, "Group Stage", null, "Lusail", 2);
         repo.upsert(moved);
         assertThat(repo.find(1)).contains(moved);
+    }
+
+    /** 이미 저장된 경기에도 다음 일정 조회에서 경기장 id가 채워진다. */
+    @Test
+    void stadiumIdIsUpdated() {
+        repo.upsert(match(1, "Played"));
+        Instant first = updatedAt(1);
+        ScheduledMatch filled = new ScheduledMatch(1, "A v B", 1, "A", 2, "B", Instant.parse("2026-12-17T10:02:00Z"),
+                "Played", 43, 106, "Group Stage", 6, "Lusail", 1);
+
+        repo.upsert(filled);
+
+        assertThat(repo.find(1)).get().extracting(ScheduledMatch::stadiumId).isEqualTo(6);
+        assertThat(updatedAt(1)).isAfter(first);
     }
 
     @Test

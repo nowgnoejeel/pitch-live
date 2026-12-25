@@ -34,9 +34,9 @@
 | `reset.sh` | 비우기 → 덤프 복원 → 앱 시작 → 프리미어리그를 예정으로 등록. 약 1분 |
 | `demo.sh [배속] [matchId... \| pl]` | 경기를 지금+2분에 재생 등록. 기본은 월드컵 3경기, `pl`은 프리미어리그 1라운드 |
 
-- 비우는 것: 앱 컨테이너(Streams 로컬 상태 포함), Hudl 테이블, Kafka 토픽과 컨슈머 그룹, Redis, 본 서비스 테이블. Flyway 기록과 `competition_season`, `country`는 남긴다.
+- 비우는 것: 앱 컨테이너(Streams 로컬 상태 포함), Hudl 테이블, Kafka 토픽과 컨슈머 그룹, Redis, 본 서비스 테이블. Flyway 기록과 `competition_season`, `country`, `stadium`은 남긴다.
 - 비울 테이블은 DB에서 찾으므로 앱이 채우는 테이블은 추가해도 비우기를 고칠 것이 없다. 다음을 추가하면 스크립트를 함께 고친다.
-  - **마이그레이션으로 데이터를 넣는 테이블**: `lib.sh`의 비우기와 `prepare-baseline.sh`의 덤프에서 `competition_season`, `country`처럼 뺀다. 그러지 않으면 초기화할 때 비워지고, Flyway가 다시 넣지 않는다.
+  - **마이그레이션으로 데이터를 넣는 테이블**: `lib.sh`의 비우기와 `prepare-baseline.sh`의 덤프에서 `competition_season`, `country`, `stadium`처럼 뺀다. 그러지 않으면 초기화할 때 비워지고, Flyway가 다시 넣지 않는다.
   - 경기마다 쌓는 테이블: `prepare-baseline.sh`의 대기와 정답 대조 목록
   - 앱, 컨슈머 그룹, `hudl.`이나 `pitchlive.`로 시작하지 않는 토픽: `lib.sh`의 목록
 - 덤프는 앱보다 **먼저** 복원한다. 수집기가 `events_collected_at`을 보고 라리가를 다시 채우지 않는다.

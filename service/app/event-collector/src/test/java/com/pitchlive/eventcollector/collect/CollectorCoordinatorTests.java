@@ -733,7 +733,7 @@ class CollectorCoordinatorTests {
     }
 
     private static ScheduledMatch match(int id, Instant kickoff, String status) {
-        return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", kickoff, status, 43, 106, "Group Stage", "Lusail", 1);
+        return new ScheduledMatch(id, "A v B", 10, "A", 20, "B", kickoff, status, 43, 106, "Group Stage", null, "Lusail", 1);
     }
 
     /** period 1의 index번 이벤트. id는 index로만 정해진다(경기 무관). */
