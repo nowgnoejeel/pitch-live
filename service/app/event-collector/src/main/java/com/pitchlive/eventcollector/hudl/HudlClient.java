@@ -1,6 +1,5 @@
 package com.pitchlive.eventcollector.hudl;
 
-import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.util.List;
@@ -14,7 +13,7 @@ public interface HudlClient {
     List<ScheduledMatch> fetchMatches();
 
     /** 한 경기의 라인업을 읽는다. */
-    List<LineupPlayer> fetchLineup(int matchId);
+    List<HudlPlayer> fetchLineup(int matchId);
 
     /** 한 경기에서 주어진 위치보다 뒤의 이벤트를 모두 (period, index) 오름차순으로 읽는다. 처음부터 읽으려면 0, 0. */
     List<LiveMatchEvent> fetchEvents(int matchId, int afterPeriod, int afterIndex);

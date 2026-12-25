@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
@@ -117,10 +118,16 @@ class GraphqlHudlClientTests {
         insertLineup(1, 10, 101, 7);
         insertLineup(1, 20, 201, null);
         insertLineup(2, 30, 301, 9);
+        hudl.sql("""
+                UPDATE live_lineup SET player_nationality = 214, player_date_of_birth = '1990-01-02',
+                    player_height = 180.5 WHERE player_id = 101
+                """).update();
 
         assertThat(client.fetchLineup(1)).containsExactlyInAnyOrder(
-                new LineupPlayer(10, "Team 10", 101, "Player 101", "Nick 101", 7),
-                new LineupPlayer(20, "Team 20", 201, "Player 201", "Nick 201", null));
+                new HudlPlayer(new LineupPlayer(10, "Team 10", 101, "Player 101", "Nick 101", 7),
+                        214, LocalDate.of(1990, 1, 2), 180.5),
+                new HudlPlayer(new LineupPlayer(20, "Team 20", 201, "Player 201", "Nick 201", null),
+                        null, null, null));
     }
 
     @Test

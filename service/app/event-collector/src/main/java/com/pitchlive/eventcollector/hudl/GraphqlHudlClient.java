@@ -83,11 +83,14 @@ public class GraphqlHudlClient implements HudlClient {
     }
 
     @Override
-    public List<LineupPlayer> fetchLineup(int matchId) {
+    public List<HudlPlayer> fetchLineup(int matchId) {
         return http.document(HudlQueries.LINEUP)
                 .variable("id", matchId)
                 .retrieveSync("live_lineup")
-                .toEntityList(LineupPlayer.class);
+                .toEntityList(LineupRow.class)
+                .stream()
+                .map(LineupRow::toHudlPlayer)
+                .toList();
     }
 
     @Override
@@ -137,6 +140,26 @@ public class GraphqlHudlClient implements HudlClient {
         @Override
         public Mono<Object> connectionInitPayload() {
             return Mono.just(Map.of("headers", Map.of(HttpHeaders.AUTHORIZATION, "Bearer " + token)));
+        }
+    }
+
+    /** live_lineup 한 행. */
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    record LineupRow(
+            int teamId,
+            String teamName,
+            int playerId,
+            String playerName,
+            String playerNickname,
+            Integer lineupJersey,
+            Integer playerNationality,
+            LocalDate playerDateOfBirth,
+            Double playerHeight) {
+
+        HudlPlayer toHudlPlayer() {
+            return new HudlPlayer(
+                    new LineupPlayer(teamId, teamName, playerId, playerName, playerNickname, lineupJersey),
+                    playerNationality, playerDateOfBirth, playerHeight);
         }
     }
 
