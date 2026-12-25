@@ -1,0 +1,4 @@
+.months {
+  display: grid;
+  gap: var(--gap);
+}

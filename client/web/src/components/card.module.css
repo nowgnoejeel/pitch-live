@@ -1,4 +1,4 @@
-/* 선수 상세의 상자. --x는 상자 안 좌우 간격으로 app/players/[id]/page.module.css가 정한다 */
+/* 선수와 팀 상세의 상자. --x는 상자 안 좌우 간격으로 두 화면의 page.module.css가 정한다 */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

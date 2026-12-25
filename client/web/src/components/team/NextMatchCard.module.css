@@ -1,0 +1,43 @@
+.match {
+  display: block;
+  text-align: center;
+}
+
+.match:hover {
+  background: var(--surface-2);
+}
+
+.teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 20px var(--x);
+}
+
+.team {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.match strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.date,
+.round {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.round {
+  display: block;
+  padding: 10px var(--x);
+  border-top: 1px solid var(--border);
+}

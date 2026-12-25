@@ -34,12 +34,6 @@
   text-align: right;
 }
 
-.lead {
-  grid-column: 1;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .score {
   text-align: center;
   font-size: 17px;
@@ -86,12 +80,6 @@
   .score {
     font-size: 13px;
     line-height: 16px;
-  }
-
-  .lead {
-    text-align: center;
-    font-size: 10px;
-    line-height: 12px;
   }
 
   .kickoff {

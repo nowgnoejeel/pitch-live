@@ -222,17 +222,28 @@ export interface SquadPlayer {
   assists: number;
 }
 
-/** 팀 화면. matches와 squad는 selected 시즌의 것이다 */
+/** 모르는 값은 없다 */
+export interface Stadium {
+  stadium_id: number;
+  name: string;
+  capacity?: number;
+  opened_year?: number;
+}
+
+/** 팀 화면. format부터는 selected 시즌의 것이다 */
 export interface TeamPage {
   team_id: number;
   team_name: string;
   /** 첫 번째가 처음 열 시즌 */
   seasons: SeasonRef[];
   selected: SeasonRef;
-  /** 진행 중 전부, 다음 하나, 최근 다섯. 킥오프 순 */
+  format: Competition["format"];
+  /** 결과와 기록이 모두 저장된 경기 수 */
+  recorded_matches: number;
+  /** 홈구장. 국가대표나 모르는 경기장이면 없다 */
+  stadium?: Stadium;
+  /** 진행 중 전부, 다음 여섯, 최근 다섯. 킥오프 순 */
   matches: MatchRow[];
-  /** 등번호순 */
-  squad: SquadPlayer[];
 }
 
 /** 선수의 기록. 한 경기의 것이거나 여러 경기를 더한 것 */

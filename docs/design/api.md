@@ -12,7 +12,7 @@
 | `GET /competitions/{c}/seasons/{s}/matches?week=` | 시즌 일정. `week`를 생략하면 전체 | 404 |
 | `GET /competitions/{c}/seasons/{s}/standings` | 순위표 | 컵은 404 |
 | `GET /teams` | 대회마다 경기가 있는 가장 최근 시즌과 그 팀 목록(이름순). 리그가 먼저 | |
-| `GET /teams/{id}?competitionId=&seasonId=` | 팀, 시즌 목록, 고른 시즌의 형식(`format`), 개요에 보일 경기, 홈구장(`stadium`), `recorded_matches`, 명단 | 없는 팀이나 참가하지 않은 시즌 404, 하나만 주면 400 |
+| `GET /teams/{id}?competitionId=&seasonId=` | 팀, 시즌 목록, 고른 시즌의 형식(`format`), 개요에 보일 경기, 홈구장(`stadium`), `recorded_matches` | 없는 팀이나 참가하지 않은 시즌 404, 하나만 주면 400 |
 | `GET /teams/{id}/matches?competitionId=&seasonId=` | 고른 시즌에서 그 팀의 모든 경기 | 위와 같음 |
 | `GET /teams/{id}/squad?competitionId=&seasonId=` | 고른 시즌의 명단 | 위와 같음 |
 | `GET /teams/{id}/stats?competitionId=&seasonId=` | 고른 시즌의 팀 통계(`total`)와 항목 9개의 팀 안 상위 3명(`leaders`) | 위와 같음 |

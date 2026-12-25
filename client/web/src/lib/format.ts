@@ -63,6 +63,17 @@ const KST_DATE = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short",
 });
 
+const KST_MONTH = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "long",
+});
+
+/** `2027년 1월` (KST) */
+export function kickoffMonthKst(iso: string): string {
+  return KST_MONTH.format(new Date(iso));
+}
+
 /** `HH:mm` (KST) */
 export function kickoffKst(iso: string): string {
   return KST_TIME.format(new Date(iso));
@@ -146,6 +157,20 @@ export function narrowScore(
       ? `(${t.home.penalty_score} - ${t.away.penalty_score})`
       : null,
   };
+}
+
+/** 한 칸에 쓰는 점수: `3-1`, 승부차기는 `3-3 (4-2)`. null 규칙은 scorePair와 같다. */
+export function compactScore(
+  summary: MatchSummary | undefined,
+  homeId: number,
+  awayId: number,
+): string | null {
+  const t = teamScores(summary, homeId, awayId);
+  if (!t) return null;
+  const shootout = t.shootout
+    ? ` (${t.home.penalty_score}-${t.away.penalty_score})`
+    : "";
+  return `${t.home.score}-${t.away.score}${shootout}`;
 }
 
 /** 홈·원정 점수와 승부차기 여부. summary가 없거나 PRE_MATCH면 null, 팀이 없으면 0 */

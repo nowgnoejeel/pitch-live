@@ -7,6 +7,7 @@ import type {
   PlayerHit,
   PlayerPage,
   SeasonMatches,
+  SquadPlayer,
   TeamPage,
 } from "./types";
 
@@ -98,11 +99,35 @@ export async function fetchTeam(
   signal?: AbortSignal,
 ): Promise<TeamPage | null> {
   if (season) {
-    const query = `?competitionId=${season.competition_id}&seasonId=${season.season_id}`;
-    const team = await getOrNull<TeamPage>(`/teams/${id}${query}`, signal);
+    const team = await getOrNull<TeamPage>(
+      `/teams/${id}${seasonQuery(season)}`,
+      signal,
+    );
     if (team) return team;
   }
   return getOrNull(`/teams/${id}`, signal);
+}
+
+/** 시즌에서 그 팀의 모든 경기 */
+export function fetchTeamMatches(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<SeasonMatches> {
+  return getJson(`/teams/${id}/matches${seasonQuery(season)}`, signal);
+}
+
+/** 시즌 명단. 등번호순 */
+export function fetchSquad(
+  id: number,
+  season: SeasonId,
+  signal?: AbortSignal,
+): Promise<SquadPlayer[]> {
+  return getJson(`/teams/${id}/squad${seasonQuery(season)}`, signal);
+}
+
+function seasonQuery(season: SeasonId): string {
+  return `?competitionId=${season.competition_id}&seasonId=${season.season_id}`;
 }
 
 /** 모든 시즌의 기록. 시즌은 화면에서 고른다 */
