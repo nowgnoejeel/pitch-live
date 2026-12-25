@@ -15,19 +15,20 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 경기 정보(수집기 소유 `match`·`competition_season`)와 끝난 경기의 요약(event-feed 소유 `match_result`)을 읽기만 한다. */
+/** 경기 정보(수집기 소유 `match`·`competition_season`·`stadium`)와 끝난 경기의 요약(event-feed 소유 `match_result`)을 읽기만 한다. */
 @Repository
 public class MatchRepository {
 
     private static final String COLUMNS = """
             m.match_id, m.match_name, m.home_team_id, m.home_team_name, m.away_team_id, m.away_team_name,
-            m.kickoff_at, m.round_type_name, m.stadium_name, m.play_status,
+            m.kickoff_at, m.round_type_name, coalesce(st.name, m.stadium_name) as stadium_name, m.play_status,
             m.competition_id, m.season_id, c.competition_name, m.match_week
             """;
 
     private static final String FROM = """
             from match m
             left join competition_season c on c.competition_id = m.competition_id and c.season_id = m.season_id
+            left join stadium st on st.stadium_id = m.stadium_id
             """;
 
     private final JdbcClient jdbc;
