@@ -35,6 +35,9 @@ final class HudlQueries {
                 player_name
                 player_nickname
                 lineup_jersey
+                player_nationality
+                player_date_of_birth
+                player_height
               }
             }
             """;
@@ -73,6 +76,7 @@ final class HudlQueries {
               formation
               lineup
               assist
+              recovery_failure
               created_at
             }
             """;

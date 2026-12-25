@@ -3,8 +3,10 @@ package com.pitchlive.eventcollector.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pitchlive.common.hudl.LineupPlayer;
+import com.pitchlive.eventcollector.hudl.HudlPlayer;
 import com.pitchlive.eventcollector.support.PitchlivePostgres;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,12 +38,25 @@ class MasterDataRepositoryTests {
     void competitionsAreRegistered() {
         assertThat(jdbc.sql("""
                 SELECT competition_id || '-' || season_id || ' ' || competition_name || ' ' || format
-                    || ' ' || coalesce(tiebreak, '-')
+                    || ' ' || coalesce(tiebreak, '-') || ' ' || team_type
                 FROM competition_season ORDER BY competition_id
                 """).query(String.class).list()).containsExactly(
-                "2-27 Premier League LEAGUE GOAL_DIFFERENCE",
-                "11-27 La Liga LEAGUE HEAD_TO_HEAD",
-                "43-106 FIFA World Cup CUP -");
+                "2-27 Premier League LEAGUE GOAL_DIFFERENCE CLUB",
+                "11-27 La Liga LEAGUE HEAD_TO_HEAD CLUB",
+                "43-106 FIFA World Cup CUP - NATIONAL");
+    }
+
+    @Test
+    void countriesHaveKoreanNames() {
+        assertThat(jdbc.sql("SELECT name FROM country WHERE country_id IN (11, 52, 121, 214) ORDER BY country_id")
+                .query(String.class).list()).containsExactly("아르헨티나", "콩고 민주 공화국", "대한민국", "스페인");
+        assertThat(jdbc.sql("SELECT count(*) FROM country").query(Integer.class).single()).isEqualTo(84);
+    }
+
+    /** api의 선수 검색이 쓴다. */
+    @Test
+    void unaccentIsAvailable() {
+        assertThat(jdbc.sql("SELECT unaccent('Øłığ')").query(String.class).single()).isEqualTo("Olig");
     }
 
     /** 한 번에 저장하는 경기들에 같은 팀이 여러 번 나온다. */
@@ -68,6 +83,39 @@ class MasterDataRepositoryTests {
         assertThat(name(7)).isEqualTo("Newest/null");
     }
 
+    /** 이름은 최근 경기의 것이지만, 나이와 키는 비어 있는 값이 있던 값을 지우지 않는다. */
+    @Test
+    void missingDetailsKeepKnownValues() {
+        var older = match(1, "2016-02-01T00:00:00Z");
+        var newer = match(2, "2016-03-01T00:00:00Z");
+        var full = List.of(player(7, "Old", null, 214, "1990-01-02", 180.0));
+        var empty = List.of(player(7, "New", null));
+
+        repo.saveLineup(older, full);
+        repo.saveLineup(newer, empty);
+        assertThat(details(7)).isEqualTo("New 214 1990-01-02 180");
+
+        clean();
+        repo.saveLineup(newer, empty);
+        repo.saveLineup(older, full);
+        assertThat(details(7)).isEqualTo("New 214 1990-01-02 180");
+    }
+
+    @Test
+    void detailsComeFromLatestLineup() {
+        var older = match(1, "2016-02-01T00:00:00Z");
+        var newer = match(2, "2016-03-01T00:00:00Z");
+        var before = List.of(player(7, "Old", null, 214, "1990-01-02", 180.0));
+        var after = List.of(player(7, "New", null, 78, "1990-02-01", 181.5));
+
+        repo.saveLineup(older, before);
+        repo.saveLineup(newer, after);
+        assertThat(details(7)).isEqualTo("New 78 1990-02-01 181.5");
+
+        repo.saveLineup(older, before);
+        assertThat(details(7)).isEqualTo("New 78 1990-02-01 181.5");
+    }
+
     @Test
     void savingLineupTwiceKeepsOneRow() {
         ScheduledMatch match = match(1, "2016-02-01T00:00:00Z");
@@ -83,7 +131,7 @@ class MasterDataRepositoryTests {
     void playerCanBelongToTwoTeamsInSeason() {
         repo.saveLineup(match(1, "2015-09-01T00:00:00Z"), List.of(player(7, "Name", null)));
         repo.saveLineup(match(2, "2016-02-01T00:00:00Z"),
-                List.of(new LineupPlayer(20, "B", 7, "Name", null, null)));
+                List.of(new HudlPlayer(new LineupPlayer(20, "B", 7, "Name", null, null), null, null, null)));
 
         assertThat(squad()).containsExactly("1 7 10 9", "2 7 20 -");
     }
@@ -106,6 +154,12 @@ class MasterDataRepositoryTests {
                 .param("id", playerId).query(String.class).single();
     }
 
+    private String details(int playerId) {
+        return jdbc.sql("""
+                SELECT concat_ws(' ', name, nationality_id, date_of_birth, height_cm) FROM player WHERE player_id = :id
+                """).param("id", playerId).query(String.class).single();
+    }
+
     /** match_player 행: 경기, 선수, 팀, 등번호. */
     private List<String> squad() {
         return jdbc.sql("""
@@ -114,8 +168,14 @@ class MasterDataRepositoryTests {
                 """).query(String.class).list();
     }
 
-    private static LineupPlayer player(int id, String name, String nickname) {
-        return new LineupPlayer(10, "A", id, name, nickname, 9);
+    private static HudlPlayer player(int id, String name, String nickname) {
+        return player(id, name, nickname, null, null, null);
+    }
+
+    private static HudlPlayer player(int id, String name, String nickname, Integer nationality, String born,
+            Double height) {
+        return new HudlPlayer(new LineupPlayer(10, "A", id, name, nickname, 9), nationality,
+                born == null ? null : LocalDate.parse(born), height);
     }
 
     private static ScheduledMatch match(int id, String kickoff) {

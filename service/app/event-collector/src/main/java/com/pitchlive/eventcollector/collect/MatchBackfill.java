@@ -3,6 +3,7 @@ package com.pitchlive.eventcollector.collect;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.eventcollector.hudl.HudlClient;
+import com.pitchlive.eventcollector.hudl.HudlPlayer;
 import com.pitchlive.eventcollector.schedule.MasterDataRepository;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
@@ -155,8 +156,9 @@ public class MatchBackfill {
             return false;
         }
         publisher.loadTopicMetadata();
-        var lineup = new MatchLineup(matchId, hudl.fetchLineup(matchId));
-        masterData.saveLineup(match, lineup.players());
+        List<HudlPlayer> players = hudl.fetchLineup(matchId);
+        var lineup = new MatchLineup(matchId, players.stream().map(HudlPlayer::lineup).toList());
+        masterData.saveLineup(match, players);
         publisher.publishLineup(lineup);
 
         Instant receivedAt = Instant.now();

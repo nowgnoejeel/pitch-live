@@ -3,6 +3,7 @@ package com.pitchlive.eventcollector.collect;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.hudl.MatchLineup;
 import com.pitchlive.eventcollector.hudl.HudlClient;
+import com.pitchlive.eventcollector.hudl.HudlPlayer;
 import com.pitchlive.eventcollector.hudl.HudlProperties;
 import com.pitchlive.eventcollector.schedule.MasterDataRepository;
 import com.pitchlive.eventcollector.schedule.MatchScheduleRepository;
@@ -166,8 +167,9 @@ public class CollectorCoordinator {
         int matchId = match.matchId();
         // 읽지 못하면 구독하지 않고 다음 주기에 다시 시도한다
         publisher.loadTopicMetadata();
-        var lineup = new MatchLineup(matchId, hudl.fetchLineup(matchId));
-        masterData.saveLineup(match, lineup.players());
+        List<HudlPlayer> players = hudl.fetchLineup(matchId);
+        var lineup = new MatchLineup(matchId, players.stream().map(HudlPlayer::lineup).toList());
+        masterData.saveLineup(match, players);
         schedule.markStarted(matchId);
         var collection = new MatchCollection(matchId, RETRY_DELAY);
         var collecting = new Collecting(collection,

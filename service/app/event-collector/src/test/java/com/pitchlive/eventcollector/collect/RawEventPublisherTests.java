@@ -204,7 +204,7 @@ class RawEventPublisherTests {
     private static ReceivedEvent event(int index) {
         return new ReceivedEvent(new LiveMatchEvent(new UUID(0, index), 1, 1, index, 0, index, null, null, "Pass", null, null,
                 10, 20, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 CREATED_AT), RECEIVED_AT);
     }
 }

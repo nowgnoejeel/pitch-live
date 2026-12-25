@@ -103,7 +103,7 @@ public final class Events {
     public LiveMatchEvent build() {
         return new LiveMatchEvent(new UUID(period, index), matchId, period, index, minute, second, null, nextPeriod,
                 name, type, outcome, teamId, oppositionId, playerId, null, replacementId, card, null, null, null,
-                goalFor, goalAgainst, null, null, null, null, null, null, formation, lineup, null,
+                goalFor, goalAgainst, null, null, null, null, null, null, formation, lineup, null, null,
                 OffsetDateTime.parse("2026-12-17T00:00:00Z").plusSeconds(index));
     }
 }

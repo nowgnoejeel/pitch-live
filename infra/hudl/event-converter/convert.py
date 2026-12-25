@@ -7,19 +7,24 @@
   matches-<대회>-<시즌>.json  경기 목록 (live_match 컬럼 이름 + 원래 킥오프 kickoff_at)
   <id>.events.jsonl.gz       live_match_event 행, (period, index) 순
   <id>.lineups.json          live_lineup 행
+  player-links.csv           선수마다 연결한 Reep 선수 (확인용, 출전 시간순)
   raw/...                    내려받은 원본 캐시
 """
 import argparse
+import csv
 import gzip
+import io
 import json
 import os
 import sys
 import urllib.request
 from collections.abc import Callable, Iterable
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from competitions import SEASONS, Season, season_arg
+from player_links import REEP_URL, Link, Person, link_players
 from transform import (
     UnknownEventType,
     convert_events,
@@ -29,6 +34,7 @@ from transform import (
 
 BASE_URL = "https://raw.githubusercontent.com/statsbomb/open-data/master/data/"
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "event"  # infra/hudl/event
+PLAYER_LINKS = Path(__file__).resolve().with_name("player_links.csv")
 DOWNLOAD_THREADS = 8
 
 Fetch = Callable[[str], bytes]
@@ -46,11 +52,11 @@ def _replace(path: Path, content: bytes) -> None:
     os.replace(partial, path)
 
 
-def _cache(out_dir: Path, relative: str, fetch: Fetch) -> Path:
+def _cache(out_dir: Path, relative: str, fetch: Fetch, url: str | None = None) -> Path:
     cache = out_dir / "raw" / relative
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        _replace(cache, fetch(BASE_URL + relative))
+        _replace(cache, fetch(url or BASE_URL + relative))
     return cache
 
 
@@ -84,12 +90,37 @@ def run(out_dir: Path, fetch: Fetch = _download, seasons: Iterable[Season] = SEA
     files = [f"{kind}/{m['match_id']}.json" for m in selected for kind in ("events", "lineups")]
     with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
         list(pool.map(lambda relative: _cache(out_dir, relative, fetch), files))
+    people = _link_players(out_dir, fetch)
     for raw_match in selected:
-        _convert_files(out_dir, raw_match, fetch)
+        _convert_files(out_dir, raw_match, people, fetch)
     return len(selected)
 
 
-def _convert_files(out_dir: Path, raw_match: dict, fetch: Fetch) -> None:
+def _link_players(out_dir: Path, fetch: Fetch) -> dict[int, Person]:
+    """내려받은 모든 라인업의 선수를 연결한다. 몇 경기만 변환해도 결과가 같다."""
+    reep = [_cache(out_dir, f"reep/{name}", fetch, REEP_URL + name) for name in ("people.csv", "names.csv")]
+    lineups = [json.loads(f.read_text(encoding="utf-8")) for f in sorted((out_dir / "raw/lineups").glob("*.json"))]
+    links = link_players(lineups, *reep, PLAYER_LINKS)
+    _write_link_report(out_dir, lineups, links)
+    return {player_id: link.person for player_id, link in links.items() if link.person}
+
+
+def _write_link_report(out_dir: Path, lineups: list[list[dict]], links: dict[int, Link]) -> None:
+    names = {p["player_id"]: p.get("player_nickname") or p.get("player_name")
+             for match in lineups for team in match for p in team["lineup"]}
+    minutes = Counter()
+    for path in out_dir.glob("*.players.json"):  # stats_oracle.py를 돌린 뒤에만 있다
+        for row in json.loads(path.read_text(encoding="utf-8"))["players"]:
+            minutes[row["player_id"]] += row["minutes"]
+    text = io.StringIO()
+    writer = csv.writer(text, lineterminator="\n")
+    writer.writerow(["player_id", "name", "minutes", "how", *Person._fields])
+    for player_id, link in sorted(links.items(), key=lambda item: (-minutes[item[0]], item[0])):
+        writer.writerow([player_id, names[player_id], minutes[player_id], link.how, *(link.person or [""] * 3)])
+    _replace(out_dir / "player-links.csv", text.getvalue().encode())
+
+
+def _convert_files(out_dir: Path, raw_match: dict, people: dict[int, Person], fetch: Fetch) -> None:
     match_id = raw_match["match_id"]
     raw_events = _cached_json(out_dir, f"events/{match_id}.json", fetch)
     try:
@@ -100,7 +131,7 @@ def _convert_files(out_dir: Path, raw_match: dict, fetch: Fetch) -> None:
     _replace(out_dir / f"{match_id}.events.jsonl.gz", gzip.compress(lines.encode()))
 
     raw_lineups = _cached_json(out_dir, f"lineups/{match_id}.json", fetch)
-    _write_json(out_dir / f"{match_id}.lineups.json", convert_lineups(raw_lineups, match_id))
+    _write_json(out_dir / f"{match_id}.lineups.json", convert_lineups(raw_lineups, match_id, people))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -119,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     except UnknownEventType as e:
         print(f"변환 실패: {e}", file=sys.stderr)
         return 1
+    with (args.out / "player-links.csv").open(encoding="utf-8", newline="") as f:
+        links = Counter(row["how"] for row in csv.DictReader(f))
+    print("선수 연결:", ", ".join(f"{how} {n}명" for how, n in links.most_common()))
     print(f"{count}경기 변환 완료 → {args.out}")
     return 0
 
