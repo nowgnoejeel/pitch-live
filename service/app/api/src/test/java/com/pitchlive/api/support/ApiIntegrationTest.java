@@ -23,6 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
                 + "file:../event-collector/src/main/resources/db/migration/V1__match.sql,"
                 + "file:../event-collector/src/main/resources/db/migration/V2__domain.sql,"
                 + "file:../event-collector/src/main/resources/db/migration/V3__player_details.sql,"
+                + "file:../event-collector/src/main/resources/db/migration/V4__stadium.sql,"
                 + "file:../event-feed/src/main/resources/db/migration/V1__match_result.sql,"
                 + "file:../event-aggregator/src/main/resources/db/migration/V1__match_stats.sql,"
                 + "file:../event-aggregator/src/main/resources/db/migration/V2__match_player_stats.sql,"

@@ -5,16 +5,16 @@
 ## 지금
 
 - 최신 릴리스: **v0.6.0** (2026-12-25, 상단 메뉴와 선수 화면). 결과와 측정값은 [v0.6.0](history/v0.6.0.md)
-- 진행 중: 없음
+- 진행 중: **v0.7.0 팀 화면**. [설계](superpowers/specs/2026-12-25-v0-7-0-team-design.md)와 [계획](superpowers/plans/2026-12-25-v0-7-0-team.md) 승인됨. 브랜치 `feature/team-design`, Task 2까지 끝남
 - 열린 백로그: 0건 ([backlog.md](backlog.md))
 
 ## 다음 할 일
 
-1. 다음 버전의 범위 정하기. 팀 첫 화면은 다음 버전에서 만들기로 했다([기능 후보](backlog.md))
+1. v0.7.0 계획을 Native(executing-plans)로 실행. Task 1~2 끝(라리가 덤프도 새로 만듦). **`feature/team-design`의 push와 PR 승인을 받고, 병합 뒤 `feature/team-api`에서 Task 3부터**
 2. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
 
 ## 최근 결정
 
 릴리스할 때 계속 지킬 것은 [decisions.md](decisions.md)로, 나머지는 이력으로 옮긴다.
 
-없음.
+- 2026-12-25: v0.7.0은 팀 화면(개요 + 탭, 탭마다 따로 조회), 경기장 도메인, 리그별 팀 목록. 커밋 메시지 10개는 계획에서 일괄 승인됨

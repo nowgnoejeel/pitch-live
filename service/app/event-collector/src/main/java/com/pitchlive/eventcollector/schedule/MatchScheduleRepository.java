@@ -21,10 +21,10 @@ public class MatchScheduleRepository {
         jdbc.sql("""
                 INSERT INTO match (match_id, competition_id, season_id, match_name,
                     home_team_id, home_team_name, away_team_id, away_team_name,
-                    kickoff_at, round_type_name, stadium_name, match_week, play_status, updated_at)
+                    kickoff_at, round_type_name, stadium_id, stadium_name, match_week, play_status, updated_at)
                 VALUES (:matchId, :competitionId, :seasonId, :matchName,
                     :homeTeamId, :homeTeamName, :awayTeamId, :awayTeamName,
-                    :kickoffAt, :roundTypeName, :stadiumName, :matchWeek, :playStatus, now())
+                    :kickoffAt, :roundTypeName, :stadiumId, :stadiumName, :matchWeek, :playStatus, now())
                 ON CONFLICT (match_id) DO UPDATE SET
                     competition_id = EXCLUDED.competition_id,
                     season_id = EXCLUDED.season_id,
@@ -35,19 +35,20 @@ public class MatchScheduleRepository {
                     away_team_name = EXCLUDED.away_team_name,
                     kickoff_at = EXCLUDED.kickoff_at,
                     round_type_name = EXCLUDED.round_type_name,
+                    stadium_id = EXCLUDED.stadium_id,
                     stadium_name = EXCLUDED.stadium_name,
                     match_week = EXCLUDED.match_week,
                     play_status = EXCLUDED.play_status,
                     updated_at = now()
                 WHERE (match.competition_id, match.season_id, match.match_name,
                         match.home_team_id, match.home_team_name, match.away_team_id, match.away_team_name,
-                        match.kickoff_at, match.round_type_name, match.stadium_name, match.match_week,
-                        match.play_status)
+                        match.kickoff_at, match.round_type_name, match.stadium_id, match.stadium_name,
+                        match.match_week, match.play_status)
                     IS DISTINCT FROM
                       (EXCLUDED.competition_id, EXCLUDED.season_id, EXCLUDED.match_name,
                         EXCLUDED.home_team_id, EXCLUDED.home_team_name, EXCLUDED.away_team_id, EXCLUDED.away_team_name,
-                        EXCLUDED.kickoff_at, EXCLUDED.round_type_name, EXCLUDED.stadium_name, EXCLUDED.match_week,
-                        EXCLUDED.play_status)
+                        EXCLUDED.kickoff_at, EXCLUDED.round_type_name, EXCLUDED.stadium_id, EXCLUDED.stadium_name,
+                        EXCLUDED.match_week, EXCLUDED.play_status)
                 """)
                 .param("matchId", m.matchId())
                 .param("competitionId", m.competitionId())
@@ -59,6 +60,7 @@ public class MatchScheduleRepository {
                 .param("awayTeamName", m.awayTeamName())
                 .param("kickoffAt", Timestamp.from(m.kickoffAt()))
                 .param("roundTypeName", m.roundTypeName())
+                .param("stadiumId", m.stadiumId())
                 .param("stadiumName", m.stadiumName())
                 .param("matchWeek", m.matchWeek())
                 .param("playStatus", m.playStatus())
@@ -108,6 +110,7 @@ public class MatchScheduleRepository {
                         (Integer) rs.getObject("competition_id"),
                         (Integer) rs.getObject("season_id"),
                         rs.getString("round_type_name"),
+                        (Integer) rs.getObject("stadium_id"),
                         rs.getString("stadium_name"),
                         (Integer) rs.getObject("match_week")))
                 .optional();

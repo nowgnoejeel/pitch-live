@@ -78,6 +78,16 @@ class GraphqlHudlClientTests {
     }
 
     @Test
+    void fetchMatchesReadsStadiumId() {
+        insertMatch(1, "2026-12-17", "10:02:00", "Scheduled");
+        insertMatch(2, "2026-12-17", "10:02:00", "Scheduled");
+        hudl.sql("UPDATE live_match SET stadium_id = 1001114 WHERE match_id = 1").update();
+
+        assertThat(client.fetchMatches()).extracting(ScheduledMatch::matchId, ScheduledMatch::stadiumId)
+                .containsExactlyInAnyOrder(tuple(1, 1001114), tuple(2, null));
+    }
+
+    @Test
     void rowWithMissingValuesIsSkippedOthersKept() {
         insertMatch(11, "2022-11-20", "16:00:00", "Scheduled");
         insertMatch(12, null, "16:00:00", "Scheduled");

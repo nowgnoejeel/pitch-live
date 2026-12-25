@@ -65,7 +65,7 @@ public class FakeHudlClient implements HudlClient {
         List<ScheduledMatch> played = schedule.stream()
                 .map(m -> new ScheduledMatch(m.matchId(), m.matchName(), m.homeTeamId(), m.homeTeamName(),
                         m.awayTeamId(), m.awayTeamName(), m.kickoffAt(), "Played", m.competitionId(),
-                        m.seasonId(), m.roundTypeName(), m.stadiumName(), m.matchWeek()))
+                        m.seasonId(), m.roundTypeName(), m.stadiumId(), m.stadiumName(), m.matchWeek()))
                 .toList();
         schedule(played.toArray(ScheduledMatch[]::new));
     }

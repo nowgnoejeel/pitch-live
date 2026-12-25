@@ -178,6 +178,7 @@ public class GraphqlHudlClient implements HudlClient {
             Integer competitionId,
             Integer seasonId,
             String roundTypeName,
+            Integer stadiumId,
             String stadiumName,
             Integer matchWeek) {
 
@@ -189,7 +190,7 @@ public class GraphqlHudlClient implements HudlClient {
             }
             return Optional.of(new ScheduledMatch(matchId, matchName, matchHomeTeamId, matchHomeTeamName, matchAwayTeamId,
                     matchAwayTeamName, KickoffTimes.toInstant(matchDate, matchLocalKickOff), matchPlayStatus,
-                    competitionId, seasonId, roundTypeName, stadiumName, matchWeek));
+                    competitionId, seasonId, roundTypeName, stadiumId, stadiumName, matchWeek));
         }
     }
 }
