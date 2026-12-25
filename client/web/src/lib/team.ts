@@ -40,6 +40,8 @@ export function teamTab(
 export interface TeamView {
   page: TeamPage;
   season: MatchRow[] | null;
+  /** 일정 조회만 실패했다 */
+  seasonFailed?: boolean;
 }
 
 const RECENT = 5;
@@ -171,7 +173,8 @@ function applyToView(
 ): TeamView {
   const page = apply(view.page);
   const season = view.season && apply({ matches: view.season }).matches;
-  return page === view.page && season === view.season ? view : { page, season };
+  return page === view.page && season === view.season ? view
+    : { ...view, page, season };
 }
 
 /** 드롭다운에 보일 시즌. 고른 시즌(wanted)에 참가했으면 응답을 기다리지 않고 그것이다 */

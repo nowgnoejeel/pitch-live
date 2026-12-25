@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { use } from "react";
+import { use, useEffect, useRef } from "react";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TabPanel } from "@/components/Tabs";
 import { MatchesTab } from "@/components/team/MatchesTab";
@@ -13,7 +13,6 @@ import { TeamHeader } from "@/components/team/TeamHeader";
 import card from "@/components/card.module.css";
 import { useLiveMatches } from "@/hooks/useLiveMatches";
 import { useStandings } from "@/hooks/useStandings";
-import { fetchTeam, fetchTeamMatches } from "@/lib/api";
 import { parseId, parseSeason, type SeasonId } from "@/lib/links";
 import { setQuery } from "@/lib/query";
 import { teamRank } from "@/lib/standings";
@@ -25,9 +24,11 @@ import {
   type TeamTab,
   type TeamView,
 } from "@/lib/team";
+import { loadTeam } from "@/lib/teamLoad";
 import styles from "./page.module.css";
 
 const LOADING = "불러오는 중…";
+const SEASON_FAILED = "일정을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
 const FAILED = "팀을 불러오지 못했습니다. 잠시 후 다시 시도합니다.";
 
 export default function TeamPage({ params }: PageProps<"/teams/[id]">) {
@@ -46,24 +47,6 @@ function NotFound() {
   );
 }
 
-/**
- * 팀 화면의 조회. 시즌 일정은 일정 탭에서만 받는다. 참가하지 않은 시즌의 주소여도
- * 두 조회의 시즌이 같도록, 팀을 받은 뒤 응답의 시즌으로 받는다. 없는 팀이면 null
- */
-async function loadTeam(
-  id: number,
-  wanted: SeasonId | null,
-  withSeason: boolean,
-  signal: AbortSignal,
-): Promise<TeamView | null> {
-  const page = await fetchTeam(id, wanted, signal);
-  if (!page) return null;
-  const season = withSeason
-    ? (await fetchTeamMatches(id, page.selected, signal)).matches
-    : null;
-  return { page, season };
-}
-
 const keyOf = (s: SeasonId) => `${s.competition_id}/${s.season_id}`;
 
 function Team({ id }: { id: number }) {
@@ -71,11 +54,17 @@ function Team({ id }: { id: number }) {
   const wanted = parseSeason(query);
   const seasonKey = wanted ? keyOf(wanted) : "";
   const withSeason = query.get("tab") === "matches";
+  /** 다시 조회할 때 화면에 있는 것 */
+  const shownRef = useRef<TeamView | null>(null);
   const { data, loadedKey, failed } = useLiveMatches<TeamView | null>({
     loadKey: `${seasonKey}|${withSeason}`,
-    load: (signal) => loadTeam(id, wanted, withSeason, signal),
+    load: (signal) =>
+      loadTeam({ id, wanted, withSeason, shown: shownRef.current }, signal),
     apply: applyToTeam,
     applyPending: applyPendingToTeam,
+  });
+  useEffect(() => {
+    shownRef.current = data;
   });
   const page = data?.page;
   const { standings, slow } = useStandings(
@@ -90,9 +79,10 @@ function Team({ id }: { id: number }) {
   // 고른 시즌의 응답을 아직 받지 못했다. 그동안에도 다른 시즌을 고를 수 있다
   const waiting = loadedKey.split("|")[0] !== seasonKey;
   const tab = teamTab(query, page.format);
-  /** 카드의 "전체 보기"는 화면 아래에 있어 탭의 처음으로 올린다 */
+  /** 카드의 "전체 보기". 누른 버튼이 사라지므로 초점을 탭으로 옮기고 화면을 처음으로 올린다 */
   const openTab = (key: TeamTab) => {
     setQuery({ tab: key });
+    document.getElementById(`tab-${key}`)?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   };
   return (
@@ -124,7 +114,9 @@ function Team({ id }: { id: number }) {
               (data.season ? (
                 <MatchesTab rows={data.season} teamId={id} />
               ) : (
-                <p className={styles.notice}>{failed ? FAILED : LOADING}</p>
+                <p className={styles.notice}>
+                  {failed || data.seasonFailed ? SEASON_FAILED : LOADING}
+                </p>
               ))}
             {tab === "squad" && <SquadTab team={page} />}
             {tab === "stats" && <StatsTab team={page} />}

@@ -16,7 +16,7 @@
   background: var(--surface-2);
 }
 
-.bar h2 {
+.bar :is(h2, h3) {
   flex: none;
   margin: 0;
   font-size: 14px;

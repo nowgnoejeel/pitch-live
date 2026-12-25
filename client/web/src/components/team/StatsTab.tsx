@@ -21,7 +21,7 @@ export function StatsTab({ team }: { team: TeamPage }) {
       <h2 className={styles.title}>팀 통계</h2>
       <div className={styles.cards}>
         {teamStatGroups(data.total).map(({ title, rows }) => (
-          <Card key={title} title={title}>
+          <Card key={title} title={title} heading="h3">
             <Totals rows={rows} />
           </Card>
         ))}
@@ -29,7 +29,7 @@ export function StatsTab({ team }: { team: TeamPage }) {
       <h2 className={styles.title}>플레이어 통계</h2>
       <div className={styles.cards}>
         {LEADER_BOARDS.map(({ key, title, text }) => (
-          <Card key={key} title={title}>
+          <Card key={key} title={title} heading="h3">
             <LeaderList
               rows={data.leaders[key]}
               text={text}
