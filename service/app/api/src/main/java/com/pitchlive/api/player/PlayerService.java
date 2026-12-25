@@ -56,14 +56,12 @@ public class PlayerService {
         }
         return players.findProfile(playerId).map(profile -> {
             Map<SeasonKey, PlayerRecord> totals = players.totals(playerId);
-            Map<SeasonKey, List<PlayerTeam>> teams = players.teams(playerId);
             List<Appearance> recent = players.recent(playerId);
             Map<Integer, SavedMatch> played = matches.findByIds(recent.stream().map(Appearance::matchId).toList())
                     .stream().collect(Collectors.toMap(m -> m.match().matchId(), Function.identity()));
             return new PlayerPage(playerId, profile.name(), profile.nickname(), profile.info(),
                     players.positions(playerId), players.career(playerId), seasons.stream()
-                            .map(s -> new PlayerSeason(s, totals.get(s.key()), teams.get(s.key()),
-                                    appearances(s, recent, played)))
+                            .map(s -> new PlayerSeason(s, totals.get(s.key()), appearances(s, recent, played)))
                             .toList());
         });
     }

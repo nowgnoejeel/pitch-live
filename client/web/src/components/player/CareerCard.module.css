@@ -1,0 +1,75 @@
+.group + .group {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 40px);
+  align-items: center;
+  width: 100%;
+  padding: 0 calc(var(--x) - 8px) 0 var(--x);
+  text-align: center;
+}
+
+.titles {
+  height: 42px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.titles h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.team,
+.season {
+  min-height: 56px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.team {
+  background: none;
+  cursor: pointer;
+}
+
+.season {
+  background: var(--bg);
+}
+
+.team:hover,
+.season:hover {
+  background: var(--surface-2);
+}
+
+.name {
+  position: relative;
+  padding: 6px 4px 6px 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.team .name {
+  font-weight: 700;
+}
+
+.name small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.arrow {
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.team[aria-expanded="true"] .arrow {
+  transform: rotate(90deg);
+}
