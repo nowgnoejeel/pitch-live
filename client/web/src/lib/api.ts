@@ -8,6 +8,7 @@ import type {
   PlayerPage,
   SeasonMatches,
   SquadPlayer,
+  TeamGroup,
   TeamPage,
   TeamSeasonStats,
 } from "./types";
@@ -88,6 +89,11 @@ async function getOrNull<T>(
 
 export function fetchMatchDetail(id: number): Promise<MatchDetail | null> {
   return getOrNull(`/matches/${id}`);
+}
+
+/** 대회마다 가장 최근 시즌의 팀. 리그가 먼저다 */
+export function fetchTeams(signal?: AbortSignal): Promise<TeamGroup[]> {
+  return getJson("/teams", signal);
 }
 
 /**

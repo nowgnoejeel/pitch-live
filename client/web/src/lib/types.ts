@@ -211,6 +211,11 @@ export interface SeasonRef {
   season_name: string;
 }
 
+/** 대회의 가장 최근 시즌과 그 팀들. 이름순 */
+export interface TeamGroup extends SeasonRef {
+  teams: { team_id: number; team_name: string }[];
+}
+
 /** 시즌 명단 한 줄. 기록은 그 팀에서 뛴 것만 센다. 모르는 값은 없다 */
 export interface SquadPlayer {
   player_id: number;
