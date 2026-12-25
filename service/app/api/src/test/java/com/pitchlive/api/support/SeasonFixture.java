@@ -5,6 +5,8 @@ import com.pitchlive.common.feed.MatchSnapshot;
 import com.pitchlive.common.feed.MatchStatus;
 import com.pitchlive.common.feed.MatchSummary;
 import com.pitchlive.common.feed.TeamScore;
+import com.pitchlive.common.stats.MatchStats;
+import com.pitchlive.common.stats.TeamStats;
 import java.util.List;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -89,6 +91,19 @@ public class SeasonFixture {
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz, 'Scheduled', now())
                 """)
                 .params(id, competitionId, seasonId, week, "M" + id, home, "T" + home, away, "T" + away, kickoff)
+                .update();
+    }
+
+    /** 원본의 경기장 id. */
+    public void stadium(int matchId, int stadiumId) {
+        jdbc.sql("update match set stadium_id = ? where match_id = ?").params(stadiumId, matchId).update();
+    }
+
+    /** 종료 때 저장하는 팀 통계. */
+    public void stats(int matchId, TeamStats home, TeamStats away) {
+        jdbc.sql("insert into match_stats (match_id, finished_at, stats) values (?, now(), ?::jsonb)")
+                .params(matchId, mapper.writeValueAsString(
+                        new MatchStats(matchId, 1, true, List.of(home, away), null)))
                 .update();
     }
 

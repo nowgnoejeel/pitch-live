@@ -1,6 +1,8 @@
 package com.pitchlive.api.team;
 
 import com.pitchlive.api.competition.SeasonKey;
+import com.pitchlive.api.competition.SeasonMatches;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,14 +20,30 @@ public class TeamController {
         this.teams = teams;
     }
 
-    /** 대회와 시즌은 함께 주거나 함께 생략한다. */
+    /** 대회마다 가장 최근 시즌의 팀. */
+    @GetMapping("/teams")
+    public List<TeamGroup> teams() {
+        return teams.groups();
+    }
+
     @GetMapping("/teams/{id:\\d+}")
     public ResponseEntity<TeamPage> team(@PathVariable int id, @RequestParam(required = false) Integer competitionId,
             @RequestParam(required = false) Integer seasonId) {
+        return ResponseEntity.of(teams.page(id, season(competitionId, seasonId)));
+    }
+
+    /** 시즌의 모든 경기. */
+    @GetMapping("/teams/{id:\\d+}/matches")
+    public ResponseEntity<SeasonMatches> matches(@PathVariable int id,
+            @RequestParam(required = false) Integer competitionId, @RequestParam(required = false) Integer seasonId) {
+        return ResponseEntity.of(teams.matches(id, season(competitionId, seasonId)));
+    }
+
+    /** 대회와 시즌은 함께 주거나 함께 생략한다. 생략하면 null이다. */
+    private static SeasonKey season(Integer competitionId, Integer seasonId) {
         if ((competitionId == null) != (seasonId == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return ResponseEntity.of(
-                teams.page(id, competitionId == null ? null : new SeasonKey(competitionId, seasonId)));
+        return competitionId == null ? null : new SeasonKey(competitionId, seasonId);
     }
 }

@@ -63,6 +63,17 @@ class MatchRepositoryTests extends ApiIntegrationTest {
         assertThat(repository.findById(2)).contains(second);
     }
 
+    /** 원본에는 나중의 이름이 섞여 있어, 등록한 경기장이면 그 시즌의 이름을 쓴다. */
+    @Test
+    void stadiumNameComesFromStadium() {
+        insert(1, "A vs B", 10, 20, "2015-11-20T16:00:00Z", null, "bet365 Stadium", "Scheduled");
+        insert(2, "C vs D", 30, 40, "2015-11-20T16:00:00Z", null, "Al Bayt", "Scheduled");
+        jdbc.sql("update match set stadium_id = case match_id when 1 then 29 else 999999 end").update();
+
+        assertThat(repository.findById(1)).get().extracting(MatchInfo::stadiumName).isEqualTo("Britannia Stadium");
+        assertThat(repository.findById(2)).get().extracting(MatchInfo::stadiumName).isEqualTo("Al Bayt");
+    }
+
     /** 한국 날짜는 15:00Z에 바뀐다. */
     @Test
     void daysFollowKoreanTime() {
