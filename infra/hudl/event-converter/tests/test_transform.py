@@ -3,6 +3,7 @@ import itertools
 import unittest
 
 from competitions import season_arg
+from player_links import Person
 from transform import (
     UnknownEventType,
     convert_events,
@@ -144,13 +145,27 @@ class TransformTests(unittest.TestCase):
         rows = convert_events(events, MATCH)
         self.assertEqual([r.get("next_period") for r in rows], [2, 3, 4, 5, None])
 
+    def test_lineup_gets_birth_date_and_height(self):
+        raw = [{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": n} for n in (7, 8, 9)]}]
+        people = {7: Person("r7", "1990-01-02", 180.0), 8: Person("r8", "1991-01-02", None)}
+        rows = convert_lineups(raw, 1, people)
+        self.assertEqual((rows[0]["player_date_of_birth"], rows[0]["player_height"]), ("1990-01-02", 180.0))
+        self.assertEqual(rows[1]["player_date_of_birth"], "1991-01-02")
+        self.assertNotIn("player_height", rows[1])
+        self.assertNotIn("player_date_of_birth", rows[2])
+
+    def test_recovery_failure(self):
+        rows = convert_events([ev(1, "Ball Recovery", ball_recovery={"recovery_failure": True}),
+                               ev(1, "Ball Recovery", ball_recovery={"offensive": True}), ev(1, "Ball Recovery")], MATCH)
+        self.assertEqual([r.get("recovery_failure") for r in rows], [True, None, None])
+
     def test_convert_match_and_lineups(self):
         m = convert_match(RAW_MATCH, "UTC")
         self.assertEqual(m["match_name"], "Home FC vs Away FC")
         self.assertEqual(m["round_type_name"], "Group Stage")
         self.assertNotIn("match_date", m)
         self.assertEqual((m["match_home_score"], m["match_away_score"]), (2, 1))
-        l = convert_lineups([{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "player_nickname": "AB", "jersey_number": 4, "country": {"id": 61, "name": "X"}}]}], 1)
+        l = convert_lineups([{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "player_nickname": "AB", "jersey_number": 4, "country": {"id": 61, "name": "X"}}]}], 1, {})
         self.assertEqual(l, [{"match_id": 1, "team_id": HOME, "team_name": "Home FC", "player_id": 9, "player_name": "A B", "player_nickname": "AB", "lineup_jersey": 4, "player_nationality": 61}])
 
 

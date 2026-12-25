@@ -6,7 +6,6 @@ import type {
   PlayerPage,
   PlayerRecord,
   PlayerSeason,
-  PlayerTeam,
 } from "./types";
 
 /** 고른 시즌. 없거나 이 선수의 시즌이 아니면 처음 열 시즌 */
@@ -23,47 +22,114 @@ export function selectSeason(
   );
 }
 
-/** 그 시즌에 출전한 팀. 출전이 없으면 최근에 속한 팀 하나 */
-export function playedTeams(teams: PlayerTeam[]): PlayerTeam[] {
-  const played = teams.filter((t) => t.record.appearances > 0);
-  return played.length > 0 ? played : teams.slice(0, 1);
+const UNKNOWN = "–";
+
+const count = (n: number) => n.toLocaleString("en-US");
+
+/** 90분당 값. 뛰지 않았으면 "–" */
+export function per90(total: number, minutes: number): string {
+  return minutes === 0 ? UNKNOWN : ((total * 90) / minutes).toFixed(2);
 }
 
-export function xgText(xg: number): string {
-  return xg.toFixed(2);
+/** 정수 백분율. 반올림은 팀 통계(api)와 같이 반이면 짝수 쪽이다 */
+export function percent(part: number, whole: number): string {
+  if (whole === 0) return UNKNOWN;
+  const down = Math.floor((part * 100) / whole);
+  const rest = (part * 100 - down * whole) * 2;
+  const up = rest > whole || (rest === whole && down % 2 === 1);
+  return `${up ? down + 1 : down}%`;
 }
 
-/** 시즌 기록 열 칸. 다섯 개씩 두 줄로 보여준다 */
-export function recordTiles(
+/** 만 나이. 둘 다 `YYYY-MM-DD`다 */
+export function ageOn(birth: string, today: string): number {
+  const years = Number(today.slice(0, 4)) - Number(birth.slice(0, 4));
+  return today.slice(5) < birth.slice(5) ? years - 1 : years;
+}
+
+/** 시즌 통계 위쪽의 일곱 칸 */
+export function summaryTiles(
   r: PlayerRecord,
 ): { label: string; value: string }[] {
   return [
-    { label: "출전", value: String(r.appearances) },
-    { label: "선발", value: String(r.starts) },
-    { label: "시간", value: String(r.minutes) },
-    { label: "득점", value: String(r.goals) },
-    { label: "도움", value: String(r.assists) },
-    { label: "슈팅", value: String(r.shots) },
-    { label: "유효", value: String(r.shots_on_target) },
-    { label: "xG", value: xgText(r.xg) },
-    { label: "경고", value: String(r.yellow_cards) },
-    { label: "퇴장", value: String(r.red_cards) },
+    { label: "출전", value: count(r.appearances) },
+    { label: "선발", value: count(r.starts) },
+    { label: "출전 시간", value: count(r.minutes) },
+    { label: "득점", value: count(r.goals) },
+    { label: "도움", value: count(r.assists) },
+    { label: "경고", value: count(r.yellow_cards) },
+    { label: "퇴장", value: count(r.red_cards) },
   ];
 }
 
-/** 한 경기에서 받은 카드. 없으면 null */
-export function cardText(
-  r: PlayerRecord,
-): { icon: string; label: string } | null {
-  const cards = [
-    ...(r.yellow_cards > 0 ? [{ icon: "🟨", label: "경고" }] : []),
-    ...(r.red_cards > 0 ? [{ icon: "🟥", label: "퇴장" }] : []),
-  ];
-  if (cards.length === 0) return null;
-  return {
-    icon: cards.map((c) => c.icon).join(""),
-    label: cards.map((c) => c.label).join(", "),
+export interface StatRow {
+  label: string;
+  total: string;
+  /** 비율과 경기 수에는 없다 */
+  per90?: string;
+}
+
+export interface StatGroup {
+  title: string;
+  rows: StatRow[];
+}
+
+/** 시즌 통계의 표. 골키퍼에게는 공격과 볼 소유 대신 골키퍼 표를 앞에 보여준다 */
+export function statGroups(r: PlayerRecord, keeper: boolean): StatGroup[] {
+  const row = (label: string, total: number): StatRow => ({
+    label,
+    total: count(total),
+    per90: per90(total, r.minutes),
+  });
+  const attack: StatGroup = {
+    title: "공격",
+    rows: [
+      row("득점", r.goals),
+      { ...row("xG", r.xg), total: r.xg.toFixed(2) },
+      row("슈팅", r.shots),
+      row("유효 슈팅", r.shots_on_target),
+    ],
   };
+  const pass: StatGroup = {
+    title: "패스",
+    rows: [
+      row("도움", r.assists),
+      row("패스 성공", r.passes_completed),
+      { label: "패스 성공률", total: percent(r.passes_completed, r.passes) },
+    ],
+  };
+  const possession: StatGroup = {
+    title: "볼 소유",
+    rows: [
+      row("드리블 성공", r.dribbles_completed),
+      {
+        label: "드리블 성공률",
+        total: percent(r.dribbles_completed, r.dribbles),
+      },
+      row("얻은 파울", r.fouls_won),
+      row("볼 뺏김", r.dispossessed),
+    ],
+  };
+  const defence: StatGroup = {
+    title: "수비",
+    rows: [
+      row("태클 성공", r.tackles_won),
+      row("가로채기", r.interceptions),
+      row("걷어내기", r.clearances),
+      row("블록", r.blocks),
+      row("볼 회수", r.recoveries),
+    ],
+  };
+  const goalkeeping: StatGroup = {
+    title: "골키퍼",
+    rows: [
+      row("선방", r.saves),
+      row("실점", r.goals_conceded),
+      { label: "무실점 경기", total: count(r.clean_sheets) },
+    ],
+  };
+  return keeper
+    ? [goalkeeping, pass, defence]
+    : [attack, pass, possession, defence];
 }
 
 /** 최근 경기 한 줄. 점수는 선수의 팀이 앞이고, 승부차기로 끝났으면 `3-3 (4-2)`다 */

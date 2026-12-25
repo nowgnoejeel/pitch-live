@@ -3,6 +3,7 @@ package com.pitchlive.eventcollector.support;
 import com.pitchlive.common.hudl.LineupPlayer;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.eventcollector.hudl.HudlClient;
+import com.pitchlive.eventcollector.hudl.HudlPlayer;
 import com.pitchlive.eventcollector.schedule.ScheduledMatch;
 import java.util.Comparator;
 import java.util.List;
@@ -135,8 +136,9 @@ public class FakeHudlClient implements HudlClient {
     }
 
     @Override
-    public List<LineupPlayer> fetchLineup(int matchId) {
-        return List.of(new LineupPlayer(10, "Home", matchId * 100 + 1, "Player", null, 7));
+    public List<HudlPlayer> fetchLineup(int matchId) {
+        return List.of(new HudlPlayer(
+                new LineupPlayer(10, "Home", matchId * 100 + 1, "Player", null, 7), 214, null, null));
     }
 
     @Override

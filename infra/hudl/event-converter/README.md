@@ -11,7 +11,7 @@ StatsBomb Open Data를 내려받아 Hudl Live 형식 파일로 바꾸는 **1회�
 처음 실행하면 원본을 약 1.3GB 내려받습니다.
 
 ## 실행
-표준 라이브러리만 사용하므로 `python3`(3.12 이상)만 있으면 됩니다. `convert.py`(진입점: 내려받기·파일 쓰기), `transform.py`(변환 규칙), `competitions.py`(다루는 대회·시즌).
+표준 라이브러리만 사용하므로 `python3`(3.12 이상)만 있으면 됩니다. `convert.py`(진입점: 내려받기·파일 쓰기), `transform.py`(변환 규칙), `competitions.py`(다루는 대회·시즌), `player_links.py`(선수의 생년월일과 키).
 
 ```bash
 cd infra/hudl/event-converter
@@ -23,6 +23,13 @@ python3 -m unittest discover -s tests -t .      # 테스트
 
 v0.1.x에서 만든 파일은 v0.2.0부터 쓸 수 없습니다(국적이 이름에서 숫자 id로 바뀜). 올리는 순서는
 [루트 README](../../../README.md)의 "v0.1.x에서 올릴 때"를 따르세요.
+
+## 선수의 생년월일과 키
+Open Data의 라인업에는 없어 [Reep](https://github.com/withqwerty/reep) v0(CC0)에서 채웁니다. `people.csv`와 `names.csv`(약 67MB)를 고정한 커밋에서 한 번 받습니다.
+
+- 두 단어 이상인 이름이 같고 국적이 맞는 사람이 하나일 때만 연결합니다. 그런 이름이 없으면 한쪽이 다른 쪽을 모두 포함하는 이름으로 찾습니다. 두 선수가 같은 사람에게 연결되거나 확실하지 않으면 비웁니다.
+- `player_links.csv`(StatsBomb 선수 id, Reep id)에 적은 선수는 자동 연결보다 먼저 씁니다. Reep id를 비우면 연결하지 않습니다.
+- 결과는 `infra/hudl/event/player-links.csv`에서 확인합니다. `how`는 `table`(표), `auto`(자동), `none`(없음), `ambiguous`(여럿), `blocked`(연결 금지)입니다.
 
 ## 정답값 계산 (통계 검증용)
 `stats_oracle.py`는 raw 캐시(원본 Open Data JSON)에서 변환기와 독립으로 경기별 팀 통계와 선수 기록을 계산합니다(정의는 [docs/design/pipeline.md](../../../docs/design/pipeline.md)의 집계).
@@ -36,7 +43,7 @@ python3 stats_oracle.py --out DIR  # 다른 폴더(raw 캐시도 그 안에서 �
 
 `verify_season.py`는 본 서비스 DB에서 뽑은 한 시즌의 결과를 정답과 대조합니다. 직접 부르지 않고 `infra/docker/prepare-baseline.sh`가 씁니다.
 
-`pages_oracle.py`는 팀·선수 조회(`GET /teams/{id}`, `/players/{id}`)의 명단, 합계, 팀별 기록, 최근 5경기를 원본에서 따로 계산한 값과 대조합니다. 정답 파일을 먼저 만들어야 합니다.
+`pages_oracle.py`는 팀·선수 조회(`GET /teams/{id}`, `/players/{id}`, `/players/leaders`)를 원본에서 따로 계산한 값과 대조합니다. 명단, 합계, 최근 5경기는 고른 시즌으로, 선수 정보, 포지션, 경력, 순위는 끝난 경기 전부로 비교합니다. 정답 파일을 먼저 만들고, 재생 중인 경기가 없을 때 실행합니다.
 
 ```bash
 python3 pages_oracle.py --season 11/27           # 끝난 시즌 전체 (api localhost:8080)
@@ -51,6 +58,7 @@ python3 pages_oracle.py --season 2/27 --week 1   # 프리미어리그 1라운드
 | `<match_id>.lineups.json` | `live_lineup` 행 |
 | `<match_id>.stats.json` | `stats_oracle.py`가 만든 점수·팀 통계 정답값 |
 | `<match_id>.players.json` | `stats_oracle.py`가 만든 선수 기록 정답값 |
+| `player-links.csv` | 선수마다 연결한 Reep 선수. 출전 시간은 정답 파일이 있을 때만 채움 |
 | `raw/` | 내려받은 원본 캐시 (있으면 다시 받지 않음) |
 
 필드 이름은 `infra/hudl/hasura/migrations`의 컬럼 이름과 같습니다.

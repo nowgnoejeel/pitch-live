@@ -1,5 +1,7 @@
 // api가 내려주는 JSON 그대로의 타입(snake_case, null 필드는 응답에서 빠진다 → optional).
 
+import type { PositionCode } from "./position";
+
 export interface MatchInfo {
   match_id: number;
   match_name: string;
@@ -245,12 +247,53 @@ export interface PlayerRecord {
   xg: number;
   yellow_cards: number;
   red_cards: number;
+  passes: number;
+  passes_completed: number;
+  dribbles: number;
+  dribbles_completed: number;
+  fouls_won: number;
+  dispossessed: number;
+  tackles_won: number;
+  interceptions: number;
+  clearances: number;
+  blocks: number;
+  recoveries: number;
+  saves: number;
+  goals_conceded: number;
+  clean_sheets: number;
 }
 
-export interface PlayerTeam {
+/** 모르는 값은 없다 */
+export interface PlayerInfo {
+  /** 가장 최근 클럽. 클럽 경기가 없으면 국가대표팀 */
   team_id: number;
   team_name: string;
-  record: PlayerRecord;
+  jersey?: number;
+  nationality?: string;
+  /** YYYY-MM-DD */
+  date_of_birth?: string;
+  height_cm?: number;
+  preferred_foot?: "LEFT" | "RIGHT" | "BOTH";
+}
+
+export interface PlayerPosition {
+  position: PositionCode;
+  matches: number;
+}
+
+export interface CareerSeason {
+  season: SeasonRef;
+  appearances: number;
+  goals: number;
+  assists: number;
+}
+
+/** 출전한 팀. 시즌은 최근 것이 앞 */
+export interface CareerTeam {
+  team_type: "CLUB" | "NATIONAL";
+  team_id: number;
+  team_name: string;
+  seasons: CareerSeason[];
 }
 
 /** 출전한 경기 하나. team_id는 그 경기에서 뛴 팀 */
@@ -264,8 +307,6 @@ export interface PlayerAppearance {
 export interface PlayerSeason {
   season: SeasonRef;
   total: PlayerRecord;
-  /** 최근에 뛴 팀이 앞 */
-  teams: PlayerTeam[];
   /** 최근에 출전한 다섯 경기, 최근 것부터 */
   recent: PlayerAppearance[];
 }
@@ -274,6 +315,31 @@ export interface PlayerPage {
   player_id: number;
   name: string;
   nickname?: string;
+  info: PlayerInfo;
+  /** 모든 시즌을 합쳐 많이 뛴 순. 첫 번째가 기본 포지션이다 */
+  positions: PlayerPosition[];
+  /** 모든 시즌. 최근에 출전한 팀이 앞 */
+  career: CareerTeam[];
   /** 첫 번째가 처음 열 시즌. 비어 있지 않다 */
   seasons: PlayerSeason[];
+}
+
+/** 검색에서 찾은 선수. 팀은 선수 화면의 소속팀과 같다 */
+export interface PlayerHit {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  team_name: string;
+}
+
+export interface LeaderRow extends PlayerHit {
+  value: number;
+}
+
+/** 모든 시즌을 합친 순위. 값이 큰 순 */
+export interface Leaders {
+  goals: LeaderRow[];
+  assists: LeaderRow[];
+  xg: LeaderRow[];
+  minutes: LeaderRow[];
 }

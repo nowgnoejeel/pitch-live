@@ -7,19 +7,16 @@ import com.pitchlive.eventaggregator.support.HudlFiles;
 import com.pitchlive.eventaggregator.support.PlayerStores;
 import java.io.IOException;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
-import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
 
 /** 원본에서 stats_oracle.py가 계산한 선수 기록과, 변환 파일을 PlayerMatch에 넣은 결과를 비교한다. */
 class OraclePlayerTests {
-
-    /** 정답에는 중복을 거르는 데만 쓰는 applied_period·applied_index가 없다. */
-    private static final ObjectReader ORACLE_ROWS = HudlFiles.JSON.readerFor(PlayerTally[].class)
-            .without(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
 
     static boolean oracleFilesPresent() throws IOException {
         return !HudlFiles.oracles(".players.json").isEmpty();
@@ -32,22 +29,36 @@ class OraclePlayerTests {
         List<JsonNode> oracles = HudlFiles.oracles(".players.json");
         for (JsonNode oracle : oracles) {
             int matchId = oracle.get("match_id").asInt();
-            List<PlayerTally> expected =
-                    List.of(ORACLE_ROWS.<PlayerTally[]>readValue(oracle.get("players")));
+            List<Map<String, Object>> expected =
+                    HudlFiles.JSON.convertValue(oracle.get("players"), new TypeReference<>() { });
             boolean save = false;
             for (LiveMatchEvent event : HudlFiles.events(matchId)) {
                 save |= match.apply(event);
             }
-            List<PlayerTally> actual = match.players(matchId).stream()
-                    .sorted(Comparator.comparingInt(PlayerTally::playerId)).toList();
+            List<Map<String, Object>> actual = match.players(matchId).stream()
+                    .sorted(Comparator.comparingInt(PlayerTally::playerId)).map(OraclePlayerTests::row).toList();
 
             assertThat(save).as("match %d saved", matchId).isTrue();
             assertThat(actual).as("match %d players", matchId)
                     .usingRecursiveComparison()
-                    .ignoringFields("appliedPeriod", "appliedIndex")
                     .withEqualsForType((a, b) -> Math.abs(a - b) <= 1e-6, Double.class)
                     .isEqualTo(expected);
+            assertThat(match.players(matchId).stream().flatMap(p -> p.positions().played().stream()
+                    .map(group -> p.playerId() + " " + group))).as("match %d positions", matchId)
+                    .containsExactlyInAnyOrderElementsOf(oracle.get("positions").valueStream()
+                            .map(p -> p.get("player_id").asInt() + " " + p.get("position").asString()).toList());
         }
         assertThat(oracles).hasSizeGreaterThanOrEqualTo(64);
+    }
+
+    /** match_player_stats의 열과 같은 이름으로 바꾼 기록. */
+    private static Map<String, Object> row(PlayerTally p) {
+        Map<String, Object> row = new HashMap<>(Map.of("player_id", p.playerId(), "team_id", p.teamId(),
+                "starter", p.starter(), "appeared", p.appeared(), "minutes", p.minutes(), "xg", p.xg(),
+                "clean_sheet", p.cleanSheet()));
+        for (PlayerStat stat : PlayerStat.values()) {
+            row.put(stat.column(), p.count(stat));
+        }
+        return row;
     }
 }

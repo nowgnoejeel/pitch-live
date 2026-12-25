@@ -8,12 +8,13 @@ export function replaceAddress(url: string): void {
 
 /**
  * 지금 주소의 쿼리만 바꾼다. 뒤로 가기는 앞 화면으로 가고,
- * 다시 돌아오면 보던 탭과 시즌이 남는다.
+ * 다시 돌아오면 보던 탭과 시즌이 남는다. null이면 그 값을 지운다.
  */
-export function setQuery(values: Record<string, string | number>): void {
+export function setQuery(values: Record<string, string | number | null>): void {
   const next = new URLSearchParams(window.location.search);
   for (const [name, value] of Object.entries(values)) {
-    next.set(name, String(value));
+    if (value === null) next.delete(name);
+    else next.set(name, String(value));
   }
-  replaceAddress(`?${next}`);
+  replaceAddress(next.size > 0 ? `?${next}` : window.location.pathname);
 }

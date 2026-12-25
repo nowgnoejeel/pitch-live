@@ -1,4 +1,5 @@
 """변환기 진입점(convert.py) 테스트. 네트워크 대신 가짜 fetch에 합성 데이터를 넣는다."""
+import csv
 import gzip
 import json
 import tempfile
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 from competitions import Season
 from convert import BASE_URL, run
+from player_links import REEP_URL
 from transform import UnknownEventType
 
 HOME, AWAY = 100, 200
@@ -29,7 +31,17 @@ def match(match_id, season=WORLD_CUP, week=1):
     }
 
 
-LINEUPS = [{"team_id": HOME, "team_name": "Home FC", "lineup": [{"player_id": 9, "player_name": "A B", "jersey_number": 4}]}]
+def lineups(name="A B", nickname=None):
+    return [{"team_id": HOME, "team_name": "Home FC", "lineup": [
+        {"player_id": 9, "player_name": name, "player_nickname": nickname, "jersey_number": 4,
+         "country": {"id": 1, "name": "Spain"}}]}]
+
+
+REEP = {
+    REEP_URL + "people.csv": "reep_id,type,name,full_name,date_of_birth,nationality,height_cm\n"
+                             "r1,player,Ani Gil,,1990-01-02,Spain,180\n",
+    REEP_URL + "names.csv": "reep_id,name,alias\n",
+}
 
 
 def event(n, type_name):
@@ -42,23 +54,29 @@ EVENTS = [event(1, "Half Start"), event(2, "Pass"), event(3, "Carry"), event(4, 
 
 
 class FakeFetch:
-    def __init__(self, events=EVENTS, matches=(match(1),)):
+    def __init__(self, events=EVENTS, matches=(match(1),), lineups_of=None):
         self.urls: list[str] = []
-        self.responses = {}
+        self.responses = dict(REEP)
         for m in matches:
             season = f"matches/{m['competition']['competition_id']}/{m['season']['season_id']}.json"
             self.responses.setdefault(BASE_URL + season, []).append(m)
             self.responses[BASE_URL + f"events/{m['match_id']}.json"] = events
-            self.responses[BASE_URL + f"lineups/{m['match_id']}.json"] = LINEUPS
+            self.responses[BASE_URL + f"lineups/{m['match_id']}.json"] = (lineups_of or {}).get(m["match_id"], lineups())
 
     def __call__(self, url: str) -> bytes:
         self.urls.append(url)
-        return json.dumps(self.responses[url]).encode()
+        response = self.responses[url]
+        return (response if isinstance(response, str) else json.dumps(response)).encode()
 
 
 class ConvertTests(unittest.TestCase):
     def setUp(self):
         self.out = Path(tempfile.mkdtemp())
+        table = self.out / "table.csv"
+        table.write_text("player_id,reep_id\n")
+        links = patch("convert.PLAYER_LINKS", table)
+        links.start()
+        self.addCleanup(links.stop)
 
     def test_run_writes_three_kinds_of_files(self):
         self.assertEqual(run(self.out, FakeFetch(), [WORLD_CUP], match_ids=[1]), 1)
@@ -82,6 +100,26 @@ class ConvertTests(unittest.TestCase):
     def test_unknown_type_reports_match_id(self):
         with self.assertRaisesRegex(UnknownEventType, "match 1"):
             run(self.out, FakeFetch(events=[event(1, "Teleport")]), [WORLD_CUP])
+
+    def test_links_use_every_cached_lineup(self):
+        """한 경기만 다시 변환해도 전체를 변환했을 때와 같다."""
+        fetch = FakeFetch(matches=[match(1), match(2)], lineups_of={2: lineups("A B", "Ani Gil")})
+        run(self.out, fetch, [WORLD_CUP])
+        whole = (self.out / "1.lineups.json").read_text()
+        self.assertEqual(json.loads(whole)[0]["player_date_of_birth"], "1990-01-02")
+        run(self.out, fetch, [WORLD_CUP], match_ids=[1])
+        self.assertEqual((self.out / "1.lineups.json").read_text(), whole)
+
+    def test_link_report_is_ordered_by_minutes(self):
+        two = lineups("Ani Gil")
+        two[0]["lineup"].append({"player_id": 10, "player_name": "C D"})
+        (self.out / "1.players.json").write_text(json.dumps({"players": [{"player_id": 10, "minutes": 90}]}))
+        run(self.out, FakeFetch(lineups_of={1: two}), [WORLD_CUP])
+        with (self.out / "player-links.csv").open(encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0], ["player_id", "name", "minutes", "how", "reep_id", "date_of_birth", "height_cm"])
+        self.assertEqual(rows[1:], [["10", "C D", "90", "none", "", "", ""],
+                                    ["9", "Ani Gil", "0", "auto", "r1", "1990-01-02", "180.0"]])
 
     def test_each_season_has_own_match_list(self):
         run(self.out, FakeFetch(matches=[match(1), match(2, LEAGUE)]), [WORLD_CUP, LEAGUE])

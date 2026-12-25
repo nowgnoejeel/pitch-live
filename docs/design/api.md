@@ -12,7 +12,9 @@
 | `GET /competitions/{c}/seasons/{s}/matches?week=` | 시즌 일정. `week`를 생략하면 전체 | 404 |
 | `GET /competitions/{c}/seasons/{s}/standings` | 순위표 | 컵은 404 |
 | `GET /teams/{id}?competitionId=&seasonId=` | 팀, 시즌 목록, 고른 시즌의 경기와 명단 | 없는 팀이나 참가하지 않은 시즌 404, 하나만 주면 400 |
-| `GET /players/{id}` | 선수, 시즌마다 합계·팀별 기록·최근 5경기 | 404 |
+| `GET /players/{id}` | 선수 정보, 포지션, 경력, 시즌마다 합계·최근 5경기 | 404 |
+| `GET /players/leaders?limit=` | 득점, 도움, xG, 출전 시간의 순위. 기본 5, 최대 20 | 범위 밖 400 |
+| `GET /players/search?q=` | 이름 검색. 최대 20명 | 공백을 뺀 글자가 둘보다 적으면 400 |
 
 - 목록의 한 줄은 어디서나 `{match, summary?}`이고 킥오프 순이다. `summary`가 없으면 킥오프 전이다.
 - `/matches`는 `{date, today, previous_date?, next_date?, match_dates[], matches[]}`다. 앞뒤 날짜는 경기가 있는 날이고, `match_dates`는 앞뒤 이틀 안에서 경기가 있는 날이다.
@@ -65,9 +67,22 @@ event-feed는 종료를 **Redis → 발행 → DB** 순으로 쓴다. 그래서 
 - **처음 열 시즌**은 시즌 목록의 첫 번째다. 이미 시작한 경기가 있는 가장 최근 시즌, 없으면 가장 이른 예정 시즌이다. 이 규칙은 api에만 있다.
 - 팀의 경기는 진행 중인 것 전부, 다음 1경기, 최근 5경기다. 요약의 상태로 나누며 웹의 `lib/team.ts`와 기준이 같아야 한다.
 - 명단은 등번호순이고, 떠난 선수와 출전하지 않은 선수도 있다. 번호는 가장 최근 경기의 것이다. 기록은 그 팀에서 뛴 것만 센다.
-- 선수의 팀별 기록에는 명단에만 있던 팀도 0으로 나온다. 최근 5경기는 출전했고 결과가 저장된 경기다.
+- 선수의 최근 5경기는 출전했고 결과가 저장된 경기다.
 - 선수 기록과 경기 결과는 다른 앱이 저장한다. 종료 직후 잠깐 합계에는 있고 최근 경기에는 없을 수 있으며, 받아들인다.
+- 90분당 값과 성공률은 보내지 않는다. 웹이 합계로 계산한다.
 - `JdbcClient`의 `query().stream()`은 닫을 때까지 DB 연결을 잡는다. `list()`를 쓴다.
+
+### 시즌을 합치는 값
+선수의 정보, 포지션, 경력과 순위, 검색은 시즌을 나누지 않고 저장된 모든 경기로 계산한다.
+
+- **소속팀과 등번호:** 명단에 든 가장 최근 **클럽** 경기의 것이다. 클럽 경기가 없으면 국가대표 경기를 쓴다. 클럽과 국가대표는 `competition_season.team_type`으로 나눈다.
+- **주발:** 발로 한 패스와 슈팅 중 한쪽이 66% 이상이면 그 발이다. 10번 미만이면 비운다. 어느 쪽도 66%가 안 되면 25번 이상일 때만 양발이고, 그보다 적으면 비운다.
+- 모르는 값(국적, 생년월일, 키, 주발)은 필드를 뺀다.
+- **포지션:** 뛴 경기가 많은 순, 같으면 최근에 뛴 것이 앞이다. 첫 번째가 기본 포지션이다. 한 경기의 두 포지션은 각각 1경기다.
+- **경력:** 출전한 팀만 최근에 출전한 순으로, 팀마다 시즌별 출전·득점·도움이 있다.
+- **순위:** 값이 같으면 출전 시간이 적은 선수, 그다음 id순이고 0인 선수는 없다. xG는 반올림하기 전 값으로 순서를 정한다.
+- **검색:** 이름과 별명의 일부를 대소문자와 발음 기호(`unaccent`)를 무시하고 찾는다. 출전 시간이 많은 순이다.
+- 소속팀은 선수마다 찾지 않고 한 번에 구한다(`distinct on`). 선수마다 찾으면 순위 조회가 0.9초 걸렸다. 지금은 순위와 검색 약 20ms, 상세 약 15ms다(로컬, 경기 394개).
 
 ## 데이터 소유권
 
@@ -75,13 +90,15 @@ event-feed는 종료를 **Redis → 발행 → DB** 순으로 쓴다. 그래서 
 
 | 테이블 | 소유 | 내용 |
 |---|---|---|
-| `competition_season` | event-collector | 대회·시즌 이름, 형식, 순위 규칙. 마이그레이션으로 넣음 |
-| `team`, `player` | event-collector | 이름. 선수 이름은 가장 최근 경기의 표기 |
+| `competition_season` | event-collector | 대회·시즌 이름, 형식, 순위 규칙, 클럽·국가대표 구분. 마이그레이션으로 넣음 |
+| `country` | event-collector | 나라 id와 한국어 이름. 마이그레이션으로 넣음 |
+| `team`, `player` | event-collector | 이름. 선수는 국적 id, 생년월일, 키도 있음([값을 정하는 법](pipeline.md#일정)) |
 | `match` | event-collector | 일정, 라운드, 구독을 시작한 시각, 이벤트를 모두 보낸 시각. 점수는 없음 |
 | `match_player` | event-collector | 경기 명단과 등번호. **선수의 소속은 여기에만 있다** |
 | `match_result`, `match_result_team` | event-feed | 최종 스냅샷(JSON), 팀별 점수 |
 | `match_stats` | event-aggregator | 최종 팀 통계(JSON) |
 | `match_player_stats` | event-aggregator | 선수의 경기 기록 |
+| `match_player_position` | event-aggregator | 경기마다 선수가 뛴 포지션 묶음 |
 
 - 시즌의 참가 팀은 일정에 나온 팀이다. 등록되지 않은 대회의 경기는 저장하지만 대회 화면에는 나오지 않는다.
 - Redis에는 피드 스냅샷, 통계 스냅샷, event-feed 내부용 outbox가 있고 만료가 없다. 앞의 두 키는 `FeedRedisKeys`, `StatsRedisKeys`에, outbox 키는 `SnapshotStore`에 있다.

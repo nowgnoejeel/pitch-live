@@ -1,0 +1,39 @@
+/* 선수 상세의 상자. --x는 상자 안 좌우 간격으로 app/players/[id]/page.module.css가 정한다 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 46px;
+  padding: 0 var(--x);
+  background: var(--surface-2);
+}
+
+.bar h2 {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+}
+
+.bar select {
+  min-width: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background-color: var(--surface);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  margin: 0;
+  padding: 24px var(--x);
+  color: var(--muted);
+  text-align: center;
+}

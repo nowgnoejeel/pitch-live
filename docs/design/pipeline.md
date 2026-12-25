@@ -21,7 +21,7 @@
 
 ### 일정
 - 10초마다 `live_match` 전체를 읽고 바뀐 경기만 `match`와 `team`에 쓴다.
-- 라인업을 읽을 때 `player`와 `match_player`를 쓴다. 테이블은 [api.md](api.md#데이터-소유권)에 있다.
+- 라인업을 읽을 때 `player`와 `match_player`를 쓴다. 이름, 국적, 생년월일, 키는 킥오프가 가장 늦은 경기의 값이고, 국적·생년월일·키는 새 값이 비어 있으면 알던 값을 남긴다. 이 셋은 라인업 토픽에 넣지 않는다(경기 화면이 쓰지 않는다). 테이블은 [api.md](api.md#데이터-소유권)에 있다.
 - 필수 값이 빠진 행은 경고만 남기고 건너뛴다. HTTP 조회 제한 시간은 5초다.
 
 ### 라이브 경기
@@ -111,7 +111,7 @@ Kafka Streams 앱이다. 상태는 RocksDB와 changelog 토픽에 있어 재시�
 승부차기의 슛은 슈팅, 유효 슈팅, xG에서 뺀다. 승부차기 중의 카드와 종료 뒤의 카드는 센다.
 
 ### 선수의 경기 기록
-같은 입력을 별도 저장소 `player-stats-store`에 선수 단위로 누적하고, 끝나면 `match_player_stats`에 저장한다. 경기 중에는 내보내지 않는다. 출전했거나 카드를 받은 선수만 있다.
+같은 입력을 별도 저장소 `player-stats-store`에 선수 단위로 누적하고, 끝나면 `match_player_stats`와 `match_player_position`에 한 트랜잭션으로 저장한다. 경기 중에는 내보내지 않는다. 출전했거나 카드를 받은 선수만 있다. 승부차기와 종료 뒤에는 카드만 센다.
 
 | 항목 | 정의 |
 |---|---|
@@ -120,8 +120,25 @@ Kafka Streams 앱이다. 상태는 RocksDB와 changelog 토픽에 있어 재시�
 | 득점 | `goal_for`가 있는 `shot`. 페널티킥 득점은 포함하고 따로도 셈. 승부차기와 자책골은 제외 |
 | 도움 | `assist`가 참인 이벤트 |
 | 슈팅, 유효, xG, 경고, 퇴장 | 팀 통계와 같음 |
+| 패스, 드리블 | `pass`, `dribble`. 성공은 `outcome`이 `complete` |
+| 얻은 파울, 볼 뺏김, 걷어내기, 블록 | `foul-won`, `dispossessed`, `clearance`, `block` |
+| 태클 성공 / 가로채기 | `type`이 `tackle`인 `duel` / `interception` 중 `outcome`이 `won`, `success-in-play`, `success-out` |
+| 볼 회수 | `ball-recovery` 중 `recovery_failure`가 참이 아닌 것 |
+| 왼발 킥, 오른발 킥 | `pass`와 `shot` 중 `body_part`가 `left-foot`, `right-foot` |
+| 선방 | `goal-keeper` 중 `type`이 `shot-saved`, `shot-saved-to-post`, `shot-saved-off-target`, `penalty-saved`, `penalty-saved-to-post` |
+| 실점 | 뛰는 동안 팀이 내준 골(`goal_against`). 자책골 포함. 필드 선수에게도 저장 |
+| 무실점 경기 | 골키퍼로 선발해 60분 이상 뛰고 실점이 0 |
 
-시즌 기록은 저장하지 않고 api가 요청할 때 더한다.
+- 이벤트 하나는 선수마다 한 번만 반영한다(다시 온 이벤트를 거르기 위해서다). 도움인 패스처럼 여러 항목을 더할 때는 모아서 한 번에 더한다.
+- 항목을 더하려면 `PlayerStat`에 이름을, `PlayerEvents`에 정의를 넣고 같은 이름의 열을 만든다.
+- 시즌 기록은 저장하지 않고 api가 요청할 때 더한다.
+
+### 뛴 포지션
+경기와 선수마다 뛴 포지션 묶음을 `match_player_position`에 저장한다. 묶음은 `GK CB LB RB LWB RWB DM CM AM LM RM LW RW ST`이고, 원본 이름과의 대응은 `PositionGroup`에 있다. 모르는 이름은 경고를 남기고 세지 않는다.
+
+- 자리는 이벤트가 온 순서대로 정한다. `starting-xi`와 `tactical-shift`는 명단의 자리를 따르고, 교체로 들어온 선수는 나간 선수의 자리를 물려받는다. 뛰고 있지 않은 선수(퇴장, 벤치)가 전술 변경 명단에 있으면 무시한다.
+- 시간은 기간마다 이벤트의 `timestamp`로 재고 추가 시간도 넣는다. 휴식 시간과 승부차기는 넣지 않는다.
+- **1분 이상** 맡은 묶음만 저장한다. 교체와 전술 변경이 잇따르면 몇 초짜리 자리가 남기 때문이다. 모두 1분 미만이면 가장 오래 맡은 하나를 저장한다.
 
 ### 실패 처리
 - Redis나 PostgreSQL 저장이 실패하면 그 자리에서 1초마다 회복될 때까지 다시 시도한다(`StoreRetry`). 다음 이벤트로 넘어가지 않아 순서가 지켜진다. 그동안 실시간 통계도 멈춘다. 저장소와 무관한 오류는 다시 해도 같으므로 오류 로그를 남기고 그 저장만 건너뛴다.

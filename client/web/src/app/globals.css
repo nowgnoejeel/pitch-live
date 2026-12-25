@@ -12,7 +12,6 @@
   --away: #f2c200;
   --flash: rgba(62, 207, 142, 0.35);
   --radius: 12px;
-  --bottom-nav: 62px;
   color-scheme: dark;
 }
 
@@ -69,11 +68,12 @@ button {
 
 .topbarInner {
   max-width: 1040px;
+  height: 52px;
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: 0 16px;
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 28px;
 }
 
 .brand {
@@ -86,40 +86,25 @@ button {
   color: var(--accent);
 }
 
-.brandSub {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.container {
+main {
   flex: 1;
   width: 100%;
-  max-width: 1040px;
+  max-width: 800px;
   margin: 0 auto;
   padding: 16px;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 20px;
 }
 
-@media (max-width: 860px) {
-  .container {
-    display: block;
-  }
-
-  /* 화면 끝의 내용이 아래쪽 네비게이션에 가리지 않게 */
-  body {
-    padding-bottom: var(--bottom-nav);
-  }
+/* 선수 화면(app/players/layout.tsx) */
+main:has(> .wide) {
+  max-width: 1040px;
 }
 
 @media (max-width: 640px) {
-  .brand {
-    font-size: 16px;
-  }
-
-  .brandSub {
-    font-size: 11px;
+  .topbarInner {
+    flex-wrap: wrap;
+    gap: 0;
+    height: auto;
+    padding-top: 10px;
   }
 }
 

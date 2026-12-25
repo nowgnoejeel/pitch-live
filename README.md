@@ -5,7 +5,7 @@ Hudl StatsBomb Live API를 흉내 낸 자체 구현(2022 월드컵, 라리가·�
 중요 이벤트(골·카드·교체 등)는 **빠른 경로**로, 전체 이벤트는 **집계 경로**(Kafka Streams 통계)로 처리하고 웹 화면에 실시간으로 보여 줍니다.
 
 - 스택: Java 25 + Spring Boot 4, Kafka(집계는 Kafka Streams), Redis, PostgreSQL, SSE, Next.js
-- 화면: 날짜별 경기 목록(대회별 묶음), 대회(실시간 순위표·라운드별 일정), 팀(진행 중·다음·최근 경기, 선수단), 선수(시즌 기록·최근 5경기), 탭형 상세(타임라인·통계·라인업)
+- 화면: 날짜별 경기 목록(대회별 묶음), 리그(실시간 순위표·라운드별 일정), 팀(진행 중·다음·최근 경기, 선수단), 선수(순위·검색, 포지션·시즌 통계·경력), 탭형 상세(타임라인·통계·라인업)
 - 설계: [전체 구조](docs/design/overview.md), 결정과 이유: [docs/decisions.md](docs/decisions.md), 버전별 이력: [docs/history](docs/history/README.md)
 
 ## 구조
@@ -45,7 +45,7 @@ flowchart LR
 - **내부 장애 복구**: Redis·PostgreSQL·Kafka가 잠시 멈춰도 앱을 재시작하지 않고 이어 갑니다. 수집기는 수신과 발행을 다른 스레드로 나눠 Kafka가 멈춰도 구독을 유지하고, 돌아올 때까지 발행을 재시도합니다. 집계와 event-feed는 저장될 때까지 같은 이벤트를 붙들어 순서를 지킵니다. 20배속 4경기 재생 중 Redis 90초(데이터까지 비움), PostgreSQL 80초, Kafka 190초를 멈춘 실험에서 이벤트 9,952건의 누락·중복이 0이었고 점수와 통계가 정답과 같았습니다. 앱과 저장소가 함께 죽는 이중 장애는 다루지 않습니다.
 - **빠진 이벤트 복구**: Hudl 구독이 끊기거나 수집기가 재시작하면 마지막으로 받은 위치 뒤를 조회해 메웁니다. 메우는 동안 새 이벤트를 붙들어 순서를 지킵니다. 과거 시즌도 같은 조회와 같은 토픽으로 채워, 라이브와 과거 경기의 계산 코드가 하나입니다. 프리미어리그 10경기를 20배속으로 동시에 재생하면서 Hudl 연결을 모두 끊고 수집기를 60초 멈춘 실험에서 이벤트 24,248건의 누락이 0이었고, 점수·통계·선수 기록이 정답과 같았습니다.
 - **경기 중에도 바뀌는 순위표**: 끝난 경기는 PostgreSQL, 진행 중인 경기는 Redis의 점수로 계산합니다. 저장 순서(Redis → 발행 → DB)의 반대로 읽어, 종료 순간에도 경기가 빠지거나 두 번 세어지지 않습니다. 계산은 전용 스레드 하나가 하고 밀린 요청은 시즌마다 하나로 합쳐, 골 알림이 순위 계산을 기다리지 않습니다.
-- **정확성 검증**: 팀 통계와 선수 기록은 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 454경기 모두 일치합니다. 순위표도 경기 목록에서 따로 계산한 정답(`standings_oracle.py`)과 라리가 최종 순위까지 같고, 프리미어리그 1라운드 재생 중에 받은 표는 모두 그 시점의 점수로 다시 계산한 값과 같았습니다. 팀 명단과 선수 페이지의 합계는 원본 라인업에서 따로 더한 값(`pages_oracle.py`)과 라리가 20팀, 601명 모두 같습니다.
+- **정확성 검증**: 팀 통계와 선수 기록은 원본 Open Data JSON에서 같은 정의로 따로 계산한 정답값(`stats_oracle.py`)과 454경기 모두 일치합니다. 순위표도 경기 목록에서 따로 계산한 정답(`standings_oracle.py`)과 라리가 최종 순위까지 같고, 프리미어리그 1라운드 재생 중에 받은 표는 모두 그 시점의 점수로 다시 계산한 값과 같았습니다. 팀 명단과 선수 화면의 합계·포지션·경력·순위는 원본에서 따로 계산한 값(`pages_oracle.py`)과 라리가 20팀, 601명 모두 같습니다.
 
 ## 지연 (로컬 실측, 서버 지표 p95)
 
@@ -108,7 +108,7 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 |---|---|
 | **웹 화면** | https://localhost:8443 (HTTP/2, Caddy가 웹과 api를 한 주소로 묶음) |
 | 웹 화면 (인증서 경고 없음) | http://localhost:3000 — 한 브라우저에서 실시간 화면을 5개까지만 열 수 있음 |
-| api (REST·SSE) | http://localhost:8080 (`/matches?date=`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, `/teams/{id}`, `/players/{id}`, SSE는 경기 목록·상세·순위표의 `/stream`) |
+| api (REST·SSE) | http://localhost:8080 (`/matches?date=`, `/matches/{id}`, `/competitions`, `/competitions/{c}/seasons/{s}/matches`·`/standings`, `/teams/{id}`, `/players/{id}`, `/players/leaders`, `/players/search?q=`, SSE는 경기 목록·상세·순위표의 `/stream`) |
 | console-api | http://localhost:8081 (`POST /console/replays`) |
 | Hasura GraphQL | http://localhost:8090/v1/graphql |
 
@@ -163,12 +163,23 @@ docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
 docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-recreate --no-deps caddy
 ```
 
+### v0.5.x에서 올릴 때
+
+선수의 나이와 키, 경기 기록, 포지션이 늘어 변환과 라리가 기록을 다시 만들어야 합니다. 재생 중인 경기가 없을 때 하세요. 지금 데이터는 지워집니다.
+
+```bash
+(cd infra/hudl/event-converter && python3 convert.py)   # Reep(약 67MB)만 새로 받음
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+infra/docker/prepare-baseline.sh
+infra/docker/reset.sh
+```
+
 ## 데모
 
 처음 한 번 라리가 시즌을 채워 두면, 초기화할 때마다 라리가 2015/16 380경기가 끝난 기록으로, 프리미어리그 2015/16 380경기가 예정으로 놓입니다.
 
 ```bash
-infra/docker/prepare-baseline.sh   # 처음 한 번 (약 9분, 지금 데이터는 지워짐). 380경기가 정답과 모두 같을 때만 저장. 도는 동안 demo.sh·reset.sh 금지
+infra/docker/prepare-baseline.sh   # 처음 한 번 (약 8분, 지금 데이터는 지워짐). 380경기가 정답과 모두 같을 때만 저장. 도는 동안 demo.sh·reset.sh 금지
 infra/docker/reset.sh              # 저장한 기록을 복원하고 프리미어리그를 예정으로 등록
 ```
 
@@ -201,3 +212,5 @@ cd client/web && npm ci && npm run dev                                   # 웹 (
 
 **Data: StatsBomb.** 경기 데이터는 [StatsBomb Open Data](https://github.com/statsbomb/open-data)(2022 월드컵, 라리가 2015/16, 프리미어리그 2015/16)입니다.
 이용 약관상 출처 표기(화면·README에 "StatsBomb"와 로고)가 필요하고, 원본 데이터와 변환 파일은 이 저장소에 포함하지 않습니다. 직접 받아 변환해 쓰세요.
+
+선수의 생년월일과 키는 [Reep](https://github.com/withqwerty/reep) v0(CC0 1.0)에서 가져옵니다. 변환할 때 내려받으며 저장소에는 넣지 않습니다.

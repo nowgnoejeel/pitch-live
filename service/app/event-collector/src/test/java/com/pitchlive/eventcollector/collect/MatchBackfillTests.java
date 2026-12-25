@@ -284,6 +284,6 @@ class MatchBackfillTests {
         return new LiveMatchEvent(new UUID(matchId, index), matchId, 1, index,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
     }
 }

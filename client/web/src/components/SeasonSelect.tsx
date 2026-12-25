@@ -18,7 +18,7 @@ export function SeasonSelect({
   return (
     <select
       className="select"
-      aria-label="대회와 시즌"
+      aria-label="리그와 시즌"
       value={keyOf(selected)}
       onChange={(e) => {
         const season = seasons.find((s) => keyOf(s) === e.target.value);

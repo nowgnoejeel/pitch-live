@@ -7,6 +7,8 @@ import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from player_links import Person
+
 LIVE_NAMES = frozenset({
     "bad-behaviour", "ball-receipt", "ball-recovery", "block", "clearance", "dispossessed",
     "dribble", "dribble-past", "duel", "end-stoppage", "fifty-fifty", "foul-committed",
@@ -140,6 +142,9 @@ def _convert_event(e: dict, name: str, index: int, raw_match: dict) -> dict:
     if type_name == "Shot":
         row["xg"] = detail.get("statsbomb_xg")
 
+    if type_name == "Ball Recovery" and detail.get("recovery_failure"):
+        row["recovery_failure"] = True
+
     end = detail.get("end_location") or []
     for axis, value in zip(("end_x", "end_y", "end_z"), end):
         row[axis] = value
@@ -181,10 +186,12 @@ def convert_events(raw_events: list[dict], raw_match: dict) -> list[dict]:
     return rows
 
 
-def convert_lineups(raw_lineups: list[dict], match_id: int) -> list[dict]:
+def convert_lineups(raw_lineups: list[dict], match_id: int, people: dict[int, Person]) -> list[dict]:
+    """people는 연결된 선수의 생년월일과 키. 원본 라인업에는 없다."""
     rows = []
     for team in raw_lineups:
         for p in team["lineup"]:
+            person = people.get(p["player_id"])
             row = {
                 "match_id": match_id,
                 "team_id": team["team_id"],
@@ -194,6 +201,8 @@ def convert_lineups(raw_lineups: list[dict], match_id: int) -> list[dict]:
                 "player_nickname": p.get("player_nickname"),
                 "lineup_jersey": p.get("jersey_number"),
                 "player_nationality": _id_of(p.get("country")),
+                "player_date_of_birth": person.date_of_birth if person else None,
+                "player_height": person.height_cm if person else None,
             }
             rows.append({k: v for k, v in row.items() if v is not None})
     return rows
