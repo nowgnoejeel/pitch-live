@@ -153,6 +153,164 @@ class PlayerControllerTests extends ApiIntegrationTest {
         body.extractingPath("$.seasons[0].recent").isEqualTo(List.of());
     }
 
+    /** 월드컵(국가대표) 경기. */
+    private void worldCupMatch(int id, int day, int team, Integer jersey) {
+        season.match(43, 106, 1, id, "2022-11-%02dT16:00:00Z".formatted(day), team, 4);
+        season.result(id, 0, 0);
+        season.squad(id, team, 9, jersey);
+    }
+
+    @Test
+    void latestClubIsShownEvenWhenNationalTeamIsMoreRecent() {
+        laLigaMatch(101, 1, 1);
+        season.record(101, 1, 9, true, 90, 0, 0, 0);
+        laLigaMatch(102, 2, 2); // 명단에만 들었다
+        worldCupMatch(301, 20, 3, 10);
+        season.record(301, 3, 9, true, 90, 0, 0, 0);
+
+        var body = body();
+        body.extractingPath("$.info.team_id").isEqualTo(2);
+        body.extractingPath("$.info.team_name").isEqualTo("T2");
+        body.extractingPath("$.info.jersey").isEqualTo(9);
+    }
+
+    @Test
+    void nationalTeamIsShownWithoutClubMatch() {
+        worldCupMatch(301, 20, 1, 7);
+        worldCupMatch(302, 24, 1, null);
+
+        var body = body();
+        body.extractingPath("$.info.team_id").isEqualTo(1);
+        body.doesNotHavePath("$.info.jersey"); // 가장 최근 경기의 번호를 모른다
+    }
+
+    @Test
+    void personalInfo() {
+        laLigaMatch(101, 1, 1);
+        season.record(101, 1, 9, true, 90, 0, 0, 0);
+        season.stat(101, 9, "left_foot_kicks", 7);
+        season.stat(101, 9, "right_foot_kicks", 3);
+        season.details(9, 214, "1987-06-24", 169.5);
+
+        var body = body();
+        body.extractingPath("$.info.nationality").isEqualTo("스페인");
+        body.extractingPath("$.info.date_of_birth").isEqualTo("1987-06-24");
+        body.extractingPath("$.info.height_cm").isEqualTo(169.5);
+        body.extractingPath("$.info.preferred_foot").isEqualTo("LEFT");
+    }
+
+    @Test
+    void preferredFootAddsEveryMatch() {
+        laLigaMatch(101, 1, 1);
+        season.record(101, 1, 9, true, 90, 0, 0, 0);
+        season.stat(101, 9, "right_foot_kicks", 6);
+        worldCupMatch(301, 20, 2, 9);
+        season.record(301, 2, 9, true, 90, 0, 0, 0);
+        season.stat(301, 9, "right_foot_kicks", 6);
+
+        body().extractingPath("$.info.preferred_foot").isEqualTo("RIGHT");
+    }
+
+    @Test
+    void unknownInfoIsOmitted() {
+        laLigaMatch(101, 1, 1);
+
+        var body = body();
+        for (String field : List.of("nationality", "date_of_birth", "height_cm", "preferred_foot")) {
+            body.doesNotHavePath("$.info." + field);
+        }
+        season.details(9, 999999, null, null);
+        body().doesNotHavePath("$.info.nationality");
+    }
+
+    @Test
+    void positionsAreCountedOverAllSeasons() {
+        for (int day = 1; day <= 3; day++) {
+            laLigaMatch(100 + day, day, 1);
+            season.record(100 + day, 1, 9, true, 90, 0, 0, 0);
+        }
+        worldCupMatch(301, 20, 2, 9);
+        season.record(301, 2, 9, true, 90, 0, 0, 0);
+        season.position(101, 9, "LW");
+        season.position(101, 9, "AM"); // 한 경기의 두 포지션
+        season.position(102, 9, "RW");
+        season.position(103, 9, "LW");
+        season.position(301, 9, "RW");
+
+        var body = body();
+        body.extractingPath("$.positions[*].position").isEqualTo(List.of("RW", "LW", "AM")); // 같으면 최근에 뛴 것이 앞
+        body.extractingPath("$.positions[*].matches").isEqualTo(List.of(2, 2, 1));
+    }
+
+    @Test
+    void careerHasTeamsInLatestAppearanceOrder() {
+        laLigaMatch(101, 1, 1);
+        season.record(101, 1, 9, true, 90, 1, 2, 0);
+        laLigaMatch(102, 2, 2);
+        season.record(102, 2, 9, true, 90, 3, 0, 0);
+        season.match(2, 27, 1, 201, "2015-09-03T18:00:00Z", 1, 3); // 같은 팀의 다른 대회
+        season.squad(201, 1, 9, 9);
+        season.record(201, 1, 9, false, 10, 0, 1, 0);
+        worldCupMatch(301, 20, 3, 10);
+        season.record(301, 3, 9, true, 90, 4, 0, 0);
+
+        var body = body();
+        body.extractingPath("$.career[*].team_id").isEqualTo(List.of(3, 1, 2));
+        body.extractingPath("$.career[*].team_type").isEqualTo(List.of("NATIONAL", "CLUB", "CLUB"));
+        body.extractingPath("$.career[1].team_name").isEqualTo("T1");
+        body.extractingPath("$.career[1].seasons[*].season.competition_id").isEqualTo(List.of(2, 11));
+        body.extractingPath("$.career[1].seasons[*].appearances").isEqualTo(List.of(1, 1));
+        body.extractingPath("$.career[1].seasons[*].goals").isEqualTo(List.of(0, 1));
+        body.extractingPath("$.career[1].seasons[*].assists").isEqualTo(List.of(1, 2));
+        body.extractingPath("$.career[2].seasons[*].goals").isEqualTo(List.of(3));
+    }
+
+    @Test
+    void careerHasOnlyTeamsPlayedFor() {
+        laLigaMatch(101, 1, 1);
+        season.record(101, 1, 9, true, 90, 0, 0, 0);
+        laLigaMatch(102, 2, 2);
+        season.bookedOnBench(102, 2, 9);
+
+        body().extractingPath("$.career[*].team_id").isEqualTo(List.of(1));
+    }
+
+    @Test
+    void neverAppearedPlayerHasInfoOnly() {
+        laLigaMatch(101, 1, 1);
+
+        var body = body();
+        body.extractingPath("$.info.team_id").isEqualTo(1);
+        body.extractingPath("$.positions").isEqualTo(List.of());
+        body.extractingPath("$.career").isEqualTo(List.of());
+    }
+
+    /** 항목마다 다른 값을 넣어 뒤바뀐 항목이 없는지 본다. */
+    @Test
+    void totalHasEveryStat() {
+        List<String> stats = List.of("minutes", "goals", "assists", "shots", "shots_on_target", "yellow_cards",
+                "red_cards", "passes", "passes_completed", "dribbles", "dribbles_completed", "fouls_won",
+                "dispossessed", "tackles_won", "interceptions", "clearances", "blocks", "recoveries", "saves",
+                "goals_conceded");
+        for (int day = 1; day <= 2; day++) {
+            int id = 100 + day;
+            laLigaMatch(id, day, 1);
+            season.record(id, 1, 9, true, 90, 0, 0, 0);
+            for (int i = 0; i < stats.size(); i++) {
+                season.stat(id, 9, stats.get(i), day * (i + 1));
+            }
+        }
+        season.cleanSheet(102, 9);
+
+        var body = body();
+        for (int i = 0; i < stats.size(); i++) {
+            body.extractingPath("$.seasons[0].total." + stats.get(i)).isEqualTo(3 * (i + 1));
+            body.extractingPath("$.seasons[0].recent[1].record." + stats.get(i)).isEqualTo(i + 1);
+        }
+        body.extractingPath("$.seasons[0].total.clean_sheets").isEqualTo(1);
+        body.extractingPath("$.seasons[0].recent[*].record.clean_sheets").isEqualTo(List.of(1, 0));
+    }
+
     @Test
     void returnsConnectionToPool(@Autowired HikariDataSource dataSource) {
         laLigaMatch(101, 1, 1);

@@ -29,7 +29,7 @@ public class SeasonFixture {
         jdbc.sql("delete from match_result_team").update();
         jdbc.sql("delete from match_result").update();
         jdbc.sql("delete from match_stats").update();
-        for (String table : List.of("match_player_stats", "match_player", "player", "team", "match")) {
+        for (String table : List.of("match_player_position", "match_player_stats", "match_player", "player", "team", "match")) {
             jdbc.sql("delete from " + table).update();
         }
     }
@@ -42,21 +42,44 @@ public class SeasonFixture {
         jdbc.sql("insert into player values (?, ?, ?, now(), 1)").params(id, name, nickname).update();
     }
 
+    public void details(int playerId, Integer nationalityId, String dateOfBirth, Double heightCm) {
+        jdbc.sql("update player set nationality_id = ?, date_of_birth = ?::date, height_cm = ? where player_id = ?")
+                .params(nationalityId, dateOfBirth, heightCm, playerId).update();
+    }
+
     /** 경기 명단에 든 선수. */
     public void squad(int matchId, int teamId, int playerId, Integer jersey) {
         jdbc.sql("insert into match_player (match_id, player_id, team_id, jersey) values (?, ?, ?, ?)")
                 .params(matchId, playerId, teamId, jersey).update();
     }
 
-    /** 출전한 선수의 경기 기록. */
+    /** 출전한 선수의 경기 기록. 여기 없는 항목은 0이고 {@link #stat}으로 바꾼다. */
     public void record(int matchId, int teamId, int playerId, boolean starter, int minutes, int goals, int assists,
             double xg) {
         jdbc.sql("""
                 insert into match_player_stats (match_id, player_id, team_id, starter, appeared, minutes, goals,
-                    penalty_goals, assists, shots, shots_on_target, xg, yellow_cards, red_cards)
-                values (?, ?, ?, ?, true, ?, ?, 0, ?, 0, 0, ?, 0, 0)
+                    penalty_goals, assists, shots, shots_on_target, xg, yellow_cards, red_cards,
+                    passes, passes_completed, dribbles, dribbles_completed, fouls_won, dispossessed, tackles_won,
+                    interceptions, clearances, blocks, recoveries, left_foot_kicks, right_foot_kicks, saves,
+                    goals_conceded, clean_sheet)
+                values (?, ?, ?, ?, true, ?, ?, 0, ?, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false)
                 """)
                 .params(matchId, playerId, teamId, starter, minutes, goals, assists, xg).update();
+    }
+
+    public void stat(int matchId, int playerId, String column, int value) {
+        jdbc.sql("update match_player_stats set " + column + " = ? where match_id = ? and player_id = ?")
+                .params(value, matchId, playerId).update();
+    }
+
+    public void cleanSheet(int matchId, int playerId) {
+        jdbc.sql("update match_player_stats set clean_sheet = true where match_id = ? and player_id = ?")
+                .params(matchId, playerId).update();
+    }
+
+    /** 경기에서 뛴 포지션 묶음. */
+    public void position(int matchId, int playerId, String code) {
+        jdbc.sql("insert into match_player_position values (?, ?, ?)").params(matchId, playerId, code).update();
     }
 
     public void match(int competitionId, int seasonId, int week, int id, String kickoff, int home, int away) {
