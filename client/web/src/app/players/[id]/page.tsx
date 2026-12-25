@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { ResultBadge } from "@/components/ResultBadge";
 import { SeasonSelect } from "@/components/SeasonSelect";
-import { useSelectCompetition } from "@/hooks/useSelectedCompetition";
 import { fetchPlayer } from "@/lib/api";
 import { shortDateKst } from "@/lib/format";
 import { LatestLoader } from "@/lib/latestLoader";
@@ -77,7 +76,6 @@ function Player({ id }: { id: number }) {
   const wanted = parseSeason(useSearchParams());
   const { data, failed } = usePlayer(id);
   const selected = data ? selectSeason(data, wanted) : undefined;
-  useSelectCompetition(selected?.season.competition_id);
 
   if (data === null) return <NotFound />;
   if (!data || !selected) {
