@@ -18,6 +18,12 @@ YELLOW = {"Yellow Card"}
 RED = {"Second Yellow", "Red Card"}
 CARD_DETAIL = {"Foul Committed": "foul_committed", "Bad Behaviour": "bad_behaviour"}
 # 기간별 출전 시간의 시작과 끝(분). 추가 시간은 세지 않는다
+CLEAN_SHEET_MINUTES = 60
+FOOT_KICKS = {"Left Foot": "left_foot_kicks", "Right Foot": "right_foot_kicks"}
+BALL_WON = {"Won", "Success In Play", "Success Out"}
+SAVES = {"Shot Saved", "Shot Saved to Post", "Shot Saved Off Target", "Penalty Saved", "Penalty Saved to Post"}
+# 유형만으로 하나씩 세는 이벤트
+PLAIN_COUNTS = {"Foul Won": "fouls_won", "Dispossessed": "dispossessed", "Clearance": "clearances", "Block": "blocks"}
 PERIOD_MINUTES = {1: (0, 45), 2: (45, 90), 3: (90, 105), 4: (105, 120), 5: (120, 120)}
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "event"
 
@@ -76,15 +82,64 @@ def _clock(event):
     return min(max(event["minute"], low), high)
 
 
+def _final_whistle(events):
+    """마지막 기간의 첫 번째 Half End. 이 뒤에는 카드만 센다."""
+    last = events[-1]["period"]
+    return next((i for i, e in enumerate(events) if e["period"] == last and e["type"]["name"] == "Half End"), len(events))
+
+
+def _count_play(r, e):
+    """승부차기가 아닌 이벤트 하나를 그 선수의 기록에 더한다."""
+    kind = e["type"]["name"]
+    if kind == "Pass":
+        p = e.get("pass") or {}
+        r["passes"] += 1
+        r["passes_completed"] += "outcome" not in p
+        r["assists"] += bool(p.get("goal_assist"))
+        _count_kick(r, p)
+    elif kind == "Shot":
+        s = e.get("shot") or {}
+        outcome = _name(s.get("outcome"))
+        r["shots"] += 1
+        r["shots_on_target"] += outcome in ON_TARGET
+        r["xg"] += s.get("statsbomb_xg") or 0.0
+        r["goals"] += outcome == "Goal"
+        r["penalty_goals"] += outcome == "Goal" and _name(s.get("type")) == "Penalty"
+        _count_kick(r, s)
+    elif kind == "Dribble":
+        r["dribbles"] += 1
+        r["dribbles_completed"] += _name((e.get("dribble") or {}).get("outcome")) == "Complete"
+    elif kind == "Duel":
+        d = e.get("duel") or {}
+        r["tackles_won"] += _name(d.get("type")) == "Tackle" and _name(d.get("outcome")) in BALL_WON
+    elif kind == "Interception":
+        r["interceptions"] += _name((e.get("interception") or {}).get("outcome")) in BALL_WON
+    elif kind == "Ball Recovery":
+        r["recoveries"] += not (e.get("ball_recovery") or {}).get("recovery_failure")
+    elif kind == "Goal Keeper":
+        r["saves"] += _name((e.get("goalkeeper") or {}).get("type")) in SAVES
+    elif kind in PLAIN_COUNTS:
+        r[PLAIN_COUNTS[kind]] += 1
+
+
+def _count_kick(r, detail):
+    foot = FOOT_KICKS.get(_name(detail.get("body_part")))
+    if foot:
+        r[foot] += 1
+
+
 def compute_players(raw_events):
     """출전했거나 카드를 받은 선수의 기록. 교체 없이 다쳐서 빠진 시간은 빼지 않는다."""
-    rows, on_since = {}, {}
+    rows, on_since, keepers = {}, {}, set()
 
     def row(player_id, event):
         return rows.setdefault(player_id, {
             "player_id": player_id, "team_id": event["team"]["id"], "starter": False, "appeared": False,
             "minutes": 0, "goals": 0, "penalty_goals": 0, "assists": 0, "shots": 0, "shots_on_target": 0,
-            "xg": 0.0, "yellow_cards": 0, "red_cards": 0})
+            "xg": 0.0, "yellow_cards": 0, "red_cards": 0,
+            "passes": 0, "passes_completed": 0, "dribbles": 0, "dribbles_completed": 0, "fouls_won": 0,
+            "dispossessed": 0, "tackles_won": 0, "interceptions": 0, "clearances": 0, "blocks": 0, "recoveries": 0,
+            "left_foot_kicks": 0, "right_foot_kicks": 0, "saves": 0, "goals_conceded": 0})
 
     def enter(player_id, event, clock):
         row(player_id, event)["appeared"] = True
@@ -95,26 +150,21 @@ def compute_players(raw_events):
             rows[player_id]["minutes"] += clock - on_since.pop(player_id)
 
     events = sorted(raw_events, key=lambda e: (e["period"], e["index"]))
-    for e in events:
+    whistle = _final_whistle(events)
+    for position, e in enumerate(events):
         kind = e["type"]["name"]
         player_id = (e.get("player") or {}).get("id")
+        if position > whistle and kind not in CARD_DETAIL:
+            continue
         if kind == "Starting XI":
             for p in e["tactics"]["lineup"]:
                 enter(p["player"]["id"], e, 0)
                 rows[p["player"]["id"]]["starter"] = True
+                if _name(p["position"]) == "Goalkeeper":
+                    keepers.add(p["player"]["id"])
         elif kind == "Substitution":
             leave(player_id, _clock(e))
             enter(e["substitution"]["replacement"]["id"], e, _clock(e))
-        elif kind == "Pass" and (e.get("pass") or {}).get("goal_assist"):
-            row(player_id, e)["assists"] += 1
-        elif kind == "Shot" and e["period"] != SHOOTOUT_PERIOD:
-            s, r = e.get("shot") or {}, row(player_id, e)
-            goal = _name(s.get("outcome")) == "Goal"
-            r["shots"] += 1
-            r["shots_on_target"] += _name(s.get("outcome")) in ON_TARGET
-            r["xg"] += s.get("statsbomb_xg") or 0.0
-            r["goals"] += goal
-            r["penalty_goals"] += goal and _name(s.get("type")) == "Penalty"
         elif kind in CARD_DETAIL and player_id is not None:
             card = _name((e.get(CARD_DETAIL[kind]) or {}).get("card"))
             if card in YELLOW:
@@ -122,9 +172,18 @@ def compute_players(raw_events):
             elif card in RED:
                 row(player_id, e)["red_cards"] += 1
                 leave(player_id, _clock(e))
+        elif e["period"] != SHOOTOUT_PERIOD:
+            if player_id in rows:
+                _count_play(rows[player_id], e)
+            if kind == "Own Goal For" or (kind == "Shot" and _name(e["shot"].get("outcome")) == "Goal"):
+                for conceding in on_since:
+                    rows[conceding]["goals_conceded"] += rows[conceding]["team_id"] != e["team"]["id"]
     end = PERIOD_MINUTES[events[-1]["period"]][1]
     for player_id in list(on_since):
         leave(player_id, end)
+    for player_id, r in rows.items():
+        r["clean_sheet"] = (player_id in keepers and r["minutes"] >= CLEAN_SHEET_MINUTES
+                            and r["goals_conceded"] == 0)
     return [rows[player_id] for player_id in sorted(rows)]
 
 

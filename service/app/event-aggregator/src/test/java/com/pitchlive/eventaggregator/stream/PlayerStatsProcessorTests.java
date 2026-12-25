@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
 import com.pitchlive.common.kafka.Topics;
+import com.pitchlive.eventaggregator.players.PlayerStat;
 import com.pitchlive.eventaggregator.players.PlayerTally;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -104,7 +105,7 @@ class PlayerStatsProcessorTests {
 
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).players()).singleElement().satisfies(p -> {
-            assertThat(p.yellowCards()).isEqualTo(1);
+            assertThat(p.count(PlayerStat.YELLOW_CARDS)).isEqualTo(1);
             assertThat(p.minutes()).isEqualTo(90);
         });
         // 카드를 저장하기 전에 멈췄다 다시 와도 한 번만 센다

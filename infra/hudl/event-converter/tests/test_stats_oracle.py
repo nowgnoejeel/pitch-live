@@ -72,8 +72,9 @@ def at(period, minute, name, player=None, team=HOME, key=None, **detail):
     return event
 
 
-def starting(*players):
-    return at(1, 0, "Starting XI", key="tactics", lineup=[{"player": {"id": p}} for p in players])
+def starting(*players, team=HOME, position="Goalkeeper"):
+    return at(1, 0, "Starting XI", team=team, key="tactics",
+              lineup=[{"player": {"id": p}, "position": named(position)} for p in players])
 
 
 def sub(period, minute, off, on):
@@ -125,6 +126,76 @@ class PlayerOracleTest(unittest.TestCase):
         self.assertEqual((one["starter"], one["appeared"], one["team_id"]), (True, True, HOME))
         self.assertEqual((bench["starter"], bench["appeared"], bench["minutes"], bench["yellow_cards"]),
                          (False, False, 0, 1))
+
+    def stats(self, *events, player=1):
+        """0이 아닌 새 기록만. 선발과 종료를 앞뒤에 붙인다."""
+        known = {"player_id", "team_id", "starter", "appeared", "minutes", "goals_conceded", "clean_sheet"}
+        row = players(starting(1, 2), *events, at(2, 90, "Half End"))[player]
+        return {key: value for key, value in row.items() if value and key not in known}
+
+    def test_pass_that_assists_counts_every_part(self):
+        self.assertEqual(self.stats(at(1, 3, "Pass", 1, key="pass", goal_assist=True, body_part=named("Left Foot"))),
+                         {"passes": 1, "passes_completed": 1, "assists": 1, "left_foot_kicks": 1})
+        self.assertEqual(self.stats(at(1, 3, "Pass", 1, key="pass", outcome=named("Unknown"), body_part=named("Head"))),
+                         {"passes": 1})
+
+    def test_actions(self):
+        won = [at(1, 3, "Duel", 1, key="duel", type=named("Tackle"), outcome=named(o))
+               for o in ("Won", "Success In Play", "Success Out", "Lost In Play", "Lost Out")]
+        cut = [at(1, 3, "Interception", 1, key="interception", outcome=named(o))
+               for o in ("Won", "Success In Play", "Success Out", "Lost In Play", "Lost Out")]
+        cases = [
+            (won + [at(1, 3, "Duel", 1, key="duel", type=named("Aerial Lost"))], {"tackles_won": 3}),
+            (cut, {"interceptions": 3}),
+            ([at(1, 3, "Dribble", 1, key="dribble", outcome=named(o)) for o in ("Complete", "Incomplete")],
+             {"dribbles": 2, "dribbles_completed": 1}),
+            ([at(1, 3, "Foul Won", 1), at(1, 3, "Dispossessed", 1), at(1, 3, "Block", 1)],
+             {"fouls_won": 1, "dispossessed": 1, "blocks": 1}),
+            ([at(1, 3, "Clearance", 1, key="clearance", body_part=named("Left Foot"))], {"clearances": 1}),
+            ([at(1, 3, "Ball Recovery", 1), at(1, 3, "Ball Recovery", 1, key="ball_recovery", recovery_failure=True)],
+             {"recoveries": 1}),
+            ([at(1, 3, "Goal Keeper", 1, key="goalkeeper", type=named(t), body_part=named("Right Foot")) for t in
+              ("Shot Saved", "Shot Saved to Post", "Shot Saved Off Target", "Penalty Saved", "Penalty Saved to Post",
+               "Goal Conceded", "Shot Faced", "Save", "Collected")], {"saves": 5}),
+        ]
+        for events, expected in cases:
+            with self.subTest(expected):
+                self.assertEqual(self.stats(*events), expected)
+
+    def test_shot_with_foot(self):
+        self.assertEqual(self.stats(at(1, 3, "Shot", 1, key="shot", outcome=named("Off T"), statsbomb_xg=0.5,
+                                       body_part=named("Right Foot"))),
+                         {"shots": 1, "xg": 0.5, "right_foot_kicks": 1})
+
+    def test_shootout_and_events_after_the_end_are_ignored_except_cards(self):
+        shootout = [at(5, 121, "Pass", 1, key="pass"), at(5, 121, "Goal Keeper", 1, key="goalkeeper", type=named("Penalty Saved"))]
+        self.assertEqual(self.stats(*shootout), {})
+        result = players(starting(1), at(2, 90, "Half End"), at(2, 90, "Half End", team=AWAY),
+                         at(2, 91, "Ball Recovery", 1), card(2, 91, 1, "Yellow Card"))
+        self.assertEqual((result[1]["recoveries"], result[1]["yellow_cards"]), (0, 1))
+
+    def test_goals_conceded_while_playing(self):
+        result = players(
+            starting(1, 2), starting(11, 12, 13, team=AWAY),
+            {**sub(1, 10, 12, 14), "team": {"id": AWAY}}, shot(1, 1),
+            {**sub(1, 30, 13, 15), "team": {"id": AWAY}}, at(1, 40, "Own Goal For"),
+            at(1, 40, "Own Goal Against", 11, team=AWAY), shot(5, 1), at(5, 121, "Half End"))
+        self.assertEqual({p: row["goals_conceded"] for p, row in result.items()},
+                         {1: 0, 2: 0, 11: 2, 12: 0, 13: 1, 14: 2, 15: 1})
+
+    def test_clean_sheet(self):
+        end = at(2, 90, "Half End")
+        conceded = {**shot(2, 11), "team": {"id": AWAY}}
+        cases = {
+            "60분에 교체": ((starting(1), sub(2, 60, 1, 2), end), 1, True),
+            "59분에 교체": ((starting(1), sub(2, 59, 1, 2), end), 1, False),
+            "실점": ((starting(1), conceded, end), 1, False),
+            "교체로 들어온 골키퍼": ((starting(1), sub(1, 10, 1, 2), end), 2, False),
+            "필드 선수로 선발": ((starting(1, position="Left Wing"), end), 1, False),
+        }
+        for name, (events, player, expected) in cases.items():
+            with self.subTest(name):
+                self.assertIs(players(*events)[player]["clean_sheet"], expected)
 
     def test_writes_only_matches_with_raw_events(self):
         out = Path(tempfile.mkdtemp())

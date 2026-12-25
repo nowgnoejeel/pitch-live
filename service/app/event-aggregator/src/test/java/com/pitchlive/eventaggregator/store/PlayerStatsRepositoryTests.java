@@ -3,10 +3,13 @@ package com.pitchlive.eventaggregator.store;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.pitchlive.eventaggregator.players.PlayerStat;
 import com.pitchlive.eventaggregator.players.PlayerTally;
 import com.pitchlive.eventaggregator.stream.StoreRetry;
 import com.pitchlive.eventaggregator.support.AggregatorIntegrationTest;
 import java.time.Duration;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,7 +27,7 @@ class PlayerStatsRepositoryTests extends AggregatorIntegrationTest {
     JdbcClient jdbc;
 
     private static PlayerTally tally(int playerId, int goals) {
-        return new PlayerTally(playerId, 10, true, true, 78, goals, 1, 2, 5, 3, 0.75, 1, 0, null, 2, 50);
+        return new PlayerTally(playerId, 10, true, true, true, 78, 0.75, Map.of(PlayerStat.GOALS, goals), null, 2, 50);
     }
 
     private List<Integer> players(int matchId) {
@@ -34,15 +37,19 @@ class PlayerStatsRepositoryTests extends AggregatorIntegrationTest {
 
     @Test
     void savesEveryColumn() {
-        repo.save(201, List.of(tally(7, 2)));
+        Map<PlayerStat, Integer> counts = new EnumMap<>(PlayerStat.class);
+        for (PlayerStat stat : PlayerStat.values()) {
+            counts.put(stat, 100 + stat.ordinal());
+        }
+        counts.remove(PlayerStat.GOALS_CONCEDED);
+        repo.save(201, List.of(new PlayerTally(7, 10, true, true, true, 78, 0.75, counts, null, 2, 50)));
 
-        Map<String, Object> row = jdbc.sql("SELECT * FROM match_player_stats WHERE match_id = 201").query().singleRow();
-        assertThat(row).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(Map.entry("match_id", 201),
-                Map.entry("player_id", 7), Map.entry("team_id", 10), Map.entry("starter", true),
-                Map.entry("appeared", true), Map.entry("minutes", 78), Map.entry("goals", 2),
-                Map.entry("penalty_goals", 1), Map.entry("assists", 2), Map.entry("shots", 5),
-                Map.entry("shots_on_target", 3), Map.entry("xg", 0.75), Map.entry("yellow_cards", 1),
-                Map.entry("red_cards", 0)));
+        Map<String, Object> expected = new HashMap<>(Map.of("match_id", 201, "player_id", 7, "team_id", 10,
+                "starter", true, "appeared", true, "minutes", 78, "xg", 0.75, "clean_sheet", true,
+                "goals_conceded", 0));
+        counts.forEach((stat, count) -> expected.put(stat.column(), count));
+        assertThat(jdbc.sql("SELECT * FROM match_player_stats WHERE match_id = 201").query().singleRow())
+                .containsExactlyInAnyOrderEntriesOf(expected);
     }
 
     /** 저장은 됐지만 응답을 받지 못해 다시 저장하는 경우. */

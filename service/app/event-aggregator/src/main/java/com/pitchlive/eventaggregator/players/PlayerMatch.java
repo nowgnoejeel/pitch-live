@@ -8,7 +8,9 @@ import com.pitchlive.eventaggregator.stats.TeamTally;
 import com.pitchlive.eventaggregator.stream.JsonSerde;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.state.KeyValueIterator;
@@ -91,26 +93,39 @@ public final class PlayerMatch {
         switch (e.name()) {
             case "starting-xi" -> {
                 for (LineupSlot slot : e.lineup()) {
-                    update(e, slot.playerId(), p -> p.enter(0, true));
+                    update(e, slot.playerId(), p -> p.start("goalkeeper".equals(slot.position())));
                 }
             }
             case "substitution" -> {
                 update(e, e.playerId(), p -> p.leave(clock));
                 if (e.replacementId() != null) {
-                    update(e, e.replacementId(), p -> p.enter(clock, false));
+                    update(e, e.replacementId(), p -> p.enter(clock));
                 }
             }
-            case "shot" -> update(e, e.playerId(), p -> p.shot(e));
-            case "half-end" -> players(e.matchId()).stream().filter(p -> p.onSince() != null)
+            case "half-end" -> onPitch(e.matchId())
                     .forEach(p -> update(e, p.playerId(), on -> on.leave(MatchClock.end(e.period()))));
-            default -> {
-                if (isCard(e)) {
-                    update(e, e.playerId(), p -> "yellow-card".equals(e.card()) ? p.yellowCard() : p.sentOff(clock));
-                } else {
-                    update(e, e.playerId(), PlayerTally::assist);
-                }
-            }
+            default -> countStats(e, clock);
         }
+    }
+
+    /** 한 이벤트는 선수마다 한 번만 반영하므로, 한 선수에게 더할 기록은 모아서 한 번에 더한다. */
+    private void countStats(LiveMatchEvent e, int clock) {
+        Set<PlayerStat> stats = PlayerEvents.of(e);
+        if (e.playerId() != null && !stats.isEmpty()) {
+            double xg = stats.contains(PlayerStat.SHOTS) && e.xg() != null ? e.xg() : 0.0;
+            update(e, e.playerId(), p -> {
+                PlayerTally added = p.add(stats, xg);
+                return stats.contains(PlayerStat.RED_CARDS) ? added.leave(clock) : added;
+            });
+        }
+        if (isGoal(e)) {
+            onPitch(e.matchId()).filter(p -> p.teamId() == e.goalAgainst())
+                    .forEach(p -> update(e, p.playerId(), on -> on.add(Set.of(PlayerStat.GOALS_CONCEDED), 0.0)));
+        }
+    }
+
+    private Stream<PlayerTally> onPitch(int matchId) {
+        return players(matchId).stream().filter(p -> p.onSince() != null);
     }
 
     private void update(LiveMatchEvent e, int playerId, UnaryOperator<PlayerTally> change) {
@@ -141,10 +156,12 @@ public final class PlayerMatch {
         if ("starting-xi".equals(e.name())) {
             return e.lineup() != null;
         }
-        return e.playerId() != null && ("substitution".equals(e.name())
-                || ("shot".equals(e.name()) && e.period() != TeamTally.SHOOTOUT_PERIOD)
-                || Boolean.TRUE.equals(e.assist())
-                || isCard(e));
+        return isGoal(e) || e.playerId() != null && ("substitution".equals(e.name()) || !PlayerEvents.of(e).isEmpty());
+    }
+
+    /** 승부차기가 아닌 골. 자책골은 own-goal-for에 실린다. */
+    private static boolean isGoal(LiveMatchEvent e) {
+        return e.goalAgainst() != null && e.period() != TeamTally.SHOOTOUT_PERIOD;
     }
 
     /** 다음 기간이 없는 half-end가 경기 종료다. */
@@ -152,10 +169,8 @@ public final class PlayerMatch {
         return "half-end".equals(e.name()) && e.nextPeriod() == null;
     }
 
-    /** 팀 통계(TeamTally)와 같은 카드만 센다. */
     private static boolean isCard(LiveMatchEvent e) {
-        return ("foul-committed".equals(e.name()) || "bad-behaviour".equals(e.name()))
-                && ("yellow-card".equals(e.card()) || "second-yellow".equals(e.card())
-                || "red-card".equals(e.card()));
+        Set<PlayerStat> stats = PlayerEvents.of(e);
+        return stats.contains(PlayerStat.YELLOW_CARDS) || stats.contains(PlayerStat.RED_CARDS);
     }
 }

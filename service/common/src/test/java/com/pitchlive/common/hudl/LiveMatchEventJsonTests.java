@@ -18,7 +18,7 @@ class LiveMatchEventJsonTests {
     private static LiveMatchEvent event(int period, int index) {
         return new LiveMatchEvent(UUID.randomUUID(), 1, period, index, null, null, null, null, "pass", null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     @Test
@@ -57,9 +57,10 @@ class LiveMatchEventJsonTests {
         LiveMatchEvent e = new LiveMatchEvent(UUID.fromString("7d3e5b2a-1c4f-4e8a-9b6d-2f0a1c3e5d70"), 1, 2, 5, 47, 3,
                 LocalTime.parse("00:02:03.456"), 3, "half-end", "t", "o", 10, 20, 30, 31, 32, "yellow-card", "head",
                 "volley", "left-back", 10, 20, 0.25, 1.0, 2.0, 3.0, 4.0, 0.5, "442",
-                List.of(new LineupSlot("goalkeeper", 30)), true, OffsetDateTime.parse("2026-12-17T10:00:00.123456Z"));
+                List.of(new LineupSlot("goalkeeper", 30)), true, true,
+                OffsetDateTime.parse("2026-12-17T10:00:00.123456Z"));
         String json = JSON.writeValueAsString(e);
-        assertThat(json).contains("\"next_period\":3", "\"assist\":true");
+        assertThat(json).contains("\"next_period\":3", "\"assist\":true", "\"recovery_failure\":true");
         assertThat(JSON.readValue(json, LiveMatchEvent.class)).isEqualTo(e);
     }
 

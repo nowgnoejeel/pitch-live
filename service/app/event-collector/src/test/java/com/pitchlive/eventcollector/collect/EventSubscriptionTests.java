@@ -207,6 +207,6 @@ class EventSubscriptionTests {
         return new LiveMatchEvent(new UUID(0, index), 1, 1, index,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
     }
 }

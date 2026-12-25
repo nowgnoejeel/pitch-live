@@ -1,5 +1,6 @@
 package com.pitchlive.eventaggregator.players;
 
+import static com.pitchlive.eventaggregator.players.PlayerStat.*;
 import static com.pitchlive.eventaggregator.support.Events.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -109,7 +110,7 @@ class PlayerMatchTests {
     void unknownCardIsIgnored() {
         apply(starting(1), card(1, 2, 30, 1, "blue-card"), end(2, 94));
 
-        assertThat(player(1)).extracting(PlayerTally::yellowCards, PlayerTally::redCards, PlayerTally::minutes)
+        assertThat(player(1)).extracting(p -> p.count(YELLOW_CARDS), p -> p.count(RED_CARDS), PlayerTally::minutes)
                 .containsExactly(0, 0, 90);
     }
 
@@ -123,11 +124,11 @@ class PlayerMatchTests {
                 at(1, 6, "own-goal-for").player(2).goal(10, 20).minute(23).build(),
                 at(5, 1, "shot").player(2).outcome("goal").type("penalty").xg(0.76).minute(120).build());
 
-        assertThat(player(1)).extracting(PlayerTally::goals, PlayerTally::penaltyGoals, PlayerTally::shots,
-                PlayerTally::shotsOnTarget, PlayerTally::xg, PlayerTally::assists)
+        assertThat(player(1)).extracting(p -> p.count(GOALS), p -> p.count(PENALTY_GOALS), p -> p.count(SHOTS),
+                p -> p.count(SHOTS_ON_TARGET), PlayerTally::xg, p -> p.count(ASSISTS))
                 .containsExactly(2, 1, 3, 2, 0.875, 0);
-        assertThat(player(2)).extracting(PlayerTally::goals, PlayerTally::penaltyGoals, PlayerTally::shots,
-                PlayerTally::shotsOnTarget, PlayerTally::xg, PlayerTally::assists)
+        assertThat(player(2)).extracting(p -> p.count(GOALS), p -> p.count(PENALTY_GOALS), p -> p.count(SHOTS),
+                p -> p.count(SHOTS_ON_TARGET), PlayerTally::xg, p -> p.count(ASSISTS))
                 .containsExactly(0, 0, 0, 0, 0.0, 1);
     }
 
@@ -135,15 +136,15 @@ class PlayerMatchTests {
     void benchCardIsRecordedWithoutAppearance() {
         apply(starting(1), card(1, 2, 30, 9, "yellow-card"), end(2, 94));
 
-        assertThat(player(9)).extracting(PlayerTally::appeared, PlayerTally::minutes, PlayerTally::yellowCards,
-                PlayerTally::redCards).containsExactly(false, 0, 1, 0);
+        assertThat(player(9)).extracting(PlayerTally::appeared, PlayerTally::minutes, p -> p.count(YELLOW_CARDS),
+                p -> p.count(RED_CARDS)).containsExactly(false, 0, 1, 0);
     }
 
     @Test
     void foulWithCardIsCounted() {
         apply(starting(1), at(1, 2, "foul-committed").player(1).card("second-yellow").minute(30).build());
 
-        assertThat(player(1)).extracting(PlayerTally::yellowCards, PlayerTally::redCards).containsExactly(0, 1);
+        assertThat(player(1)).extracting(p -> p.count(YELLOW_CARDS), p -> p.count(RED_CARDS)).containsExactly(0, 1);
     }
 
     @Test
@@ -153,11 +154,68 @@ class PlayerMatchTests {
         KeyValueStore<String, PlayerMatch.Entry> watched = mock(KeyValueStore.class, delegatesTo(store));
         PlayerMatch watching = new PlayerMatch(watched);
 
-        assertThat(watching.apply(at(1, 2, "pass").player(1).outcome("complete").minute(1).build())).isFalse();
+        assertThat(watching.apply(at(1, 2, "ball-receipt").player(1).minute(1).build())).isFalse();
         assertThat(watching.apply(at(1, 3, "foul-committed").player(1).minute(1).build())).isFalse();
+        assertThat(watching.apply(at(5, 1, "pass").player(1).outcome("complete").minute(120).build())).isFalse();
         assertThat(watching.apply(at(1, 4, "half-end").nextPeriod(2).minute(45).build())).isFalse();
 
         verify(watched, never()).put(any(), any());
+    }
+
+    /** 도움인 패스를 두 번에 나눠 더하면 두 번째는 중복으로 걸러진다. */
+    @Test
+    void assistingPassCountsBothPassAndAssist() {
+        apply(starting(1), at(1, 2, "pass").player(1).outcome("complete").assist().minute(3).build());
+
+        assertThat(player(1)).extracting(p -> p.count(PASSES), p -> p.count(PASSES_COMPLETED), p -> p.count(ASSISTS))
+                .containsExactly(1, 1, 1);
+    }
+
+    /** 실점은 그때 뛰던 상대 선수 모두에게 센다. 골을 넣은 팀에는 세지 않는다. */
+    @Test
+    void goalsConcededWhilePlaying() {
+        apply(starting(1, 2),
+                event(1, 2, "starting-xi").team(20, 10).minute(0).lineup(List.of(new LineupSlot("goalkeeper", 11),
+                        new LineupSlot("left-wing", 12), new LineupSlot("right-wing", 13))).build(),
+                event(1, 3, "substitution").team(20, 10).player(12).replacement(14).minute(10).build(),
+                at(1, 4, "shot").player(1).outcome("goal").goal(10, 20).minute(20).build(),
+                event(1, 5, "substitution").team(20, 10).player(13).replacement(15).minute(30).build(),
+                at(1, 6, "own-goal-for").goal(10, 20).minute(40).build(),
+                at(5, 1, "shot").player(1).outcome("goal").goal(10, 20).minute(120).build());
+
+        assertThat(match.players(MATCH)).extracting(PlayerTally::playerId, p -> p.count(GOALS_CONCEDED))
+                .containsExactlyInAnyOrder(tuple(1, 0), tuple(2, 0), tuple(11, 2), tuple(12, 0), tuple(13, 1),
+                        tuple(14, 2), tuple(15, 1));
+    }
+
+    static Stream<Arguments> cleanSheets() {
+        LiveMatchEvent conceded = event(2, 4, "shot").team(20, 10).player(11).outcome("goal").goal(20, 10).minute(50)
+                .build();
+        LiveMatchEvent wingerStarts = at(1, 1, "starting-xi").minute(0)
+                .lineup(List.of(new LineupSlot("left-wing", 1))).build();
+        return Stream.of(
+                arguments("60분에 교체", List.of(starting(1), sub(2, 5, 60, 1, 2), end(2, 94)), 1, true),
+                arguments("59분에 교체", List.of(starting(1), sub(2, 5, 59, 1, 2), end(2, 94)), 1, false),
+                arguments("실점", List.of(starting(1), conceded, end(2, 94)), 1, false),
+                arguments("교체로 들어온 골키퍼", List.of(starting(1), sub(1, 5, 10, 1, 2), end(2, 94)), 2, false),
+                arguments("필드 선수로 선발", List.of(wingerStarts, end(2, 94)), 1, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cleanSheets")
+    void cleanSheet(String name, List<LiveMatchEvent> events, int playerId, boolean expected) {
+        events.forEach(match::apply);
+
+        assertThat(player(playerId).cleanSheet()).isEqualTo(expected);
+    }
+
+    /** 원본에는 종료 신호 뒤에 온 볼 회수가 있다. 카드가 아니면 세지 않는다. */
+    @Test
+    void onlyCardsCountAfterFinalWhistle() {
+        apply(starting(1), end(2, 94), at(2, 91, "ball-recovery").player(1).minute(94).build(),
+                card(2, 92, 95, 1, "yellow-card"));
+
+        assertThat(player(1)).extracting(p -> p.count(RECOVERIES), p -> p.count(YELLOW_CARDS)).containsExactly(0, 1);
     }
 
     @Test
@@ -184,7 +242,7 @@ class PlayerMatchTests {
 
         apply(shot);
 
-        assertThat(player(1).shots()).isEqualTo(1);
+        assertThat(player(1).count(SHOTS)).isEqualTo(1);
         assertThat(player(1).xg()).isEqualTo(0.5);
     }
 
@@ -194,6 +252,6 @@ class PlayerMatchTests {
                 event(1, 3, "shot").player(1).outcome("saved").minute(3).build(),
                 at(1, 4, "starting-xi").minute(0).build());
 
-        assertThat(match.players(MATCH)).singleElement().satisfies(p -> assertThat(p.shots()).isZero());
+        assertThat(match.players(MATCH)).singleElement().satisfies(p -> assertThat(p.count(SHOTS)).isZero());
     }
 }

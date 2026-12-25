@@ -76,6 +76,7 @@ final class HudlQueries {
               formation
               lineup
               assist
+              recovery_failure
               created_at
             }
             """;

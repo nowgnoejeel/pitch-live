@@ -2,6 +2,7 @@ package com.pitchlive.eventaggregator.support;
 
 import com.pitchlive.common.hudl.LineupSlot;
 import com.pitchlive.common.hudl.LiveMatchEvent;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,9 @@ public final class Events {
     private String formation;
     private List<LineupSlot> lineup;
     private Boolean assist;
+    private Boolean recoveryFailure;
+    private String bodyPart;
+    private LocalTime timestamp;
 
     private Events(int period, int index, String name) {
         this.period = period;
@@ -112,10 +116,26 @@ public final class Events {
         return this;
     }
 
+    public Events recoveryFailure() {
+        this.recoveryFailure = true;
+        return this;
+    }
+
+    public Events bodyPart(String bodyPart) {
+        this.bodyPart = bodyPart;
+        return this;
+    }
+
+    /** 기간의 시작부터 잰 시각. */
+    public Events timestamp(String timestamp) {
+        this.timestamp = LocalTime.parse(timestamp);
+        return this;
+    }
+
     public LiveMatchEvent build() {
-        return new LiveMatchEvent(new UUID(period, index), matchId, period, index, minute, second, null, nextPeriod,
-                name, type, outcome, teamId, oppositionId, playerId, null, replacementId, card, null, null, null,
+        return new LiveMatchEvent(new UUID(period, index), matchId, period, index, minute, second, timestamp, nextPeriod,
+                name, type, outcome, teamId, oppositionId, playerId, null, replacementId, card, bodyPart, null, null,
                 goalFor, goalAgainst, xg, null, null, null, null, null, formation, lineup, assist,
-                OffsetDateTime.parse("2026-12-17T00:00:00Z").plusSeconds(index));
+                recoveryFailure, OffsetDateTime.parse("2026-12-17T00:00:00Z").plusSeconds(index));
     }
 }
