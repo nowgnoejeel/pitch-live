@@ -1,0 +1,41 @@
+.row {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 20px;
+}
+
+.row:hover {
+  background: var(--surface-2);
+}
+
+.rank {
+  flex: none;
+  width: 28px;
+  color: var(--muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.row strong {
+  margin-left: 12px;
+  font-size: 16px;
+}
+
+@media (max-width: 640px) {
+  .row {
+    padding: 6px 16px;
+  }
+}

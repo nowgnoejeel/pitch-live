@@ -37,3 +37,11 @@ test("setQuery는 다른 값을 지키며 고른 값만 바꾼다", () => {
   setQuery({ week: 3 });
   expect(location.search).toBe("?tab=schedule&week=3");
 });
+
+test("setQuery의 null은 그 값을 지우고, 남은 것이 없으면 물음표도 지운다", () => {
+  const location = stubWindow("http://localhost:3000/players?q=suarez&x=1");
+  setQuery({ q: null });
+  expect(location.href).toBe("http://localhost:3000/players?x=1");
+  setQuery({ x: null });
+  expect(location.href).toBe("http://localhost:3000/players");
+});

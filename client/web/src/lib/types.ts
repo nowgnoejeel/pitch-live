@@ -323,3 +323,23 @@ export interface PlayerPage {
   /** 첫 번째가 처음 열 시즌. 비어 있지 않다 */
   seasons: PlayerSeason[];
 }
+
+/** 검색에서 찾은 선수. 팀은 선수 화면의 소속팀과 같다 */
+export interface PlayerHit {
+  player_id: number;
+  name: string;
+  nickname?: string;
+  team_name: string;
+}
+
+export interface LeaderRow extends PlayerHit {
+  value: number;
+}
+
+/** 모든 시즌을 합친 순위. 값이 큰 순 */
+export interface Leaders {
+  goals: LeaderRow[];
+  assists: LeaderRow[];
+  xg: LeaderRow[];
+  minutes: LeaderRow[];
+}

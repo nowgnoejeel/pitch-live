@@ -1,8 +1,10 @@
 import type { SeasonId } from "./links";
 import type {
   Competition,
+  Leaders,
   MatchDay,
   MatchDetail,
+  PlayerHit,
   PlayerPage,
   SeasonMatches,
   TeamPage,
@@ -109,6 +111,18 @@ export function fetchPlayer(
   signal?: AbortSignal,
 ): Promise<PlayerPage | null> {
   return getOrNull(`/players/${id}`, signal);
+}
+
+/** 모든 시즌을 합친 순위. 항목마다 20명까지 */
+export function fetchLeaders(signal?: AbortSignal): Promise<Leaders> {
+  return getJson("/players/leaders?limit=20", signal);
+}
+
+export function searchPlayers(
+  q: string,
+  signal?: AbortSignal,
+): Promise<PlayerHit[]> {
+  return getJson(`/players/search?${new URLSearchParams({ q })}`, signal);
 }
 
 export function listStreamUrl(): string {
