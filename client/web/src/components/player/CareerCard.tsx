@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { careerGroups, type CareerRow } from "@/lib/career";
 import { teamHref } from "@/lib/links";
 import type { CareerTeam } from "@/lib/types";
-import card from "./card.module.css";
+import card from "../card.module.css";
 import styles from "./CareerCard.module.css";
 
 /** 출전한 팀과 시즌. 팀 이름을 누르면 시즌이 펼쳐지고, 처음에는 첫 클럽만 펼쳐 둔다. */

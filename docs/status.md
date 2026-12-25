@@ -5,13 +5,19 @@
 ## 지금
 
 - 최신 릴리스: **v0.6.0** (2026-12-25, 상단 메뉴와 선수 화면). 결과와 측정값은 [v0.6.0](history/v0.6.0.md)
-- 진행 중: **v0.7.0 팀 화면**. [설계](superpowers/specs/2026-12-25-v0-7-0-team-design.md)와 [계획](superpowers/plans/2026-12-25-v0-7-0-team.md) 승인됨. 브랜치 `feature/team-api`, Task 5까지 끝남
+- 진행 중: **v0.7.0 팀 화면**. [설계](superpowers/specs/2026-12-25-v0-7-0-team-design.md)와 [계획](superpowers/plans/2026-12-25-v0-7-0-team.md) 승인됨. 브랜치 `feature/team-web`, Task 9까지 끝남
 - 열린 백로그: 0건 ([backlog.md](backlog.md))
 
 ## 다음 할 일
 
-1. v0.7.0 계획을 Native(executing-plans)로 실행. Task 1~2는 병합됨(PR #75), Task 3~5 끝(라리가 20팀이 정답과 일치). **`feature/team-api`의 push와 PR 승인을 받고, 병합 뒤 `feature/team-web`에서 Task 6부터**
+1. v0.7.0: Task 1~5는 병합됨(PR #75, #76), Task 6~9는 `feature/team-web`에 있음. **push와 PR 승인 → 병합 → 0.7.0 릴리스(버전, 이력) 승인**
 2. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
+
+## 회귀 점검
+
+- 2026-12-26 v0.7.0 병합 전(`feature/team-web`, 이미지 다시 빌드 후 초기화): 통과. 월드컵 4경기와 프리미어리그 1라운드 10경기를 20배속으로 재생. 공식 스코어, 14경기의 기록 861개, 순위표, 팀·선수 화면(프리미어리그 20팀·360명, 라리가 20팀·601명)이 정답과 일치. 앱 ERROR 0, 재시작 0
+- 지연 p95(중앙값/최대): 갱신 0.28/2.54초, 순위표 0.30/2.68초, 통계 1.01/5.77초. 최대는 앱을 새로 띄우고 14경기가 동시에 킥오프한 직후 약 1분이고 그때는 목표를 넘음. 그 뒤로는 목표 안
+- 독립 코드 리뷰: Critical·Important 없음, Minor 4건은 고침
 
 ## 최근 결정
 

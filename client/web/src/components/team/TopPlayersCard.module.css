@@ -1,0 +1,11 @@
+.board + .board {
+  border-top: 1px solid var(--border);
+}
+
+.board h3 {
+  margin: 0;
+  padding: 12px var(--x) 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}

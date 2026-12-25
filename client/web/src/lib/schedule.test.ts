@@ -3,6 +3,7 @@ import {
   applyPendingToMatches,
   applyToMatches,
   groupByDate,
+  groupByMonth,
 } from "@/lib/schedule";
 import type { MatchDay, MatchRow, MatchSummary, SeasonMatches } from "@/lib/types";
 
@@ -72,5 +73,16 @@ describe("일정", () => {
       { date: "8월 9일 (일)", rows: [B] },
     ]);
     expect(groupByDate([])).toEqual([]);
+  });
+
+  test("groupByMonth는 KST의 달로 묶는다", () => {
+    const december = row(3, "2026-12-31T14:59:00Z");
+    const january = row(4, "2026-12-31T15:00:00Z");
+    const nextYear = row(5, "2027-12-31T14:00:00Z");
+    expect(groupByMonth([december, january, nextYear])).toEqual([
+      { month: "2026년 12월", rows: [december] },
+      { month: "2027년 1월", rows: [january] },
+      { month: "2027년 12월", rows: [nextYear] },
+    ]);
   });
 });

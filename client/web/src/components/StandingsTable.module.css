@@ -56,6 +56,12 @@
   background: rgba(62, 207, 142, 0.05);
 }
 
+/* 팀 화면에서 보고 있는 팀 */
+.highlighted {
+  background: rgba(62, 207, 142, 0.13);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
 .live {
   display: inline-block;
   margin-left: 8px;

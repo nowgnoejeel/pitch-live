@@ -68,7 +68,7 @@ class TeamControllerTests extends ApiIntegrationTest {
         body.extractingPath("$.matches[*].match.match_id").isEqualTo(List.of(101, 102));
         body.extractingPath("$.matches[*].summary.status").isEqualTo(List.of("FINISHED", "LIVE"));
         body.extractingPath("$.matches[1].summary.teams[1].score").isEqualTo(1);
-        body.extractingPath("$.squad").isEqualTo(List.of());
+        body.doesNotHavePath("$.squad");
     }
 
     @Test
@@ -82,18 +82,18 @@ class TeamControllerTests extends ApiIntegrationTest {
         season.squad(103, 2, 9, 19);
         season.record(103, 2, 9, true, 90, 3, 0, 0.1);
 
-        var one = body("/teams/1");
-        one.extractingPath("$.squad.length()").isEqualTo(1);
-        one.extractingPath("$.squad[0].player_id").isEqualTo(9);
-        one.extractingPath("$.squad[0].name").isEqualTo("Nine Full");
-        one.extractingPath("$.squad[0].nickname").isEqualTo("Nine");
-        one.extractingPath("$.squad[0].jersey").isEqualTo(9);
-        one.extractingPath("$.squad[0].appearances").isEqualTo(2);
-        one.extractingPath("$.squad[0].goals").isEqualTo(1);
-        one.extractingPath("$.squad[0].assists").isEqualTo(1);
-        var two = body("/teams/2");
-        two.extractingPath("$.squad[0].jersey").isEqualTo(19);
-        two.extractingPath("$.squad[0].goals").isEqualTo(3);
+        var one = body("/teams/1/squad");
+        one.extractingPath("$.length()").isEqualTo(1);
+        one.extractingPath("$[0].player_id").isEqualTo(9);
+        one.extractingPath("$[0].name").isEqualTo("Nine Full");
+        one.extractingPath("$[0].nickname").isEqualTo("Nine");
+        one.extractingPath("$[0].jersey").isEqualTo(9);
+        one.extractingPath("$[0].appearances").isEqualTo(2);
+        one.extractingPath("$[0].goals").isEqualTo(1);
+        one.extractingPath("$[0].assists").isEqualTo(1);
+        var two = body("/teams/2/squad");
+        two.extractingPath("$[0].jersey").isEqualTo(19);
+        two.extractingPath("$[0].goals").isEqualTo(3);
     }
 
     @Test
@@ -108,12 +108,12 @@ class TeamControllerTests extends ApiIntegrationTest {
         season.squad(101, 1, 8, 10);
         season.squad(101, 1, 7, 10);
 
-        var body = body("/teams/1");
-        body.extractingPath("$.squad[*].player_id").isEqualTo(List.of(5, 7, 8, 6));
-        body.extractingPath("$.squad[0].jersey").isEqualTo(2);
-        body.extractingPath("$.squad[0].appearances").isEqualTo(0);
-        body.doesNotHavePath("$.squad[3].jersey");
-        body.doesNotHavePath("$.squad[3].nickname");
+        var body = body("/teams/1/squad");
+        body.extractingPath("$[*].player_id").isEqualTo(List.of(5, 7, 8, 6));
+        body.extractingPath("$[0].jersey").isEqualTo(2);
+        body.extractingPath("$[0].appearances").isEqualTo(0);
+        body.doesNotHavePath("$[3].jersey");
+        body.doesNotHavePath("$[3].nickname");
     }
 
     @Test

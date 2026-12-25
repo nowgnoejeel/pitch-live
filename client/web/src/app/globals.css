@@ -94,7 +94,7 @@ main {
   padding: 16px;
 }
 
-/* 선수 화면(app/players/layout.tsx) */
+/* 팀과 선수 화면(app/{teams,players}/layout.tsx) */
 main:has(> .wide) {
   max-width: 1040px;
 }

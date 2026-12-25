@@ -15,5 +15,5 @@ import tools.jackson.databind.annotation.JsonNaming;
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TeamPage(int teamId, String teamName, List<SeasonRef> seasons, SeasonRef selected, Format format,
-        int recordedMatches, Stadium stadium, List<MatchRow> matches, List<SquadPlayer> squad) {
+        int recordedMatches, Stadium stadium, List<MatchRow> matches) {
 }

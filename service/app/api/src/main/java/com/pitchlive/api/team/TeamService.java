@@ -40,7 +40,7 @@ public class TeamService {
             return competitions.find(key).map(competition -> new TeamPage(teamId, s.name(), s.seasons(), s.season(),
                     competition.format(), teams.recordedMatches(teamId, key),
                     teams.homeStadium(teamId, key).orElse(null),
-                    TeamMatches.pick(matches.seasonOfTeam(key, teamId)), teams.squad(teamId, key)));
+                    TeamMatches.pick(matches.seasonOfTeam(key, teamId))));
         });
     }
 

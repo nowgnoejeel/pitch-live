@@ -21,3 +21,26 @@ export function hasLive(standings: Standings): boolean {
 export function signed(n: number): string {
   return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
 }
+
+/** 고른 팀의 앞뒤로 size줄. 끝쪽이면 옮겨서 size줄을 채운다 */
+export function aroundTeam(
+  rows: StandingRow[],
+  teamId: number,
+  size = 5,
+): StandingRow[] {
+  const index = rows.findIndex((r) => r.team_id === teamId);
+  const start = Math.max(
+    0,
+    Math.min(index - Math.floor(size / 2), rows.length - size),
+  );
+  return rows.slice(start, start + size);
+}
+
+/** 지금 순위. 아무 팀도 경기를 치르지 않았으면 이름순일 뿐이라 null */
+export function teamRank(
+  standings: Standings | null,
+  teamId: number,
+): number | null {
+  if (!standings?.rows.some((r) => r.played > 0)) return null;
+  return standings.rows.find((r) => r.team_id === teamId)?.rank ?? null;
+}
