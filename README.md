@@ -214,3 +214,5 @@ cd client/web && npm ci && npm run dev                                   # 웹 (
 이용 약관상 출처 표기(화면·README에 "StatsBomb"와 로고)가 필요하고, 원본 데이터와 변환 파일은 이 저장소에 포함하지 않습니다. 직접 받아 변환해 쓰세요.
 
 선수의 생년월일과 키는 [Reep](https://github.com/withqwerty/reep) v0(CC0 1.0)에서 가져옵니다. 변환할 때 내려받으며 저장소에는 넣지 않습니다.
+
+경기장의 이름, 수용 인원, 개장 연도는 2015/16 시즌 기준으로 직접 정리했습니다. 개장 연도는 주로 [Wikidata](https://www.wikidata.org/)(CC0 1.0), 이름과 수용 인원은 위키백과(CC BY-SA 4.0), 프리미어리그 핸드북, LaLiga와 구단의 당시 페이지에서 확인한 값이며, 출처와 자료끼리 다른 값은 [stadiums.md](docs/reference/stadiums.md)에 있습니다.

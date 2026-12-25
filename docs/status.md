@@ -10,7 +10,7 @@
 
 ## 다음 할 일
 
-1. v0.7.0 계획을 Native(executing-plans)로 실행. **Task 1(경기장 40곳 자료)부터.** 표를 만들면 멈추고 승인받는다
+1. v0.7.0 계획을 Native(executing-plans)로 실행. [경기장 표](reference/stadiums.md)는 승인됨(Task 1 끝). **Task 2(수집기)부터**
 2. 기능 추가가 모두 끝난 뒤 Cloudflare Tunnel 공개
 
 ## 최근 결정
