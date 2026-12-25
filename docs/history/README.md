@@ -24,6 +24,7 @@
 | v0.5.0 | 2026-12-24 | 팀, 선수 페이지 | [보완](../superpowers/specs/2026-12-24-v0-5-0-design.md) | [계획](../superpowers/plans/2026-12-24-v0-5-0-team-player.md) |
 | [v0.5.1](v0.5.1.md) | 2026-12-25 | 화면 백로그 정리 | [설계](../superpowers/specs/2026-12-25-v0-5-1-design.md) | [계획](../superpowers/plans/2026-12-25-v0-5-1-screen-backlog.md) |
 | [v0.6.0](v0.6.0.md) | 2026-12-25 | 상단 메뉴, 선수 화면, 선수 순위와 검색 | [설계](../superpowers/specs/2026-12-25-v0-6-0-player-design.md) | [계획](../superpowers/plans/2026-12-25-v0-6-0-player.md) |
+| [v0.7.0](v0.7.0.md) | 2026-12-26 | 팀 화면, 경기장, 리그별 팀 목록 | [설계](../superpowers/specs/2026-12-25-v0-7-0-team-design.md) | [계획](../superpowers/plans/2026-12-25-v0-7-0-team.md) |
 
 ## 옛 절 번호로 찾기
 

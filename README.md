@@ -174,6 +174,19 @@ infra/docker/prepare-baseline.sh
 infra/docker/reset.sh
 ```
 
+### v0.6.x에서 올릴 때
+
+경기에 경기장 정보가 붙어 라리가 기록을 다시 만들어야 합니다. 변환은 다시 하지 않아도 됩니다. 재생 중인 경기가 없을 때 하세요. 지금 데이터는 지워집니다. 바뀐 설정을 읽도록 Caddy도 다시 만드세요.
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --build
+docker compose -f infra/docker/docker-compose.yml --profile app up -d --force-recreate --no-deps caddy
+infra/docker/prepare-baseline.sh
+infra/docker/reset.sh
+```
+
+`GET /teams/{id}`의 응답에서 `squad`가 빠졌으니, api를 직접 부르고 있었다면 `GET /teams/{id}/squad`로 바꾸세요.
+
 ## 데모
 
 처음 한 번 라리가 시즌을 채워 두면, 초기화할 때마다 라리가 2015/16 380경기가 끝난 기록으로, 프리미어리그 2015/16 380경기가 예정으로 놓입니다.
