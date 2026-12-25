@@ -27,6 +27,16 @@ class PlayerRepository {
             "yellow_cards", "red_cards", "passes", "passes_completed", "dribbles", "dribbles_completed", "fouls_won",
             "dispossessed", "tackles_won", "interceptions", "clearances", "blocks", "recoveries", "saves",
             "goals_conceded");
+    /** 선수 `p`의 소속팀 `t`와 등번호 `c.jersey`: 명단에 든 가장 최근 클럽 경기. 클럽 경기가 없으면 국가대표 경기. */
+    private static final String CURRENT_TEAM = """
+            join (select distinct on (mp.player_id) mp.player_id, mp.team_id, mp.jersey
+                  from match_player mp
+                  join match m on m.match_id = mp.match_id
+                  join competition_season cs on cs.competition_id = m.competition_id and cs.season_id = m.season_id
+                  order by mp.player_id, cs.team_type = 'CLUB' desc, m.kickoff_at desc, m.match_id desc) c
+              on c.player_id = p.player_id
+            join team t on t.team_id = c.team_id
+            """;
     private static final String TOTAL = """
             count(*) filter (where s.appeared) as appearances,
             count(*) filter (where s.starter) as starts,
@@ -54,16 +64,7 @@ class PlayerRepository {
                 select p.name, p.nickname, p.date_of_birth, p.height_cm, n.name as nationality,
                        c.team_id, t.name as team_name, c.jersey, k.left_foot, k.right_foot
                 from player p
-                cross join lateral (
-                    select mp.team_id, mp.jersey
-                    from match_player mp
-                    join match m on m.match_id = mp.match_id
-                    join competition_season cs
-                      on cs.competition_id = m.competition_id and cs.season_id = m.season_id
-                    where mp.player_id = p.player_id
-                    order by cs.team_type = 'CLUB' desc, m.kickoff_at desc, m.match_id desc
-                    limit 1) c
-                join team t on t.team_id = c.team_id
+                %s
                 left join country n on n.country_id = p.nationality_id
                 cross join lateral (
                     select coalesce(sum(s.left_foot_kicks), 0) as left_foot,
@@ -71,7 +72,7 @@ class PlayerRepository {
                     from match_player_stats s
                     where s.player_id = p.player_id) k
                 where p.player_id = ?
-                """)
+                """.formatted(CURRENT_TEAM))
                 .param(playerId)
                 .query((rs, n) -> new Profile(rs.getString("name"), rs.getString("nickname"), new PlayerInfo(
                         rs.getInt("team_id"),
@@ -190,6 +191,60 @@ class PlayerRepository {
                 """.formatted(SINGLE))
                 .params(playerId, RECENT)
                 .query((rs, n) -> new Appearance(season(rs), rs.getInt("match_id"), rs.getInt("team_id"), record(rs)))
+                .list();
+    }
+
+    /** 항목마다 상위 선수. 값이 같으면 출전 시간이 적은 선수, 그다음 id순이고 0인 선수는 없다. */
+    Leaders leaders(int limit) {
+        record Row(String stat, LeaderRow leader) {
+        }
+        Map<String, List<LeaderRow>> rows = jdbc.sql("""
+                with total as (
+                    select player_id, sum(goals) as goals, sum(assists) as assists, sum(xg) as xg,
+                           sum(minutes) as minutes
+                    from match_player_stats
+                    group by player_id),
+                ranked as (
+                    select s.stat, s.value, total.player_id,
+                           row_number() over (partition by s.stat
+                                              order by s.value desc, total.minutes, total.player_id) as nth
+                    from total
+                    cross join lateral (values ('goals', goals::double precision), ('assists', assists),
+                                               ('xg', xg), ('minutes', minutes)) s (stat, value)
+                    where s.value > 0)
+                select r.stat, r.value, p.player_id, p.name, p.nickname, t.name as team_name
+                from ranked r
+                join player p on p.player_id = r.player_id
+                %s
+                where r.nth <= ?
+                order by r.stat, r.nth
+                """.formatted(CURRENT_TEAM))
+                .param(limit)
+                .query((rs, n) -> new Row(rs.getString("stat"), new LeaderRow(rs.getInt("player_id"),
+                        rs.getString("name"), rs.getString("nickname"), rs.getString("team_name"),
+                        StatsDisplay.xg(rs.getDouble("value"))))) // 정수인 항목은 그대로다
+                .list().stream()
+                .collect(Collectors.groupingBy(Row::stat, Collectors.mapping(Row::leader, Collectors.toList())));
+        return new Leaders(rows.getOrDefault("goals", List.of()), rows.getOrDefault("assists", List.of()),
+                rows.getOrDefault("xg", List.of()), rows.getOrDefault("minutes", List.of()));
+    }
+
+    /** 이름이나 별명에 q가 든 선수를 출전 시간이 많은 순으로. 대소문자와 발음 기호를 구분하지 않는다. */
+    List<PlayerHit> search(String q, int limit) {
+        return jdbc.sql("""
+                select p.player_id, p.name, p.nickname, t.name as team_name
+                from (select lower(unaccent(?)) as q) input
+                join player p on input.q <> ''
+                    and (position(input.q in lower(unaccent(p.name))) > 0
+                         or position(input.q in lower(unaccent(p.nickname))) > 0)
+                %s
+                order by (select coalesce(sum(s.minutes), 0) from match_player_stats s
+                          where s.player_id = p.player_id) desc, p.player_id
+                limit ?
+                """.formatted(CURRENT_TEAM))
+                .params(q, limit)
+                .query((rs, n) -> new PlayerHit(rs.getInt("player_id"), rs.getString("name"),
+                        rs.getString("nickname"), rs.getString("team_name")))
                 .list();
     }
 
